@@ -306,7 +306,11 @@ describe('unique-violation compatibility', () => {
         const app = express();
         app.use(express.json());
         app.use((_req, res, next) => { res.locals.db = db; next(); });
-        app.use('/test', buildCrudRouter({ table: require('../db/schema').Template, typeName }));
+        app.use('/test', buildCrudRouter({
+            table: require('../db/schema').Template,
+            typeName,
+            listService: jest.fn<any>().mockResolvedValue({ items: [], total: 0 }),
+        }));
         app.use((err: unknown, _req: express.Request, _res: express.Response, next: express.NextFunction) => {
             forwarded(err);
             next(err);
@@ -388,7 +392,12 @@ describe('guardUpdate / guardDelete hooks (generic mechanism)', () => {
 
     function buildTestApp(db: any, guards: { guardUpdate?: any; guardDelete?: any }) {
         const { Template: DbTemplate } = require('../db/schema');
-        const testRouter = buildCrudRouter({ table: DbTemplate, typeName: 'TestResource', ...guards });
+        const testRouter = buildCrudRouter({
+            table: DbTemplate,
+            typeName: 'TestResource',
+            listService: jest.fn<any>().mockResolvedValue({ items: [], total: 0 }),
+            ...guards,
+        });
         const testApp = express();
         testApp.use(express.json());
         testApp.use((req, res, next) => {
@@ -542,6 +551,7 @@ describe('Route :id identifier validation (#162, #309)', () => {
         const customRouter = buildCrudRouter({
             table: require('../db/schema').Template,
             typeName: 'Template',
+            listService: jest.fn<any>().mockResolvedValue({ items: [], total: 0 }),
         });
         (customRouter as any).params = {};
         const directApp = express();
@@ -1413,7 +1423,11 @@ describe('table-column validation against non-column Drizzle properties', () => 
             res.locals.db = chainable;
             next();
         });
-        app.use('/templates', buildCrudRouter({ table: RealTemplate, typeName: 'Template' }));
+        app.use('/templates', buildCrudRouter({
+            table: RealTemplate,
+            typeName: 'Template',
+            listService: jest.fn<any>().mockResolvedValue({ items: [], total: 0 }),
+        }));
         app.use(globalErrorHandler);
     });
 
@@ -1589,6 +1603,6 @@ describe('non-orderable columns in sortBy', () => {
         capturedOrderClauses = [];
         const sharedModelUnknownRes = await request(app).get('/sharedmodels?sortBy=nonexistentColumn');
         expect(sharedModelUnknownRes.status).toBe(200);
-        expect(capturedOrderClauses).toHaveLength(0);
+        expect(dialect.sqlToQuery(capturedOrderClauses[0]).sql).toBe('"SharedModel"."id" asc');
     });
 });
