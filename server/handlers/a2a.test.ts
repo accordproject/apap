@@ -81,6 +81,7 @@ describe('A2A Express integration', () => {
         expect(JSON.stringify(response.body)).not.toContain('attacker.example');
         expect(response.body.capabilities.streaming).toBe(false);
         expect(response.body.skills.map((skill: any) => skill.id)).not.toContain('create-agreement');
+        expect(response.body.skills.map((skill: any) => skill.id)).toContain('convert-agreement');
         expect(response.body.skills.find((skill: any) => skill.id === 'get-template').tags)
             .toEqual(['apap', 'templates']);
     });
@@ -137,15 +138,21 @@ describe('A2A Express integration', () => {
     test.each([
         ['get-template', 'apap:templates:read', 'getTemplateById'],
         ['get-agreement', 'apap:agreements:read', 'getAgreementById'],
+        ['convert-agreement', 'apap:agreements:read', 'convertAgreement'],
         ['trigger-agreement', 'apap:trigger:invoke', 'triggerAgreement'],
     ])('rejects coerced %s identifiers over HTTP before execution', async (skillId, scope, operationName) => {
         const operation = jest.fn().mockResolvedValue({ ok: true });
         const app = buildApp(new JwtAdapter(jwt), new ApapA2AService({ [operationName]: operation } as any));
         const token = await bearer('agent-1', undefined, scope);
+        const extraFields = (skillId === 'trigger-agreement'
+            ? { request: {} }
+            : skillId === 'convert-agreement'
+                ? { format: 'html' }
+                : {});
         for (const [index, id] of [true, [1], [2]].entries()) {
             const body = { ...sendMessage, id: `invalid-${index}`, params: { message: {
                 messageId: `invalid-${skillId}-${index}`, role: 'ROLE_USER',
-                parts: [{ data: { skillId, input: { id, ...(skillId === 'trigger-agreement' ? { request: {} } : {}) } }, mediaType: 'application/json' }],
+                parts: [{ data: { skillId, input: { id, ...extraFields } }, mediaType: 'application/json' }],
             } } };
             const response = await request(app).post('/a2a').set('Authorization', token).set('A2A-Version', '1.0').send(body);
             expect(response.status).toBe(200);
@@ -153,6 +160,36 @@ describe('A2A Express integration', () => {
             expect(response.body.result.task.status.message.parts[0].data.error.code).toBe('INVALID_PAYLOAD');
         }
         expect(operation).not.toHaveBeenCalled();
+    });
+
+    test('executes convert-agreement over HTTP and returns the formatted artifact', async () => {
+        const convertAgreement = jest.fn().mockResolvedValue('# Agreement Draft');
+        const service = new ApapA2AService({ convertAgreement } as any);
+        const convertMessage = structuredClone(sendMessage);
+        convertMessage.params.message.parts[0].data = {
+            skillId: 'convert-agreement',
+            input: { id: 5, format: 'markdown' },
+        };
+
+        const response = await request(buildApp(new JwtAdapter(jwt), service))
+            .post('/a2a')
+            .set('Authorization', await bearer('agent-7', 'org-4', 'apap:agreements:read'))
+            .set('A2A-Version', '1.0')
+            .send(convertMessage);
+
+        expect(response.status).toBe(200);
+        expect(response.body.result.task.status.state).toBe('TASK_STATE_COMPLETED');
+        expect(response.body.result.task.artifacts[0].parts[0].data).toEqual({
+            text: '# Agreement Draft',
+            format: 'markdown',
+        });
+        expect(convertAgreement).toHaveBeenCalledWith(
+            expect.objectContaining({
+                principal: expect.objectContaining({ sub: 'agent-7', orgId: 'org-4' }),
+            }),
+            5,
+            'markdown',
+        );
     });
 
     test('rejects a skill when the principal lacks its exact scope', async () => {
