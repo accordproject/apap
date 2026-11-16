@@ -1,6 +1,7 @@
-import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
-import type { DbExecutor } from '../db/client';
+import { eq, or, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
+import type { Database, DatabaseTransaction, DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
+import { findTemplateReference, lockTemplateReference } from './templateReference';
 import {
     AgreementNotFoundError,
     AgreementConversionError,
@@ -299,29 +300,6 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
 }
 
 /**
- * Resolves an agreement's `template` field to the template URI it names. The
- * field is either a plain URI or a Concerto relationship,
- * `resource:{ns}.Template#{identifier}`, whose identifier may be
- * percent-encoded: Concerto accepts both `#demo://x` and `#demo%3A%2F%2Fx`.
- * Looking up the encoded form verbatim finds no template.
- * POST stores normalized identifiers with encodeURIComponent; PUT stores Concerto's
- * encodeURI spelling. For these writer forms, decoding the relationship layer once
- * preserves the URI's own percent escapes. The frozen-record and template-use guards
- * must cover both forms, including existing rows if a future writer chooses a single spelling.
- */
-// Agreement.template is a Concerto relationship, so the value that is stored
-// has to be `resource:{type}#{identifier}`. Callers also send the bare
-// identifiers this server documents and emits: an `http(s)://…cta` URL
-// (POST /agreements fetches it) and the `ap://name@version#hash` URI
-// POST /templates/archive assigns. Those are rewritten to the relationship
-// before validation and before the row is written. `templateUriFromReference`
-// turns that stored value back into the bare identifier for lookup and for
-// HttpTemplateRetriever. An identifier that is already a `resource:` URI is
-// returned unchanged — re-encoding it would split callers that stored an
-// unencoded fragment from the bytes they sent. See `./templateUri.ts` for the
-// shared URI normalization and candidate helpers.
-
-/**
  * Validates an Agreement create/update body.
  * Intentionally mutates the caller's body: POST inserts that object and relies on
  * both template normalization and concertoValidation's data/state stringification.
@@ -339,6 +317,62 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
         body.template = normalizeAgreementTemplateReference(body.template);
     }
     return concertoValidation('Agreement', body);
+}
+
+/** Persists a validated agreement and its optional, already downloaded cache entry. */
+export async function insertAgreement(
+    db: Database,
+    agreement: Omit<typeof Agreement.$inferInsert, 'templateHash'>,
+    cachedTemplate: (typeof Template.$inferInsert & { hash: string }) | undefined,
+    validateCacheRow: (row: typeof Template.$inferInsert) => Promise<void>,
+): Promise<AgreementRow> {
+    return db.transaction(async (tx) => {
+        let templateHash: string | null = null;
+        if (cachedTemplate) {
+            const uris = templateUriCandidates(agreement.template);
+            const byHash = eq(Template.hash, cachedTemplate.hash);
+            const byUri = matchAnyUri(Template.uri, uris);
+            const lookup = byUri ? or(byUri, byHash) : byHash;
+            const lookupWinner = async () => {
+                const rows = await tx.select({ id: Template.id, uri: Template.uri, hash: Template.hash })
+                    .from(Template).where(lookup).limit(uris.length + 1);
+                // A URL already bound to a row keeps that binding, even if the
+                // newly downloaded archive is cached under another URL.
+                return uris.map(uri => rows.find(row => row.uri === uri)).find(Boolean) ?? rows[0];
+            };
+            let existing = await lookupWinner();
+            if (!existing) {
+                await validateCacheRow(cachedTemplate);
+                // Both URI and hash are unique. A targetless insert handles
+                // either collision without aborting the PostgreSQL transaction.
+                await tx.insert(Template).values(cachedTemplate).onConflictDoNothing();
+                existing = await lookupWinner();
+            }
+            if (!existing) throw new TemplateNotFoundError(cachedTemplate.uri, 422);
+            const [locked] = await tx.select({ hash: Template.hash }).from(Template)
+                .where(eq(Template.id, existing.id)).for('key share').limit(1);
+            if (!locked) throw new TemplateNotFoundError(cachedTemplate.uri, 422);
+            templateHash = locked.hash ?? null;
+        } else {
+            await lockTemplateReference(tx, agreement.template);
+        }
+        const [inserted] = await tx.insert(Agreement).values({ ...agreement, templateHash }).returning();
+        return inserted;
+    }, { isolationLevel: 'read committed' });
+}
+
+export async function guardAgreementUpdate(
+    existing: AgreementRow,
+    updates: Partial<typeof Agreement.$inferInsert>,
+    tx: DatabaseTransaction,
+): Promise<void> {
+    assertAgreementRecordMutable(existing, updates);
+    const template = updates.template === undefined ? existing.template : updates.template;
+    const hash = updates.templateHash === undefined ? existing.templateHash : updates.templateHash;
+    if (hash !== existing.templateHash ||
+        templateUriFromReference(template) !== templateUriFromReference(existing.template)) {
+        await lockTemplateReference(tx, template, hash);
+    }
 }
 
 // Private helper. Both convertAgreement and triggerAgreement need the same
@@ -364,24 +398,8 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
         templateRow = cached[0];
     } else {
         const templateUri = templateUriFromReference(agreement.template);
-        const lookupUris = templateUriCandidates(agreement.template);
-        const whereCondition = matchAnyUri(Template.uri, lookupUris);
-        if (!whereCondition) {
-            throw new TemplateNotFoundError(templateUri ?? '');
-        }
-        const found = await db
-            .select()
-            .from(Template)
-            .where(whereCondition)
-            .limit(lookupUris.length);
-        if (found.length === 0) {
-            throw new TemplateNotFoundError(templateUri);
-        }
-        templateRow = found.length === 1
-            ? found[0]
-            : lookupUris
-                .map((uri) => found.find((row) => row.uri === uri))
-                .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
+        templateRow = await findTemplateReference(db, agreement.template);
+        if (!templateRow) throw new TemplateNotFoundError(templateUri ?? '');
     }
 
     const apTemplate = templateNeedsSharedModel(templateRow)

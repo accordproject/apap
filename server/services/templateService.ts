@@ -1,3 +1,4 @@
+import { encodedTemplateRelationshipPattern, findTemplateReference, templateReferenceSpellings } from './templateReference';
 import { eq, or, asc, gt, inArray, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
 import zlib from 'zlib';
 import AdmZip from 'adm-zip';
@@ -19,7 +20,7 @@ import {
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
-import { matchAnyUri, sharedModelUriCandidates, templateUriCandidates } from './templateUri';
+import { matchAnyUri, sharedModelUriCandidates } from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -383,12 +384,15 @@ export async function updateTemplate(
 export async function deleteTemplate(context: PolicyContext, uri: string): Promise<void> {
     await authorize(context, 'templates:delete', { type: 'template', id: uri });
     const { db } = context;
-    const existingRows = await db.select().from(Template).where(eq(Template.uri, uri)).limit(1);
-    if (existingRows.length === 0) throw new TemplateNotFoundError(uri);
-    await assertTemplateNotInUse(existingRows[0], db);
+    await db.transaction(async (tx) => {
+        const target = eq(Template.uri, uri);
+        const [existing] = await tx.select().from(Template).where(target).for('update').limit(1);
+        if (!existing) throw new TemplateNotFoundError(uri);
 
-    const rows = await db.delete(Template).where(eq(Template.uri, uri)).returning();
-    if (rows.length === 0) throw new TemplateNotFoundError(uri);
+        await assertTemplateNotInUse(existing, tx);
+        const rows = await tx.delete(Template).where(target).returning();
+        if (rows.length === 0) throw new TemplateNotFoundError(uri);
+    }, { isolationLevel: 'read committed' });
 }
 
 /**
@@ -446,36 +450,29 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
 }
 
 /**
- * Guard for the generic CRUD DELETE route (see crud.ts's `guardDelete`
- * hook). Deleting a template an agreement still resolves against would
- * orphan that agreement's template lookup (resolveAgreementRuntime in
- * agreementService.ts throws a bare Error, not a typed one, if it can't find
- * the row). Checked two ways because an agreement's `templateHash` isn't
- * always populated — POST /agreements only sets it when the template URI
- * matched a registered retriever and got auto-fetched-and-cached; otherwise
- * the agreement resolves by `template` (uri) directly:
- *
- *   Agreement.templateHash = Template.hash   (only when Template.hash is set)
- *   OR Agreement.template = Template.uri, bare or as the
- *      `resource:...Template#<uri>` relationship (plain or percent-encoded)
+ * Called while holding the template's deletion lock. A cache hash is authoritative.
+ * URI spellings only identify candidates, since runtime may prefer a different
+ * row when an exact relationship and its decoded fallback both exist.
  */
 export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecutor): Promise<void> {
-    const uriCondition = matchAnyUri(Agreement.template, templateUriCandidates(existing.uri));
+    const uriCondition = or(
+        inArray(Agreement.template, templateReferenceSpellings(existing.uri)),
+        sql`position('%' in ${Agreement.template}) > 0 and ${Agreement.template} collate "C" ~ ${encodedTemplateRelationshipPattern(existing.uri)}`,
+    );
     const whereClause = existing.hash
-        ? (uriCondition ? or(uriCondition, eq(Agreement.templateHash, existing.hash)) : eq(Agreement.templateHash, existing.hash))
+        ? or(uriCondition, eq(Agreement.templateHash, existing.hash))
         : uriCondition;
-    if (!whereClause) {
-        return;
-    }
 
     const referencing = await db
-        .select({ id: Agreement.id })
+        .selectDistinct({ reference: Agreement.template, hash: Agreement.templateHash })
         .from(Agreement)
-        .where(whereClause)
-        .limit(1);
+        .where(whereClause);
 
-    if (referencing.length > 0) {
-        throw new TemplateInUseError(existing.id);
+    for (const { reference, hash } of referencing) {
+        const inUse = hash
+            ? hash === existing.hash
+            : (await findTemplateReference(db, reference))?.id === existing.id;
+        if (inUse) throw new TemplateInUseError(existing.id);
     }
 }
 
