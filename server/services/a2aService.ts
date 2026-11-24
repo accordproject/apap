@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getTemplateById, getTemplateByUri, listTemplatesWithHasMore } from './templateService';
-import { getAgreementById, getAgreementByUri, listAgreementsWithHasMore, triggerAgreement } from './agreementService';
+import { createAgreement, getAgreementById, getAgreementByUri, listAgreementsWithHasMore, triggerAgreement } from './agreementService';
 import { InvalidPayloadError } from './errors';
 import { authorize, type PolicyAction, type PolicyContext, type PolicyResource } from './policy';
 import { agreementToConcerto, templateToConcerto } from '../handlers/concertoSerialization';
@@ -41,6 +41,24 @@ export const A2A_SKILLS = [
         scope: 'apap:agreements:read',
         tags: ['apap', 'agreements'],
         example: { skillId: 'get-agreement', input: { id: 1 } },
+    },
+    {
+        id: 'create-agreement',
+        name: 'Create agreement',
+        action: 'agreements:create',
+        description: 'Instantiate a new APAP agreement from a template and deal terms.',
+        scope: 'apap:agreements:write',
+        tags: ['apap', 'agreements', 'lifecycle'],
+        example: {
+            skillId: 'create-agreement',
+            input: {
+                agreement: {
+                    uri: 'apap://agreements/example-1',
+                    template: 'https://templates.accordproject.org/archives/latedeliveryandpenalty@0.15.0.cta',
+                    data: { $class: 'org.example.AgreementData' },
+                },
+            },
+        },
     },
     {
         id: 'trigger-agreement',
@@ -100,6 +118,10 @@ const triggerSchema = z.object({
     request: z.record(z.string(), z.unknown()),
 }).strict();
 
+const createAgreementSchema = z.object({
+    agreement: z.record(z.string(), z.unknown()),
+}).strict();
+
 type Operations = {
     listTemplates: typeof listTemplatesWithHasMore;
     getTemplateById: typeof getTemplateById;
@@ -108,6 +130,7 @@ type Operations = {
     getAgreementById: typeof getAgreementById;
     getAgreementByUri: typeof getAgreementByUri;
     triggerAgreement: typeof triggerAgreement;
+    createAgreement: typeof createAgreement;
 };
 
 const defaultOperations: Operations = {
@@ -118,6 +141,7 @@ const defaultOperations: Operations = {
     getAgreementById,
     getAgreementByUri,
     triggerAgreement,
+    createAgreement,
 };
 
 function parseInput<T>(schema: z.ZodType<T>, input: unknown, skillId: string): T {
@@ -188,6 +212,18 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                         ? await operations.getAgreementById(context, input.id)
                         : await operations.getAgreementByUri(context, input.id)),
                 }),
+            };
+        }
+        case 'create-agreement': {
+            const input = parseInput(createAgreementSchema, rawInput, skill.id);
+            return {
+                skillId: skill.id,
+                action: skill.action,
+                resource: { type: 'agreement-collection' },
+                invoke: async (operations, context) => {
+                    const created = await operations.createAgreement(context, input.agreement);
+                    return { result: { id: created.id, agreement: agreementToConcerto(created) } };
+                },
             };
         }
         case 'trigger-agreement': {

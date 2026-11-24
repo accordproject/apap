@@ -1348,6 +1348,19 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(mockDb.insert).not.toHaveBeenCalled();
         });
 
+        it('preserves the 400 validation error shape for top-level JSON arrays', async () => {
+            const response = await request(app)
+                .post('/agreements/')
+                .send([]);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({
+                error: expect.stringMatching(/^(Schema validation failed|Invalid request body)$/),
+                details: expect.any(Array),
+            });
+            expect(mockDb.insert).not.toHaveBeenCalled();
+        });
+
         it('still rejects an agreement whose status is not in the model', async () => {
             const response = await request(app)
                 .post('/agreements/')

@@ -100,10 +100,10 @@ describe('ApapA2AService', () => {
         )).rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
         await expect(service.execute(
             context(['apap:templates:read']),
-            { skillId: 'create-agreement', input: {} },
+            { skillId: 'unknown-skill', input: {} },
         )).rejects.toMatchObject({
             code: 'INVALID_PAYLOAD',
-            details: { supportedSkills: expect.not.arrayContaining(['create-agreement']) },
+            details: { supportedSkills: expect.not.arrayContaining(['unknown-skill']) },
         });
     });
 
@@ -122,6 +122,55 @@ describe('ApapA2AService', () => {
 
         expect(getByUri).toHaveBeenCalledWith(expect.anything(), uri);
         expect(result).toMatchObject({ skillId, result: { uri } });
+    });
+
+    test('maps create-agreement input to createAgreement and returns id with Concerto-serialized agreement', async () => {
+        const agreement = { uri: 'apap://test', template: 'https://test.cta', data: {}, agreementStatus: 'DRAFT' };
+        const createAgreement = jest.fn().mockResolvedValue({ id: 99, ...agreement, templateHash: 'abc123' });
+        const service = new ApapA2AService({ createAgreement } as any);
+
+        const result = await service.execute(
+            context(['apap:agreements:write']),
+            { skillId: 'create-agreement', input: { agreement } },
+        );
+
+        expect(createAgreement).toHaveBeenCalledWith(
+            expect.objectContaining({ db, principal: expect.objectContaining({ sub: 'agent-1' }) }),
+            agreement,
+        );
+        expect(result).toEqual({
+            skillId: 'create-agreement',
+            result: {
+                id: 99,
+                agreement: expect.objectContaining({
+                    $class: 'org.accordproject.protocol@1.0.0.Agreement',
+                    uri: 'apap://test',
+                }),
+            },
+        });
+        expect((result.result as any).agreement.templateHash).toBeUndefined();
+    });
+
+    test('rejects create-agreement with INSUFFICIENT_SCOPE when apap:agreements:write is missing', async () => {
+        const createAgreement = jest.fn();
+        const service = new ApapA2AService({ createAgreement } as any);
+
+        await expect(service.execute(
+            context(['apap:agreements:read']),
+            { skillId: 'create-agreement', input: { agreement: { uri: 'apap://test' } } },
+        )).rejects.toMatchObject({ code: 'INSUFFICIENT_SCOPE' });
+        expect(createAgreement).not.toHaveBeenCalled();
+    });
+
+    test('rejects create-agreement with INVALID_PAYLOAD when agreement is missing or non-object', async () => {
+        const createAgreement = jest.fn();
+        const service = new ApapA2AService({ createAgreement } as any);
+
+        await expect(service.execute(
+            context(['apap:agreements:write']),
+            { skillId: 'create-agreement', input: {} },
+        )).rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
+        expect(createAgreement).not.toHaveBeenCalled();
     });
 
     test('maps trigger input without losing the request payload', async () => {
