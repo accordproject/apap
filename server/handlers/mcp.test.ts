@@ -880,6 +880,7 @@ describe('MCP Handler', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        (global as any).fetch = originalFetch;
         mockDb = createMockDb();
 
         app = express();
@@ -889,6 +890,10 @@ describe('MCP Handler', () => {
             next();
         });
         app.use('/', mcpRouter);
+    });
+
+    afterEach(() => {
+        (global as any).fetch = originalFetch;
     });
 
     it('returns mcp-session-id header on initialization response', async () => {
@@ -1947,6 +1952,100 @@ describe('MCP Handler', () => {
                 }
                 expect(mockDb.select).not.toHaveBeenCalled();
             });
+        });
+
+        it('executes create-agreement tool correctly', async () => {
+            const mockAgreement = {
+                id: 10,
+                uri: 'apap://agreement/new',
+                agreementStatus: 'DRAFT',
+                template: 'resource:org.accordproject.protocol@1.0.0.Template#local-1',
+                data: {
+                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyContract',
+                    clauseId: 'c1',
+                },
+            };
+            mockDb._setReturn([mockAgreement]);
+
+            const result = await client.callTool({
+                name: 'create-agreement',
+                arguments: {
+                    agreement: {
+                        uri: 'apap://agreement/new',
+                        template: 'resource:org.accordproject.protocol@1.0.0.Template#local-1',
+                        agreementStatus: 'DRAFT',
+                        data: {
+                            $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyContract',
+                            clauseId: 'c1',
+                        },
+                    },
+                },
+            });
+
+            const content = result.content as any[];
+            expect(content[0].type).toBe('text');
+            const parsed = JSON.parse(content[0].text as string);
+            expect(parsed.uri).toBe('apap://agreement/new');
+            expect(parsed.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
+        });
+
+        it('rejects create-agreement with INVALID_PAYLOAD when agreement JSON string is malformed', async () => {
+            const result = await client.callTool({
+                name: 'create-agreement',
+                arguments: { agreement: '{not-valid-json' },
+            });
+
+            expect(result.isError).toBe(true);
+            const content = result.content as any[];
+            const parsed = JSON.parse(content[0].text as string);
+            expect(parsed.error.code).toBe('INVALID_PAYLOAD');
+        });
+
+        it('returns isError VALIDATION_ERROR when create-agreement fails Concerto validation', async () => {
+            const result = await client.callTool({
+                name: 'create-agreement',
+                arguments: {
+                    agreement: {
+                        uri: 'apap://agreement/bad-concerto',
+                        template: 'resource:org.accordproject.protocol@1.0.0.Template#local-1',
+                        agreementStatus: 'DRAFT',
+                        agreementParties: [{ invalidParty: true }],
+                        data: {
+                            $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyContract',
+                            clauseId: 'c1',
+                        },
+                    },
+                },
+            });
+
+            expect(result.isError).toBe(true);
+            const content = result.content as any[];
+            const parsed = JSON.parse(content[0].text as string);
+            expect(parsed.error.code).toBe('VALIDATION_ERROR');
+        });
+
+        it('returns isError DUPLICATE_RESOURCE when create-agreement hits a unique violation', async () => {
+            mockDb.returning.mockRejectedValueOnce(Object.assign(new Error('duplicate'), { code: '23505' }));
+
+            const result = await client.callTool({
+                name: 'create-agreement',
+                arguments: {
+                    agreement: {
+                        uri: 'apap://agreement/dup',
+                        template: 'resource:org.accordproject.protocol@1.0.0.Template#local-1',
+                        agreementStatus: 'DRAFT',
+                        data: {
+                            $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyContract',
+                            clauseId: 'c1',
+                        },
+                    },
+                },
+            });
+
+            expect(result.isError).toBe(true);
+            const content = result.content as any[];
+            const parsed = JSON.parse(content[0].text as string);
+            expect(parsed.error.code).toBe('DUPLICATE_RESOURCE');
         });
 
         // =====================================================================
