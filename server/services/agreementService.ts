@@ -8,6 +8,7 @@ import {
     AgreementStatusTransitionError,
     AgreementTriggerError,
     InvalidPayloadError,
+    TemplateNotFoundError,
     ValidationError,
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
@@ -321,7 +322,7 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
             .where(eq(Template.hash, agreement.templateHash))
             .limit(1);
         if (cached.length === 0) {
-            throw new Error(`Cached template missing from database.`);
+            throw new TemplateNotFoundError(agreement.templateHash);
         }
         templateRow = cached[0];
     } else {
@@ -332,7 +333,7 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
             .where(eq(Template.uri, templateUri))
             .limit(1);
         if (found.length === 0) {
-            throw new Error(`Template with uri ${templateUri} referenced by agreement ${agreementId} does not exist`);
+            throw new TemplateNotFoundError(templateUri);
         }
         templateRow = found[0];
     }
