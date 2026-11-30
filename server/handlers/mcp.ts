@@ -14,7 +14,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { z } from 'zod';
 import * as crypto from "crypto";
 import { InMemoryEventStore } from './inmemoryeventstore';
-import { Agreement, MODEL, Template } from '../db/schema';
+import { Agreement, MODEL, Template, TemplateInsertSchema } from '../db/schema';
 import {
     ServiceError,
     TemplateNotFoundError,
@@ -24,9 +24,17 @@ import {
     UpstreamApiError,
     InvalidIdentifierError,
     InvalidPayloadError,
+    ValidationError,
 } from '../services/errors';
 import { parseIntegerId } from './crud';
-import { listTemplates, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
+import {
+    listTemplates,
+    listTemplatesForDiscovery,
+    getTemplateById,
+    createTemplate,
+    createTemplateFromArchive,
+} from '../services/templateService';
+import { concertoValidation } from './concertovalidation';
 import {
     listAgreements,
     listAgreementsForDiscovery,
@@ -714,6 +722,98 @@ Refer to the agreement's template model to determine which fields are required o
                     content: [{
                         type: "text",
                         text: JSON.stringify(agreementToConcerto(agreement))
+                    }]
+                };
+            } catch (err) {
+                if (err instanceof ServiceError) {
+                    return serviceErrorToCallToolResult(err);
+                }
+                throw err;
+            }
+        }
+    );
+
+    // register the create-template tool
+    server.registerTool(
+        'create-template',
+        {
+            description: 'Create and register a new template from either a base64-encoded .cta archive or structured template JSON.',
+            inputSchema: {
+                archive: z.string().optional().describe('Base64-encoded .cta archive file contents.'),
+                template: z.union([z.string(), z.record(z.string(), z.any())]).optional().describe('Structured template object or JSON string containing uri, version, templateModel ($class), text, etc.'),
+            } as any,
+            annotations: {
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: false,
+            },
+        },
+        async (args: { archive?: string; template?: string | Record<string, any> }): Promise<CallToolResult> => {
+            if (!args || (!args.archive && !args.template)) {
+                return serviceErrorToCallToolResult(
+                    new InvalidPayloadError('Must provide either archive (base64 string) or template payload')
+                );
+            }
+
+            try {
+                let created;
+                if (args.archive) {
+                    if (typeof args.archive !== 'string' || args.archive.trim() === '') {
+                        return serviceErrorToCallToolResult(
+                            new InvalidPayloadError('Archive payload must be a non-empty base64 string')
+                        );
+                    }
+                    const buffer = Buffer.from(args.archive, 'base64');
+                    if (buffer.length === 0) {
+                        return serviceErrorToCallToolResult(
+                            new InvalidPayloadError('Archive payload cannot be empty')
+                        );
+                    }
+                    created = await createTemplateFromArchive(context, buffer);
+                } else {
+                    let templatePayload: any = args.template;
+                    if (typeof templatePayload === 'string') {
+                        try {
+                            templatePayload = JSON.parse(templatePayload);
+                        } catch {
+                            return serviceErrorToCallToolResult(
+                                new InvalidPayloadError('Template payload must be valid JSON')
+                            );
+                        }
+                    }
+
+                    if (!templatePayload || typeof templatePayload !== 'object' || Array.isArray(templatePayload)) {
+                        return serviceErrorToCallToolResult(
+                            new InvalidPayloadError('Template payload must be an object')
+                        );
+                    }
+
+                    const zodValidation = (TemplateInsertSchema as any).safeParse(templatePayload);
+                    if (!zodValidation.success) {
+                        return serviceErrorToCallToolResult(
+                            new InvalidPayloadError('Template schema validation failed', {
+                                issues: zodValidation.error.issues,
+                            })
+                        );
+                    }
+
+                    const concertoRes = await concertoValidation('Template', templatePayload);
+                    if (!concertoRes.success) {
+                        return serviceErrorToCallToolResult(
+                            new ValidationError('Template validation failed', {
+                                errors: concertoRes.error?.errors ?? [],
+                            })
+                        );
+                    }
+
+                    created = await createTemplate(context, templatePayload);
+                }
+
+                return {
+                    content: [{
+                        type: "text",
+                        text: JSON.stringify(templateToConcerto(created))
                     }]
                 };
             } catch (err) {
