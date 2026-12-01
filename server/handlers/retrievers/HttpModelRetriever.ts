@@ -5,6 +5,7 @@ import {
     MAX_EXTERNAL_MODEL_BYTES,
     readBoundedTextResponse,
 } from './allowlist';
+import { ExternalResourceFetchError, ServiceError } from '../../services/errors';
 
 export const MAX_FILE_SIZE = MAX_EXTERNAL_MODEL_BYTES; // 1MB limit for CTO models
 
@@ -43,21 +44,24 @@ export class HttpModelRetriever implements IModelRetriever {
             });
 
             if (!response.ok) {
-                throw new Error(`Failed to fetch model from ${validatedUrl}: ${response.statusText} (${response.status})`);
+                throw new ExternalResourceFetchError(
+                    `Failed to fetch model from ${validatedUrl}: ${response.statusText} (${response.status})`,
+                    502,
+                    { url: validatedUrl, httpStatus: response.status },
+                );
             }
 
             return await readBoundedTextResponse(response, MAX_FILE_SIZE);
         } catch (error: any) {
-            if (
-                error?.message?.startsWith('SSRF Prevention:') ||
-                error?.message?.includes('exceeds the 1MB size limit') ||
-                error?.name === 'AbortError' ||
-                error?.message?.startsWith('Failed to fetch model from')
-            ) {
+            if (error instanceof ServiceError) {
                 throw error;
             }
             console.error('[HttpModelRetriever Error]:', error);
-            throw new Error(`Failed to securely fetch the external model: ${error?.message || 'Unknown error'}`);
+            throw new ExternalResourceFetchError(
+                `Failed to securely fetch the external model: ${error?.message || 'Unknown error'}`,
+                502,
+                { url: validatedUrl },
+            );
         } finally {
             clearTimeout(timeoutId);
         }
