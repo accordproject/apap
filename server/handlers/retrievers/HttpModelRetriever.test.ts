@@ -1,5 +1,26 @@
 import { HttpModelRetriever, MAX_FILE_SIZE } from './HttpModelRetriever';
+import { AllowlistError, ExternalResourceFetchError, isClientSafeError } from '../../services/errors';
 import { jest } from '@jest/globals';
+
+function makeStreamResponse(chunks: Uint8Array[], headers: Record<string, string> = {}, status = 200) {
+    let index = 0;
+    return {
+        ok: status >= 200 && status < 300,
+        status,
+        headers: new Headers(headers),
+        body: {
+            getReader: () => ({
+                read: async () => {
+                    if (index < chunks.length) {
+                        return { done: false, value: chunks[index++] };
+                    }
+                    return { done: true, value: undefined };
+                },
+                cancel: jest.fn<any>().mockResolvedValue(undefined),
+            }),
+        },
+    };
+}
 
 describe('HttpModelRetriever', () => {
     let retriever: HttpModelRetriever;
@@ -280,6 +301,85 @@ describe('HttpModelRetriever', () => {
             await expect(fetchPromise).rejects.toThrow('The operation was aborted');
         } finally {
             jest.useRealTimers();
+        }
+    });
+
+    it('rejects disallowed URLs with AllowlistError (400, clientSafe) before fetching', async () => {
+        const fetchMock = jest.fn();
+        globalThis.fetch = fetchMock as any;
+
+        await expect(retriever.fetchModel('https://evil.com/model.cto')).rejects.toBeInstanceOf(AllowlistError);
+        await expect(retriever.fetchModel('http://models.accordproject.org/model.cto')).rejects.toMatchObject({
+            code: 'ALLOWLIST_VIOLATION',
+            statusCode: 400,
+        });
+        await expect(retriever.fetchModel('https://models.accordproject.org:8443/model.cto')).rejects.toBeInstanceOf(AllowlistError);
+        await expect(retriever.fetchModel('https://raw.githubusercontent.com/other-org/repo/main/model.cto')).rejects.toBeInstanceOf(AllowlistError);
+        await expect(retriever.fetchModel('https://models.accordproject.org/model.cto?bad=val$')).rejects.toBeInstanceOf(AllowlistError);
+
+        try {
+            await retriever.fetchModel('https://evil.com/model.cto');
+        } catch (err) {
+            expect(isClientSafeError(err)).toBe(true);
+        }
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('throws ExternalResourceFetchError (413) when Content-Length or stream exceeds 1MB', async () => {
+        (globalThis as any).fetch = jest.fn<any>().mockResolvedValue(
+            makeStreamResponse([], { 'content-length': String(MAX_FILE_SIZE + 1) })
+        );
+
+        await expect(retriever.fetchModel('https://models.accordproject.org/huge.cto')).rejects.toMatchObject({
+            name: 'ExternalResourceFetchError',
+            code: 'EXTERNAL_RESOURCE_FETCH_FAILED',
+            statusCode: 413,
+        });
+
+        const hugeChunk = new Uint8Array(MAX_FILE_SIZE + 1);
+        (globalThis as any).fetch = jest.fn<any>().mockResolvedValue(makeStreamResponse([hugeChunk]));
+
+        await expect(retriever.fetchModel('https://models.accordproject.org/huge-stream.cto')).rejects.toMatchObject({
+            name: 'ExternalResourceFetchError',
+            code: 'EXTERNAL_RESOURCE_FETCH_FAILED',
+            statusCode: 413,
+        });
+    });
+
+    it('throws ExternalResourceFetchError (502) on upstream HTTP error, empty body, or network failure', async () => {
+        (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
+            ok: false,
+            status: 404,
+            headers: new Headers(),
+        });
+
+        await expect(retriever.fetchModel('https://models.accordproject.org/missing.cto')).rejects.toMatchObject({
+            name: 'ExternalResourceFetchError',
+            code: 'EXTERNAL_RESOURCE_FETCH_FAILED',
+            statusCode: 502,
+        });
+
+        (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            body: null,
+        });
+
+        await expect(retriever.fetchModel('https://models.accordproject.org/empty.cto')).rejects.toMatchObject({
+            name: 'ExternalResourceFetchError',
+            statusCode: 502,
+        });
+
+        (globalThis as any).fetch = jest.fn<any>().mockRejectedValue(new Error('ECONNRESET'));
+
+        try {
+            await retriever.fetchModel('https://models.accordproject.org/reset.cto');
+        } catch (err) {
+            expect(err).toBeInstanceOf(ExternalResourceFetchError);
+            expect((err as ExternalResourceFetchError).statusCode).toBe(502);
+            expect(isClientSafeError(err)).toBe(false);
         }
     });
 });
