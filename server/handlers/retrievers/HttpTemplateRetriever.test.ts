@@ -1,4 +1,5 @@
 import { HttpTemplateRetriever, MAX_TEMPLATE_FILE_SIZE } from './HttpTemplateRetriever';
+import { AllowlistError, ExternalResourceFetchError, isClientSafeError } from '../../services/errors';
 import { jest } from '@jest/globals';
 import { InvalidPayloadError } from '../../services/errors';
 
@@ -226,5 +227,61 @@ describe('HttpTemplateRetriever', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+
+    describe('typed ServiceError mapping', () => {
+        it('throws AllowlistError (400, ALLOWLIST_VIOLATION, clientSafe) for disallowed URLs', async () => {
+            await expect(retriever.fetch('https://evil.com/template.cta')).rejects.toMatchObject({
+                name: 'AllowlistError',
+                code: 'ALLOWLIST_VIOLATION',
+                statusCode: 400,
+            });
+
+            try {
+                await retriever.fetch('https://user:pass@templates.accordproject.org/t.cta');
+            } catch (err) {
+                expect(err).toBeInstanceOf(AllowlistError);
+                expect(isClientSafeError(err)).toBe(true);
+            }
+        });
+
+        it('throws InvalidPayloadError (400) when template exceeds 10MB', async () => {
+            (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
+                ok: true,
+                status: 200,
+                headers: new Headers({ 'content-length': String(MAX_TEMPLATE_FILE_SIZE + 1) }),
+                body: bodyOf(Buffer.from('too-large')).stream
+            });
+
+            await expect(retriever.fetch('https://templates.accordproject.org/huge.cta')).rejects.toMatchObject({
+                name: 'InvalidPayloadError',
+                code: 'INVALID_PAYLOAD',
+                statusCode: 400,
+            });
+        });
+
+        it('throws ExternalResourceFetchError (502) on upstream HTTP error or network rejection', async () => {
+            (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
+                ok: false,
+                status: 503,
+                statusText: 'Service Unavailable'
+            });
+
+            await expect(retriever.fetch('https://templates.accordproject.org/missing.cta')).rejects.toMatchObject({
+                name: 'ExternalResourceFetchError',
+                code: 'EXTERNAL_RESOURCE_FETCH_FAILED',
+                statusCode: 502,
+            });
+
+            (globalThis as any).fetch = jest.fn<any>().mockRejectedValue(new TypeError('fetch failed'));
+
+            try {
+                await retriever.fetch('https://templates.accordproject.org/network-err.cta');
+            } catch (err) {
+                expect(err).toBeInstanceOf(ExternalResourceFetchError);
+                expect((err as ExternalResourceFetchError).statusCode).toBe(502);
+                expect(isClientSafeError(err)).toBe(false);
+            }
+        });
     });
 });

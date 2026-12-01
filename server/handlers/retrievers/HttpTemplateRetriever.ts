@@ -1,6 +1,6 @@
 import { ITemplateRetriever } from './ITemplateRetriever';
 import { assertAllowedUrl } from './allowlist';
-import { InvalidPayloadError } from '../../services/errors';
+import { AllowlistError, ExternalResourceFetchError, InvalidPayloadError, ServiceError } from '../../services/errors';
 
 export const MAX_TEMPLATE_FILE_SIZE = 10 * 1024 * 1024; // 10MB limit (matches POST /templates/archive)
 
@@ -22,7 +22,7 @@ export class HttpTemplateRetriever implements ITemplateRetriever {
             baseUrl = 'https://raw.githubusercontent.com';
         } else {
             // Intentional defense in depth; unreachable in practice after assertAllowedUrl
-            throw new Error(`SSRF Prevention: Domain not in allowlist.`);
+            throw new AllowlistError(`SSRF Prevention: Domain not in allowlist.`);
         }
 
         const finalUrl = `${baseUrl}${pathname}${search}`;
@@ -33,7 +33,7 @@ export class HttpTemplateRetriever implements ITemplateRetriever {
             !finalUrl.startsWith('https://models.accordproject.org/') &&
             !finalUrl.startsWith('https://raw.githubusercontent.com/accordproject/')
         ) {
-            throw new Error(`SSRF Prevention: URL does not match allowed origin prefix.`);
+            throw new AllowlistError(`SSRF Prevention: URL does not match allowed origin prefix.`);
         }
 
         console.log(`[HttpTemplateRetriever] Fetching template from: ${finalUrl}`);
@@ -62,7 +62,11 @@ export class HttpTemplateRetriever implements ITemplateRetriever {
             });
             
             if (!response.ok) {
-                throw new Error(`Failed to fetch template from ${finalUrl}: ${response.statusText} (${response.status})`);
+                throw new ExternalResourceFetchError(
+                    `Failed to fetch template from ${finalUrl}: ${response.statusText} (${response.status})`,
+                    502,
+                    { url: finalUrl, httpStatus: response.status },
+                );
             }
 
             const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
@@ -92,6 +96,16 @@ export class HttpTemplateRetriever implements ITemplateRetriever {
             }
 
             return Buffer.concat(chunks);
+        } catch (err: unknown) {
+            if (err instanceof ServiceError) {
+                throw err;
+            }
+            const reason = err instanceof Error ? err.message : String(err);
+            throw new ExternalResourceFetchError(
+                `Failed to fetch template from ${finalUrl}: ${reason}`,
+                502,
+                { url: finalUrl },
+            );
         } finally {
             clearTimeout(timeoutId);
         }
