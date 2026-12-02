@@ -66,7 +66,7 @@ These are easy to break by accident, and breakage is silent:
 - **CRUD is generated, not hand-written.** `handlers/crud.ts` exposes `buildCrudRouter({ table, typeName, validateBody })` that the per-resource routers (`templates.ts`, `agreements.ts`, `sharedmodels.ts`) compose. Custom routes go on the returned `crudRouter` *before* `router.use('/', crudRouter)` mounts it. Query string filtering supports operators inline (`?price=>=10`) parsed in `crud.ts:defaultWhereClause`.
 - **Validation is two-stage.** First Zod (`*InsertSchema` from drizzle-zod), then Concerto (`concertoValidation('TypeName', body)`) which enforces the `$class` discriminators. A handler that bypasses Concerto validation will let malformed `$class` values into the DB and break round-trips.
 - **`$class` discriminators round-trip through the DB.** Templates and Agreements carry Concerto class tags (`org.accordproject.protocol@1.0.0.{Template,Agreement,CtoFile,...}`). DB columns are `json`/`jsonb` — preserve the wrapper. `templatebuilder.ts` understands the wrapping when reconstituting `.cta` archives from rows.
-- **MCP runs inside the same Express app via an internal HTTP loop.** `handlers/mcp.ts` calls `makeApiRequest(\`${API_BASE_URL}/...\`)` back into its own server (default `http://localhost:9000`). MCP handlers do **not** call services directly. This is the design point that `apap-mcp-poc/` is built to replace upstream — when porting changes from the POC, expect the call site to be an HTTP fetch here. `APAP_API_AUTH_HEADER` lets the inner loop forward an Authorization header.
+- **MCP and REST share the service layer.** MCP handlers in `handlers/mcp.ts` call `services/templateService.ts` and `services/agreementService.ts` directly.
 - **Template-fetching uses a scheme-dispatch retriever pattern.** `handlers/retrievers/ITemplateRetriever.ts` declares `getURISchemes()` + `fetch()`. `agreements.ts:50` (POST `/agreements`) iterates `availableRetrievers` and picks the first one whose scheme matches the agreement's `template` URI. The fetched `.cta` is hashed and cached by `Template.hash` (unique). To add a new scheme (e.g. `s3://`, `ipfs://`), implement `ITemplateRetriever` and push to `availableRetrievers`.
 - **`Agreement.uri` (the DB row's resource URI) is not the MCP resource URI.** When emitting MCP `ReadResourceResult.contents[]`, only set `{ uri: 'apap://agreements/{id}', mimeType, text }`. Spreading the row (`...a`) is what caused issue #128 — the row's own `uri` field overwrote the MCP one. Same shape applies to templates.
 - **Typed errors live in `services/errors.ts`; the rollout is partial.** The `ServiceError` hierarchy (`TemplateNotFoundError`, `AgreementNotFoundError`, `AgreementConversionError`, `InvalidPayloadError`, `ValidationError`) carries a code, HTTP status, and structured details, and serializes via `toJSON()`. Two handlers are wired so far — `handlers/agreements.ts` maps `ServiceError` to `res.status(err.statusCode).json(err.toJSON())`, and `handlers/mcp.ts` (post-#200) uses `serviceErrorToCallToolResult` for tool responses and `serviceErrorToResourceError` (returning an `McpError` with the typed payload on `data`) for resource reads. Other handlers still throw bare `Error('...')` strings; when you touch one, migrate it to the typed errors rather than adding more bare throws. Anything that is not a `ServiceError` is a real 500.
@@ -77,11 +77,9 @@ These are easy to break by accident, and breakage is silent:
 
 ## MCP transport surface
 
-Both transports are mounted off `/` in `index.ts`:
-- **SSE** at `GET /sse` (legacy MCP transport, used by Claude custom integrations)
-- **Streamable HTTP** at `POST /mcp` (newer transport, session-stateful via `InMemoryEventStore`)
-
-`API_BASE_URL` env var (default `http://${HOST}:${PORT}`) is what MCP handlers call back into. If you run the RI behind a reverse proxy, set this so the internal loop hits the right origin.
+`index.ts` mounts the MCP router at `/`. The router serves session-stateful
+Streamable HTTP at `/mcp`. A POST initialization receives an `mcp-session-id`
+header that clients use for subsequent requests.
 
 ### Typed-context surface
 
