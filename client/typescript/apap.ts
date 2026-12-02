@@ -199,7 +199,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description A unique identifier for a `Agreement`. */
+                /** @description The ID of the agreement. */
                 agreementId: string;
             };
             cookie?: never;
@@ -208,7 +208,7 @@ export interface paths {
         put?: never;
         /**
          * Trigger an agreement
-         * @description Sends data to an existing agreement.
+         * @description Sends a template-defined request to an existing agreement.
          */
         post: operations["triggerAgreement"];
         delete?: never;
@@ -2170,25 +2170,48 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description A unique identifier for a `Agreement`. */
+                /** @description The ID of the agreement. */
                 agreementId: string;
             };
             cookie?: never;
         };
-        /** @description Incoming data — a JSON serialized Concerto type */
+        /** @description A Concerto transaction defined by the agreement's template. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.TriggerRequest"];
+                "application/json": {
+                    /** @description Fully qualified name of the template's request type. */
+                    $class: string;
+                } & {
+                    [key: string]: unknown;
+                };
             };
         };
         responses: {
-            /** @description Successful response - returns the result of calling a function. */
+            /** @description The template's trigger output or an application error. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.TriggerResponse"];
+                    "application/json": {
+                        /** @description Template-defined response. */
+                        result?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Updated agreement state, when emitted. */
+                        state?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Events emitted by the template. */
+                        events?: {
+                            [key: string]: unknown;
+                        }[];
+                    } | {
+                        /** @enum {boolean} */
+                        isError: true;
+                        errorMessage: string;
+                        errorDetails: string;
+                    };
                 };
             };
         };

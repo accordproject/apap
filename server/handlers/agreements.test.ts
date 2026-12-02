@@ -1,5 +1,6 @@
 import request from 'supertest';
 import express from 'express';
+import OpenAPIBackend from 'openapi-backend';
 import { jest } from '@jest/globals';
 import { DrizzleQueryError } from 'drizzle-orm';
 import agreementsRouter from './agreements';
@@ -67,6 +68,25 @@ async function createLateDeliveryTemplate(): Promise<ApTemplate> {
 }
 
 describe('Agreements Router - POST /:id/trigger', () => {
+    const triggerPath = '/agreements/{agreementId}/trigger';
+    const operationId = 'triggerAgreement';
+    let triggerContract: OpenAPIBackend;
+
+    beforeAll(async () => {
+        const spec = JSON.parse(
+            fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'),
+            (key, value) => key === '$decorators' ? undefined : value,
+        );
+        triggerContract = new OpenAPIBackend({
+            definition: {
+                openapi: spec.openapi,
+                info: spec.info,
+                paths: { [triggerPath]: spec.paths[triggerPath] },
+                components: spec.components,
+            },
+        });
+        await triggerContract.init();
+    });
     let app: express.Application;
     let mockDb: any;
 
@@ -200,10 +220,25 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 goodsValue: 1000.00
             };
 
+            const validation = triggerContract.validateRequest({
+                method: 'post',
+                path: '/agreements/1/trigger',
+                headers: { 'content-type': 'application/json' },
+                body: triggerRequest,
+            }, operationId);
+            expect(validation.errors).toBeNull();
+            expect(validation.valid).toBe(true);
+
             const response = await request(app)
                 .post('/agreements/1/trigger')
                 .send(triggerRequest)
                 .expect(200);
+
+            expect(triggerContract.validateResponse(response.body, operationId, 200)).toMatchObject({
+                valid: true,
+                errors: null,
+            });
+            expect(response.body.events).toEqual([expect.objectContaining({ penaltyCalculated: true })]);
 
             // Verify response structure
             expect(response.body.result).toHaveProperty('$class', 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse');
@@ -211,7 +246,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
             expect(response.body.result).toHaveProperty('buyerMayTerminate');
             expect(typeof response.body.result.penalty).toBe('number');
             expect(typeof response.body.result.buyerMayTerminate).toBe('boolean');
-            expect(response.body.state.count).toBe(1); 
+            expect(response.body.state.count).toBe(1);
         });
 
         it('should handle trigger with goods delivered on time', async () => {
@@ -476,6 +511,10 @@ describe('Agreements Router - POST /:id/trigger', () => {
             expect(response.body).toHaveProperty('errorMessage');
             expect(response.body).toHaveProperty('errorDetails');
             expect(response.body.errorDetails).toBe('Expected value at path `$.forceMajeure` to be of type `Boolean`')
+            expect(triggerContract.validateResponse(response.body, operationId, 200)).toMatchObject({
+                valid: true,
+                errors: null,
+            });
         });
     });
 
