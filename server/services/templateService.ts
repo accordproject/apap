@@ -276,6 +276,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
  */
 export function assertTemplateContentImmutable(existing: TemplateRow, updates: Record<string, unknown>): void {
     for (const key of Object.keys(updates)) {
+        // Concerto's serializer emits these as virtual properties, not columns
+        // on the Template table. The CRUD PUT path replaces req.body with the
+        // serializer's toJSON() output, which always carries a top-level
+        // `$class` (and `$identifier` for identified concepts), so without this
+        // skip a no-op resend would look like it changed `$class` and every
+        // PUT would 409. Mirrors agreementService.ts's immutability guard.
+        if (key === '$class' || key === '$identifier') continue;
         if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
         throw new TemplateImmutableError(existing.id);
     }
