@@ -103,6 +103,7 @@ function createMockDb() {
         where: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         limit: jest.fn().mockReturnThis(),
+        for: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
         insert: jest.fn().mockReturnThis(),
         values: jest.fn().mockReturnThis(),
@@ -112,6 +113,7 @@ function createMockDb() {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
         delete: jest.fn().mockReturnThis(),
+        transaction: jest.fn(async (cb: (tx: any) => Promise<any>) => cb(mock)),
     };
     mock.then = function (onFulfilled: any, onRejected: any) {
         return Promise.resolve(this._returnValue).then(onFulfilled, onRejected);
@@ -1346,7 +1348,8 @@ describe('MCP Handler', () => {
             it('executes trigger-agreement with real template-engine and persists state', async () => {
                 mockDb.limit
                     .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
-                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
 
                 const result = await client.callTool({
@@ -1381,7 +1384,8 @@ describe('MCP Handler', () => {
                 // First trigger initializes state (count = 1)
                 mockDb.limit
                     .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
-                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
 
                 const firstResult = await client.callTool({
@@ -1396,7 +1400,8 @@ describe('MCP Handler', () => {
                 // Second trigger with state persisted from the first trigger (count = 2)
                 mockDb.limit
                     .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData, state: firstParsed.state }]))
-                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData, state: firstParsed.state }]));
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
 
                 const secondResult = await client.callTool({
@@ -1468,7 +1473,7 @@ describe('MCP Handler', () => {
                 expect(result.isError).toBe(true);
                 const content = result.content as any[];
                 expect(content[0].type).toBe('text');
-                expect(content[0].text).toContain('Agreement not found: not-a-number');
+                expect(content[0].text).toContain('INVALID_IDENTIFIER');
             });
         });
 
