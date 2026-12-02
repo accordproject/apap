@@ -87,9 +87,15 @@ a developer server you can create a file called `.env` in the root of the server
 
 Example for a neon.tech hosted Postgres server:
 
-```
+```env
+NODE_ENV=development
+AUTH_ADAPTER=none
 POSTGRES_URL=postgresql://SERVER_URL/neondb?sslmode=require
 ```
+
+The RI requires an explicit A2A auth adapter at startup. Use
+`AUTH_ADAPTER=none` for local development only. See [A2A configuration](docs/a2a.md)
+for deployments that require authentication.
 
 ## Running
 
