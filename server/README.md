@@ -995,126 +995,75 @@ deployment reachable by untrusted clients.
 
 ## Trigger an Agreement
 
-### Create a Template with Logic
+Start a local server and initialize its database. From the repository root,
+use Bash and jq to register the bundled stateful Late Delivery and Penalty
+template and create an agreement:
 
-The logic for the template is from the sample: https://github.com/accordproject/demo-template/tree/main/archives/latedeliveryandpenalty-typescript
+```bash
+base=http://localhost:9000
+fixture=server/test/archives/latedeliveryandpenalty-typescript
+template=ap://latedeliveryandpenalty@0.0.1
 
-Note that you must JSON encode the logic before posting it.
+jq --arg uri "$template" '.uri = $uri' "$fixture/apap_request.json" |
+  curl -fsS "$base/templates" -H 'Content-Type: application/json' --data-binary @- >/dev/null
 
-```
-curl --request POST \
-  --url http://localhost:9000/templates \
-  --header 'Content-Type: application/json' \
-  --header 'User-Agent: insomnia/11.0.2' \
-  --data '{
-	"uri": "resource:org.accordproject.protocol@1.0.0.Template#logic3",
-	"author": "dan",
-	"displayName": "Late Delivery and Penalty",
-	"version": "1.0.0",
-	"description": "This is late delivery and penalty template",
-	"license": "Apache-2",
-	"keywords": [
-		"one",
-		"two"
-	],
-	"metadata": {
-		"$class": "org.accordproject.protocol@1.0.0.TemplateMetadata",
-		"runtime": "typescript",
-		"template": "clause",
-		"cicero": "2.x"
-	},
-	"logo": null,
-	"templateModel": {
-		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-		"typeName": "foo",
-		"model": {
-			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
-			"ctoFiles": [ {
-				"contents" :
-				"namespace io.clause.latedeliveryandpenalty@0.1.0\r\n\r\nimport org.accordproject.time@0.3.0.{Duration, TemporalUnit} from https://models.accordproject.org/time@0.3.0.cto\r\n\r\nimport org.accordproject.contract@0.2.0.Clause from https://models.accordproject.org/accordproject/contract@0.2.0.cto\r\nimport org.accordproject.runtime@0.2.0.{Request,Response} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto\r\n\r\n/**\r\n * Defines the data model for the LateDeliveryAndPenalty template.\r\n * This defines the structure of the abstract syntax tree that the parser for the template\r\n * must generate from input source text.\r\n */\r\n@template\r\nasset TemplateModel extends Clause {\r\n  /**\r\n   * Does the clause include a force majeure provision?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * For every penaltyDuration that the goods are late\r\n   */\r\n  o Duration penaltyDuration\r\n\r\n  /**\r\n   * Seller pays the buyer penaltyPercentage % of the value of the goods\r\n   */\r\n  o Double penaltyPercentage\r\n\r\n  /**\r\n   * Up to capPercentage % of the value of the goods\r\n   */\r\n  o Double capPercentage\r\n\r\n  /**\r\n   * If the goods are >= termination late then the buyer may terminate the contract\r\n   */\r\n  o Duration termination\r\n\r\n  /**\r\n   * Fractional part of a ... is considered a whole ...\r\n   */\r\n  o TemporalUnit fractionalPart\r\n}\r\n\r\n/**\r\n * Defines the input data required by the template\r\n */\r\ntransaction LateDeliveryAndPenaltyRequest extends Request {\r\n\r\n  /**\r\n   * Are we in a force majeure situation?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * What was the agreed delivery date for the goods?\r\n   */\r\n  o DateTime agreedDelivery\r\n\r\n  /**\r\n   * If the goods have been delivered, when where they delivered?\r\n   */\r\n  o DateTime deliveredAt optional\r\n\r\n  /**\r\n   * What is the value of the goods?\r\n   */\r\n  o Double goodsValue\r\n}\r\n\r\n/**\r\n * Defines the output data for the template\r\n */\r\ntransaction LateDeliveryAndPenaltyResponse extends Response {\r\n  /**\r\n   * The penalty to be paid by the seller\r\n   */\r\n  o Double penalty\r\n\r\n  /**\r\n   * Whether the buyer may terminate the contract\r\n   */\r\n  o Boolean buyerMayTerminate\r\n}",
-				"filename" : "test.cto"
-			}
-			]
-		}
-	},
-	"text": {
-		"$class": "org.accordproject.protocol@1.0.0.Text",
-		"templateText": "Late Delivery and Penalty – {{% return now.toLocaleString() %}}\r\n----\r\n\r\nIn case of delayed delivery{{#if forceMajeure}}, except for Force Majeure cases,{{/if}} the Seller shall pay to the Buyer for every _{{% return `${penaltyDuration.amount} ${penaltyDuration.unit}` %}} of delay_ ***Penalty*** amounting to {{penaltyPercentage}}% of the total value of the Equipment whose delivery has been delayed.\r\n\r\n1. Any fractional part of a {{fractionalPart}} is to be considered a full {{fractionalPart}}.\r\n1. The total amount of penalty shall not however, exceed {{capPercentage}}% of the total value of the Equipment involved in late delivery.\r\n1. If the delay is more than {{% return `${termination.amount} ${termination.unit}` %}}, the Buyer is entitled to terminate this Contract."
-	},
-	"logic": {
-		"$class": "org.accordproject.protocol@1.0.0.Logic",
-		"codes" : [
-			{
-						"$class": "org.accordproject.protocol@1.0.0.Code",
-				"id" : "logic.ts",
-				"type" : "TYPESCRIPT",
-				"encoding" : "PLAIN_TEXT",
-				"value" : "import { ILateDeliveryAndPenaltyRequest, ILateDeliveryAndPenaltyResponse, ITemplateModel } from \".\/generated\/io.clause.latedeliveryandpenalty@0.1.0\";\r\n\r\n\/\/ demo utility function\r\nfunction calc(input: number) : number {\r\n    const result = input * 2.5;\r\n    return result;\r\n}\r\n\r\ntype LateDeliveryContractResponse = {\r\n    result: ILateDeliveryAndPenaltyResponse;\r\n}\r\n\r\n\/\/ sample contract logic that is stateless\r\n\/\/ - no init method\r\n\/\/ @ts-ignore\r\nclass LateDeliveryLogic extends TemplateLogic<ITemplateModel>  {\r\n    async trigger(data: ITemplateModel, request:ILateDeliveryAndPenaltyRequest) : Promise<LateDeliveryContractResponse> {\r\n        return {\r\n            result: {\r\n                penalty: data.penaltyPercentage * calc(request.goodsValue),\r\n                buyerMayTerminate: true,\r\n                $timestamp: new Date(),\r\n                $class: '\''io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse'\''\r\n            }\r\n        }\r\n    }\r\n}\r\n\r\nexport default LateDeliveryLogic;\r\n"
-			}
-		]
-	},
-	"sampleRequest": null
-}'
-```
-
-### Create an Agreement that uses the Template
-
-```
-curl --request POST \
-  --url http://localhost:9000/agreements \
-  --header 'Content-Type: application/json' \
-  --header 'User-Agent: insomnia/11.0.2' \
-  --data '{
-	"uri": "apap://agreement-logic4",
-	"data": {
-		"$class": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
-		"forceMajeure": true,
-		"penaltyDuration": {
-			"$class": "org.accordproject.time@0.3.0.Duration",
-			"amount": 2,
-			"unit": "days"
-		},
-		"penaltyPercentage": 10.5,
-		"capPercentage": 55,
-		"termination": {
-			"$class": "org.accordproject.time@0.3.0.Duration",
-			"amount": 15,
-			"unit": "days"
-		},
-		"fractionalPart": "days",
-		"clauseId": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8",
-		"$identifier": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
-	},
-	"template": "resource:org.accordproject.protocol@1.0.0.Template#logic3",
-	"agreementStatus": "DRAFT"
-}'
-```
-
-### Trigger the agreement
-
-```
-curl --request GET \
-  --url http://localhost:9000/agreements/8/trigger \
-  --header 'Content-Type: application/json' \
-  --header 'User-Agent: insomnia/11.0.2' \
-  --data '{
-	"goodsValue" : 140
-}'
-```
-
-Response:
-
-```
+id=$(curl -fsS "$base/agreements" -H 'Content-Type: application/json' --data-binary @- <<'JSON' | jq -er '.id'
 {
-	"result": {
-		"penalty": 3675,
-		"buyerMayTerminate": true,
-		"$timestamp": "2025-07-08T21:42:52.719Z",
-		"$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse"
-	}
+  "$class": "org.accordproject.protocol@1.0.0.Agreement",
+  "uri": "apap://agreement-control",
+  "template": "ap://latedeliveryandpenalty@0.0.1",
+  "agreementStatus": "DRAFT",
+  "data": {
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
+    "clauseId": "delivery-1", "forceMajeure": false,
+    "penaltyDuration": {"$class": "org.accordproject.time@0.3.0.Duration", "amount": 9, "unit": "days"},
+    "penaltyPercentage": 7, "capPercentage": 2,
+    "termination": {"$class": "org.accordproject.time@0.3.0.Duration", "amount": 2, "unit": "weeks"},
+    "fractionalPart": "days"
+  }
+}
+JSON
+)
+url="$base/agreements/$id/trigger"
+```
+
+Send the template transaction in [request.json](test/archives/latedeliveryandpenalty-typescript/request.json)
+directly as the POST body. Its top-level `$class` identifies the request type.
+
+```bash
+curl -fsS "$url" -H 'Content-Type: application/json' --data-binary "@$fixture/request.json"
+```
+
+The first successful trigger returns HTTP 200. Timestamps vary by run.
+
+```json
+{
+  "result": {
+    "penalty": 4,
+    "buyerMayTerminate": true,
+    "$timestamp": "2026-12-02T15:58:47.154Z",
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse"
+  },
+  "events": [
+    {
+      "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyEvent",
+      "$timestamp": "2026-12-02T15:58:47.154Z",
+      "penaltyCalculated": true
+    }
+  ],
+  "state": {
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyState",
+    "count": 1,
+    "lateDeliveryProcessed": true,
+    "totalPenalties": 4
+  }
 }
 ```
 
+The generated TypeScript operation accepts the template transaction object.
+When upgrading from the previous declarations, pass the transaction directly
+in place of the protocol wrapper. Check for `isError: true` before reading
+the template-defined `result`, `state`, or `events`.
 
 # Model Context Protocol (MCP) Support (experimental)
 
