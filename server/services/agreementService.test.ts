@@ -297,6 +297,24 @@ describe('agreementService', () => {
             );
         });
 
+        it('throws TemplateNotFoundError when the cached templateHash has no matching template', async () => {
+            // Cached agreements resolve by Template.hash instead of Template.uri.
+            // Pin that branch: agreement has templateHash set, hash lookup is empty.
+            const agreement = agreementRow(1, { templateHash: 'a'.repeat(64) });
+            const convertDb = twoCallDb([agreement], []);
+
+            let caught: unknown;
+            try {
+                await convertAgreement(context(convertDb), 1, 'html');
+            } catch (err) {
+                caught = err;
+            }
+            expect(caught).toBeInstanceOf(TemplateNotFoundError);
+            expect(caught).toMatchObject({
+                code: 'TEMPLATE_NOT_FOUND',
+                statusCode: 404,
+            });
+        });
         it('throws AgreementNotFoundError when the agreement itself is missing', async () => {
             const convertDb = twoCallDb([], []);
 
