@@ -5,6 +5,7 @@ import { Agreement, Template } from '../db/schema';
 import type { Database } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
 import { extractTemplateForDatabase } from '../handlers/templatebuilder';
+import { concertoValidation } from '../handlers/concertovalidation';
 import {
     TemplateNotFoundError,
     TemplateDuplicateError,
@@ -125,6 +126,29 @@ export async function createTemplate(
 }
 
 /**
+ * Validates a fully extracted Template row against the published protocol
+ * model before it is persisted.
+ *
+ * `extractTemplateForDatabase` feeds the archive-upload and external-fetch
+ * paths, which bypass `crud.ts`'s Zod + Concerto `validateBody` step. Without
+ * this check a row that is missing required Concerto fields (for example
+ * `templateModel.typeName`) is accepted and then served to clients that
+ * validate responses against `protocol.cto`.
+ */
+export async function assertTemplateRowIsValid(data: TemplateInsert): Promise<void> {
+    // `id` and `hash` are Template table columns, not protocol fields; validate
+    // only the Concerto-shaped content. Validate a copy because
+    // concertoValidation adds the top-level `$class`.
+    const { id: _id, hash: _hash, ...content } = data as Record<string, any>;
+    const validation = await concertoValidation('Template', JSON.parse(JSON.stringify(content)));
+    if (!validation.success) {
+        throw new InvalidPayloadError('Template content does not satisfy the Template schema', {
+            errors: validation.error?.errors ?? [],
+        });
+    }
+}
+
+/**
  * Creates a Template from raw `.cta` archive bytes (as opposed to the
  * already-exploded JSON shape `createTemplate` expects). Parses the archive
  * with cicero-core, rejects it if its declared Cicero compatibility range
@@ -182,6 +206,7 @@ export async function createTemplateFromArchive(
     // gets back identifies these exact bytes.
     const uri = `ap://${packageJson.name}@${packageJson.version}#${hash}`;
     const data = extractTemplateForDatabase(apTemplate, uri, hash) as TemplateInsert;
+    await assertTemplateRowIsValid(data);
     try {
         return await createTemplate(context, data);
     } catch (err) {
