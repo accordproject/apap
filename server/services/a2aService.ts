@@ -67,16 +67,23 @@ export interface SkillResult {
     result: unknown;
 }
 
-// Accept JSON numbers and numeric strings only. Narrowing the type before
-// coercion stops `true`, `[1]` and similar values becoming numbers.
-const integer = () => z.union([z.number(), z.string()]).pipe(z.coerce.number<string | number>().int());
+const PG_INT4_MAX = 2147483647;
+
+// Accept JSON numbers and non-blank numeric strings only. Narrowing the type
+// before coercion stops `true`, `[1]`, and `""` becoming numbers.
+const integer = () => z.union([
+    z.number(),
+    z.string().refine((value) => value.trim().length > 0, {
+        message: 'Expected a numeric value',
+    }),
+]).pipe(z.coerce.number<string | number>().int());
 
 const pageSchema = z.object({
     limit: integer().pipe(z.number().min(1).max(100)).optional(),
-    offset: integer().pipe(z.number().min(0)).optional(),
+    offset: integer().pipe(z.number().min(0).max(PG_INT4_MAX)).optional(),
 }).strict();
 
-const id = integer().pipe(z.number().positive());
+const id = integer().pipe(z.number().positive().max(PG_INT4_MAX));
 
 const idSchema = z.object({ id }).strict();
 
