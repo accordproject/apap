@@ -519,6 +519,29 @@ describe('Agreements Router - POST /:id/trigger', () => {
     });
 
     describe('Request parsing and validation', () => {
+        it('rejects the legacy trigger wrapper in the OpenAPI request schema', () => {
+            const validation = triggerContract.validateRequest({
+                method: 'post',
+                path: '/agreements/1/trigger',
+                headers: { 'content-type': 'application/json' },
+                body: {
+                    $class: 'org.accordproject.protocol@1.0.0.TriggerRequest',
+                    payload: JSON.stringify({
+                        $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
+                        forceMajeure: false,
+                        agreedDelivery: '2024-01-01T00:00:00Z',
+                        goodsValue: 1000,
+                    }),
+                },
+            }, operationId);
+
+            expect(validation.valid).toBe(false);
+            expect(validation.errors).toEqual(expect.arrayContaining([
+                expect.objectContaining({ instancePath: '/requestBody/$class', keyword: 'pattern' }),
+            ]));
+        });
+
+
         it('should handle malformed JSON gracefully', async () => {
             // Express will handle malformed JSON and return 400 before reaching our handler
             const response = await request(app)
