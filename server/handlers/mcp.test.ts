@@ -2,9 +2,6 @@ import request from 'supertest';
 import express from 'express';
 import { jest } from '@jest/globals';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import fs from 'fs';
-import path from 'path';
-import AdmZip from 'adm-zip';
 
 // Mock crypto.randomUUID
 jest.mock('crypto', () => {
