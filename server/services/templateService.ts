@@ -159,6 +159,9 @@ export async function createTemplateFromArchive(
     try {
         apTemplate = await ApTemplate.fromArchive(archive);
     } catch (err: any) {
+        if (err instanceof ServiceError) {
+            throw err;
+        }
         const message: string = err?.message ?? 'Unknown error';
         if (CICERO_VERSION_ERROR_RX.test(message)) {
             const declaredRange = message.match(CICERO_VERSION_RANGE_RX)?.[1];

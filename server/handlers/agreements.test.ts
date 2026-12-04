@@ -948,6 +948,52 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(response.status).toBe(400);
             expect(mockDb.insert).not.toHaveBeenCalled();
         });
+
+        it('returns typed 400 ALLOWLIST_VIOLATION when https template URL is not allowlisted', async () => {
+            const response = await request(app)
+                .post('/agreements/')
+                .send({
+                    uri: 'apap://agreement-evil',
+                    template: 'https://evil.com/archive.cta',
+                    agreementStatus: 'DRAFT',
+                    data,
+                });
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({
+                error: {
+                    code: 'ALLOWLIST_VIOLATION',
+                    message: 'SSRF Prevention: Domain not in allowlist.',
+                },
+            });
+            expect(mockDb.insert).not.toHaveBeenCalled();
+        });
+
+        it('returns typed 502 EXTERNAL_RESOURCE_FETCH_FAILED when allowlisted template fetch fails upstream', async () => {
+            const originalFetch = globalThis.fetch;
+            (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
+                ok: false,
+                status: 404,
+                statusText: 'Not Found',
+            });
+
+            try {
+                const response = await request(app)
+                    .post('/agreements/')
+                    .send({
+                        uri: 'apap://agreement-missing-upstream',
+                        template: 'https://templates.accordproject.org/missing.cta',
+                        agreementStatus: 'DRAFT',
+                        data,
+                    });
+
+                expect(response.status).toBe(502);
+                expect(response.body.error.code).toBe('EXTERNAL_RESOURCE_FETCH_FAILED');
+                expect(mockDb.insert).not.toHaveBeenCalled();
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        });
     });
 
     describe('PUT /:id - agreement record and template immutability', () => {

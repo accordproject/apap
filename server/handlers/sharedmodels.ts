@@ -6,6 +6,7 @@ import { ModelManager } from '@accordproject/concerto-core';
 import { FileDownloader } from '@accordproject/concerto-util';
 import { HttpModelRetriever } from './retrievers/HttpModelRetriever';
 import { assertAllowedUrl } from './retrievers/allowlist';
+import { AllowlistError, ExternalResourceFetchError, ServiceError } from '../services/errors';
 
 const router = express.Router();
 
@@ -28,7 +29,14 @@ export class SecureFileLoader {
             const ctoText = await retriever.fetchModel(url);
             return this.modelManager.addCTOModel(ctoText, url, true);
         } catch (e: any) {
-            throw new Error(`SSRF Prevention: Transitive import domain or URL not allowed: ${url}. Details: ${e.message}`);
+            const msg = `SSRF Prevention: Transitive import domain or URL not allowed: ${url}. Details: ${e.message}`;
+            if (e instanceof AllowlistError) {
+                throw new AllowlistError(msg, { url });
+            }
+            if (e instanceof ServiceError) {
+                throw e;
+            }
+            throw new ExternalResourceFetchError(msg, 502, { url });
         }
     }
 }

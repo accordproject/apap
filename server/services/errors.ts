@@ -278,6 +278,34 @@ export class ValidationError extends ServiceError {
     }
 }
 
+// -- SSRF allowlist + external resource retrieval errors --
+
+/**
+ * Raised when a caller-supplied URL fails SSRF allowlist validation
+ * (e.g. non-HTTPS scheme, credentials in URL, custom port, or unapproved host).
+ * Messages are static security explanations with no upstream/DB text.
+ */
+export class AllowlistError extends ServiceError implements ClientSafeError {
+    public readonly clientSafe = true as const;
+
+    constructor(message: string, details?: Record<string, unknown>) {
+        super('ALLOWLIST_VIOLATION', 400, message, details);
+        this.name = 'AllowlistError';
+    }
+}
+
+/**
+ * Raised when fetching an allowlisted external template or model fails
+ * (upstream HTTP error, timeout, network error, or response exceeding the
+ * configured size limit).
+ */
+export class ExternalResourceFetchError extends ServiceError {
+    constructor(message: string, statusCode: number = 502, details?: Record<string, unknown>) {
+        super('EXTERNAL_RESOURCE_FETCH_FAILED', statusCode, message, details);
+        this.name = 'ExternalResourceFetchError';
+    }
+}
+
 // -- Upstream / inter-service errors --
 
 /**
