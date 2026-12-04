@@ -818,6 +818,56 @@ describe('SQL injection prevention in defaultWhereClause', () => {
         expect(compiled.sql).not.toContain('"id"');
         expect(compiled.params).toContain('Rob');
     });
+
+    // #340: a value that cannot be an integer, filtered against an integer
+    // column, made Postgres fail the query ("invalid input syntax for type
+    // integer" or "out of range"), which surfaced as a 500 that echoed the SQL.
+    describe('non-integer values on integer columns (#340)', () => {
+        it.each([
+            ['/templates', 'id=abc'],
+            ['/agreements', 'id=abc'],
+            ['/sharedmodels', 'id=abc'],
+            ['/agreements', 'id=1.5'],
+            ['/agreements', 'id=true'],
+            ['/agreements', 'id=2147483648'],
+            ['/agreements', 'id=%3E%3D2147483648'],
+            ['/agreements', 'id=%3E%3Dabc'],
+            ['/agreements', 'id=%3C1.5'],
+        ])('GET %s?%s returns a typed 400 before building SQL', async (path, query) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({
+                error: {
+                    code: 'INVALID_QUERY_PARAMETER',
+                    message: 'Invalid value for query parameter "id": expected an integer',
+                    details: { parameter: 'id' },
+                },
+            });
+            expect(capturedWhereClauses).toHaveLength(0);
+        });
+
+        it.each([
+            ['id=5', '"id" = $1', [5]],
+            ['id=%3E%3D2', '"id" >= $1', [2]],
+            ['id=%3C2147483647', '"id" < $1', [2147483647]],
+            ['id=null', '"id" IS NULL', []],
+        ])('still filters on a valid integer: ?%s', async (query, expectedSql, expectedParams) => {
+            const { PgDialect } = require('drizzle-orm/pg-core');
+            const res = await request(app).get(`/agreements?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual(expectedParams);
+        });
+
+        it('does not apply the integer check to text columns', async () => {
+            const res = await request(app).get('/templates?author=abc');
+
+            expect(res.status).toBe(200);
+        });
+    });
 });
 
 function createRequest(query: Request['query']): Request {

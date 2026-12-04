@@ -255,16 +255,18 @@ export class InvalidIdentifierError extends ServiceError implements ClientSafeEr
  * Raised when a collection filter names a real column but its value is not a
  * string, e.g. `?uri[x]=a`, which Express's extended query parser reads as an
  * object (#300). Rejected before SQL construction; otherwise the filter builds
- * an equality with no operand and Postgres fails the query with a 500.
+ * an equality with no operand and Postgres fails the query with a 500. Also
+ * raised when a value cannot be an integer for an integer column, e.g.
+ * `?id=abc` or `?id=2147483648` (#340).
  */
 export class InvalidQueryParameterError extends ServiceError implements ClientSafeError {
     public readonly clientSafe = true as const;
 
-    constructor(parameter: string) {
+    constructor(parameter: string, expected = 'a string') {
         super(
             'INVALID_QUERY_PARAMETER',
             400,
-            `Invalid value for query parameter "${parameter}": expected a string`,
+            `Invalid value for query parameter "${parameter}": expected ${expected}`,
             { parameter },
         );
         this.name = 'InvalidQueryParameterError';

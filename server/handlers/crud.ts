@@ -148,12 +148,22 @@ function defaultWhereClause<T extends PgTable<any>>(
 
 				const operandRaw = opMatch[2];
 				const operand = parseValue(operandRaw);
+				if (isIntegerColumn(table, key)) {
+					assertInt4(key, operand);
+				}
 				conditions.push(sql`${column} ${sql.raw(operator)} ${operand}`);
 				continue;
 			}
 		}
 
-		// default equality
+		// default equality. On an integer column, a value Postgres cannot
+		// store as an integer is a client error, not a failed query (#340).
+		if (typeof value === 'string' && isIntegerColumn(table, key)) {
+			const parsed = parseValue(value);
+			assertInt4(key, parsed);
+			conditions.push(sql`${column} = ${parsed}`);
+			continue;
+		}
 		conditions.push(sql`${column} = ${value}`);
 	}
 
@@ -163,6 +173,31 @@ function defaultWhereClause<T extends PgTable<any>>(
 		return conditions[0];
 
 	return sql.join(conditions, sql` AND `);
+}
+
+const INTEGER_COLUMN_TYPES = ['PgSerial', 'PgInteger'];
+const INT4_MIN = -2147483648;
+const INT4_MAX = 2147483647;
+
+/** True when `key` is a 32-bit integer column on `table`. */
+function isIntegerColumn(table: PgTable<any>, key: string): boolean {
+	const columnType = (table as any)[key]?.columnType;
+	return INTEGER_COLUMN_TYPES.includes(columnType);
+}
+
+/**
+ * Throws a typed 400 unless `operand` is a whole number that fits a Postgres
+ * `integer`. Without this, Postgres rejects the query and the client gets a
+ * 500 that echoes the SQL (#340).
+ */
+function assertInt4(key: string, operand: unknown): void {
+	const ok = typeof operand === 'number'
+		&& Number.isInteger(operand)
+		&& operand >= INT4_MIN
+		&& operand <= INT4_MAX;
+	if (!ok) {
+		throw new InvalidQueryParameterError(key, 'an integer');
+	}
 }
 
 /**
