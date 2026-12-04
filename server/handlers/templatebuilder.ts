@@ -20,6 +20,9 @@ interface ApTemplateInstance {
         getPackageJson(): Record<string, any>;
     };
     getTemplate(): string | null;
+    getTemplateModel(): {
+        getFullyQualifiedName(): string;
+    };
     getModelManager(): {
         getModels(): ApModelFile[];
     };
@@ -142,6 +145,17 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
 }
 
 /**
+ * Maps a template script identifier to the protocol model's `CodeType`.
+ * Scripts are shipped as either TypeScript or ES2015 sources; `.wasm` binaries
+ * are not produced by cicero-core today but are part of the same enum.
+ */
+function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_BYTES' {
+    if (identifier.endsWith('.ts')) return 'TYPESCRIPT';
+    if (identifier.endsWith('.wasm')) return 'WASM_BYTES';
+    return 'ES2015';
+}
+
+/**
  * Extracts and structures template components (metadata, text, logic, models) from
  * a Cicero/Accord Project Template instance to prepare it for database storage.
  * 
@@ -174,8 +188,14 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
     });
 
     const logicCodes = apTemplate.getScriptManager().getScripts().map((file: ApScript) => {
+        const id = file.getIdentifier();
         return {
-            id: file.getIdentifier(),
+            id,
+            // protocol.cto's Code concept requires both fields; the archive
+            // paths never set them, which made the stored row fail Concerto
+            // validation. Script contents arrive as source text.
+            type: codeTypeForScript(id),
+            encoding: id.endsWith('.wasm') ? 'BASE64' : 'PLAIN_TEXT',
             value: file.contents || ''
         };
     });
@@ -193,6 +213,10 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         sampleRequest: packageJson.sampleRequest || null,
         metadata: packageJson.accordproject || {},
         templateModel: { 
+            // TemplateModel.typeName is required by the protocol model. It was
+            // previously omitted, so archive- and externally-fetched rows
+            // served JSON that failed Concerto validation.
+            typeName: apTemplate.getTemplateModel().getFullyQualifiedName(),
             model: { 
                 $class: 'org.accordproject.protocol@1.0.0.CtoModel', 
                 ctoFiles: ctoFiles 

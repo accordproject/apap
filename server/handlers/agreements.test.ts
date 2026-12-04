@@ -652,6 +652,58 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(templateInsertPayload).toHaveProperty('logo');
         });
 
+        it('rejects an external template whose extracted row is missing required Concerto fields', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+
+            mockDb.insert = jest.fn().mockReturnThis();
+            mockDb.values = jest.fn().mockReturnThis();
+            mockDb.onConflictDoNothing = jest.fn<any>().mockResolvedValue([{ id: 1 }]);
+            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 1 }]);
+            mockDb.select.mockReturnValue(mockDb);
+            mockDb.from.mockReturnValue(mockDb);
+            mockDb.where.mockReturnValue(mockDb);
+            mockDb.limit.mockResolvedValueOnce([]);
+
+            // Use the real validator; earlier tests in this file queue
+            // `mockResolvedValueOnce` values that `clearAllMocks` does not drain.
+            const valModule = require('./concertovalidation');
+            const actualValidation = jest.requireActual('./concertovalidation') as any;
+            valModule.concertoValidation.mockReset();
+            valModule.concertoValidation.mockImplementation(actualValidation.concertoValidation);
+
+            // A row that is otherwise complete but lacks the required
+            // TemplateModel.typeName, exactly what the external-fetch path used
+            // to persist before the Concerto validation guard.
+            const actualTemplateBuilder = jest.requireActual('../handlers/templatebuilder') as any;
+            const templateUri = 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta';
+            const invalidRow = JSON.parse(JSON.stringify(actualTemplateBuilder.extractTemplateForDatabase(
+                await createLateDeliveryTemplate(),
+                templateUri,
+                'external-template-hash',
+            )));
+            delete invalidRow.templateModel.typeName;
+            mockedTemplateBuilder.extractTemplateForDatabase.mockReturnValueOnce(invalidRow);
+
+            const response = await request(app)
+                .post('/agreements/')
+                .send({
+                    uri: 'apap://agreement-invalid-template',
+                    template: templateUri,
+                    agreementStatus: 'DRAFT',
+                    data: {
+                        $class: 'org.example.TemplateModel',
+                        price: 1,
+                    },
+                });
+
+            expect(response.status).toBe(400);
+            expect(response.body.error).toMatchObject({
+                code: 'INVALID_PAYLOAD',
+                message: 'Template content does not satisfy the Template schema',
+            });
+            expect(mockDb.insert).not.toHaveBeenCalled();
+        });
+
         it('fetches the bare https URL after storing it as a resource relationship', async () => {
             (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
             mockDb.insert = jest.fn().mockReturnThis();
