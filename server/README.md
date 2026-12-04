@@ -1097,32 +1097,21 @@ Response:
 
 RI has **experimental** MCP support. We will be adding new resources and tools and the format of existing resources and tools may change.
 
-To configure the location of the APAP server set the `API_BASE_URL` environment variable (defaults to http://localhost:9000).
+The RI serves MCP over **Streamable HTTP** at `/mcp`. If your client was
+configured for the former `/sse` endpoint, update both the transport and the
+endpoint URL.
 
-To connect RI to Claude, follow the following steps:
-1. Start RI
-2. Open your user profile settings in Claude (a paid Max plan is currently required)
-3. Add a new custom Integration, with integration name APAP and the integration URL set to the URL of your RI server plus `/sse`. Note that your RI server must be reachable from the Internet, so if you are running locally you will need
-to run ngrok (or similar) to tunnel Internet traffic.
-4. Sign-up for a new account in the login/authentication window
-5. Once connected you should see "1 tool, 2 resources" printed beneath the integration name in Claude settings
-6. Press the + button to start a new chat
-7. Press the + button inside the chat and select "Add from APAP", selecting either templates or agreements to be added to the chat context.
-8. Ask questions about your templates or agreements
-9. Type, "convert agreement X to markdown" to convert a loaded agreement to markdown
-10. Type "trigger agreement X with goods value 100" to trigger an agreement
+For a remote MCP client, use your deployed RI's HTTPS URL followed by `/mcp`.
+For a local connection, start the RI and run MCP Inspector:
 
-To connect RI to MCP Inspector, follow the following steps:
-1. Start RI
-2. install and run the MCP Inspector debugging tool
 ```bash
 npx @modelcontextprotocol/inspector
 ```
-3. Open a http://127.0.0.1:6274 (this is the default MCP Inspector address and port)
-4. Select SSE from the Transport Type dropdown
-5. replace the url with http://localhost:9000/sse (the default RI port)
-6. click Connect
-7. explore the available Resources, Prompts, Tools & Resource templates
+
+1. Open the Inspector URL printed in the terminal.
+2. Select **Streamable HTTP** as the transport.
+3. Enter `http://localhost:9000/mcp` (adjust the port if your RI uses another one).
+4. Click **Connect** to browse the available resources and tools.
 
 # Updating RI When Protocol Changes
 
