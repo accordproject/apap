@@ -44,6 +44,27 @@ router.post('/', asyncHandler(async (req, res) => {
             return res.status(400).json({ error: 'Schema validation failed', details: zodValidation.error.issues });
         }
 
+        // The published schema also accepts serialized data. Normalize it before
+        // Concerto stringifies it for the existing persistence path.
+        if (typeof req.body.data === 'string') {
+            let data: unknown;
+            try {
+                data = JSON.parse(req.body.data);
+            } catch {
+                return res.status(400).json({
+                    error: 'Invalid request body',
+                    details: [{ path: ['data'], message: 'data must be valid JSON' }]
+                });
+            }
+            if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+                return res.status(400).json({
+                    error: 'Invalid request body',
+                    details: [{ path: ['data'], message: 'data must encode a JSON object' }]
+                });
+            }
+            req.body.data = data;
+        }
+
         const { success, error } = await validateAgreementBody(req.body);
         if (!success) {
             return res.status(400).json({ error: 'Invalid request body', details: error.errors });
