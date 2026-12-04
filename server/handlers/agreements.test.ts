@@ -804,6 +804,91 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(agreementInsertPayload.templateHash).toBe('concurrent-hash-456');
         });
 
+        // #360: a template created through POST /templates has no hash. Binding the
+        // agreement to the fetched archive's hash would point at bytes that were never
+        // stored, so convert/trigger could never resolve the template.
+        const hashlessCreationRequest = {
+            template: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
+            data: {
+                $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                clauseId: 'latedelivery-1',
+                forceMajeure: false,
+                penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                penaltyPercentage: 7.0,
+                capPercentage: 2.0,
+                termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
+                fractionalPart: 'days'
+            }
+        };
+
+        it('stores a null templateHash when the template URI already exists without a hash (#360)', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+
+            mockDb.insert = jest.fn().mockReturnThis();
+            mockDb.values = jest.fn().mockReturnThis();
+            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 4, status: 'DRAFT' }]);
+            mockDb.select.mockReturnValue(mockDb);
+            mockDb.from.mockReturnValue(mockDb);
+            mockDb.where.mockReturnValue(mockDb);
+            mockDb.limit.mockResolvedValueOnce([{
+                id: 11,
+                uri: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
+                hash: null,
+            }]);
+
+            const valModule = require('./concertovalidation');
+            if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
+                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+            }
+
+            const response = await request(app)
+                .post('/agreements/')
+                .send(hashlessCreationRequest);
+
+            expect(response.status).toBe(200);
+            // The fetched archive is not stored, so its hash must not be either.
+            expect(mockDb.insert).not.toHaveBeenCalledWith(Template);
+            expect(mockDb.insert).toHaveBeenCalledWith(Agreement);
+            expect(mockDb.values.mock.calls[0][0].templateHash).toBeNull();
+        });
+
+        it('stores a null templateHash when the row that wins an insert race has no hash (#360)', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+
+            mockDb.select.mockReturnValue(mockDb);
+            mockDb.from.mockReturnValue(mockDb);
+            mockDb.where.mockReturnValue(mockDb);
+            mockDb.limit
+                .mockResolvedValueOnce([])
+                .mockResolvedValueOnce([{ id: 16, hash: null }]);
+
+            mockDb.insert = jest.fn((table: any) => {
+                if (table === Template) {
+                    return {
+                        values: jest.fn().mockReturnValue({
+                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(pgUnique)
+                        })
+                    };
+                }
+                return mockDb;
+            });
+            mockDb.values = jest.fn().mockReturnThis();
+            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 5, status: 'DRAFT' }]);
+
+            const valModule = require('./concertovalidation');
+            if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
+                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+            }
+
+            const response = await request(app)
+                .post('/agreements/')
+                .send(hashlessCreationRequest);
+
+            expect(response.status).toBe(200);
+            expect(mockDb.insert).toHaveBeenCalledWith(Agreement);
+            expect(mockDb.values.mock.calls[0][0].templateHash).toBeNull();
+        });
+
         it('should rethrow non-unique database errors during template insertion', async () => {
             (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
 

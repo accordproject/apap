@@ -93,18 +93,26 @@ router.post('/', asyncHandler(async (req, res) => {
                                 .from(DbTemplate)
                                 .where(or(eq(DbTemplate.hash, currentHash), eq(DbTemplate.uri, templateUri)))
                                 .limit(1);
-                            if (conflictRows.length > 0 && conflictRows[0].hash) {
-                                currentHash = conflictRows[0].hash;
+                            // Bind to the row that won the race. A row without a hash is
+                            // resolved by URI, so the agreement must not keep the hash of
+                            // an archive that was never stored (#360).
+                            if (conflictRows.length > 0) {
+                                currentHash = conflictRows[0].hash ?? null;
                             }
                         } else {
                             throw err;
                         }
                     }
-                } else if (existing[0].hash) {
+                } else {
                     // First-wins policy (MEDIUM): when a client uploads a .cta archive whose URI already exists
                     // with a different hash, the agreement binds to the existing row's hash and the newly-fetched
                     // bytes are discarded to maintain URL-identified archive immutability.
-                    currentHash = existing[0].hash;
+                    //
+                    // A row created through POST /templates has no hash. The agreement then
+                    // resolves that row by URI (templateHash = null): keeping the fetched
+                    // archive's hash would point at bytes that were never stored, and every
+                    // convert/trigger would fail with "Cached template missing" (#360).
+                    currentHash = existing[0].hash ?? null;
                 }
             }
         }
