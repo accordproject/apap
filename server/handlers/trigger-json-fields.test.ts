@@ -26,10 +26,11 @@ import org.accordproject.runtime@0.2.0.{Request,Response} from https://models.ac
 asset TemplateModel extends Clause { o String name }
 transaction MyRequest extends Request { o String data o String state }
 transaction MyResponse extends Response { o String observedData o String observedState }`;
-const logic = `class EchoLogic extends TemplateLogic<any, any> { async trigger(data: any, request: any, state: any): Promise<any> { return { result: { $class: 'org.test@1.0.0.MyResponse', observedData: request.data, observedState: request.state }, state: {}, events: [] }; } } export default EchoLogic;`;
+const echoLogic = (includeState: boolean) => `class EchoLogic extends TemplateLogic<any, any> { async trigger(data: any, request: any, state: any): Promise<any> { return { result: { $class: 'org.test@1.0.0.MyResponse', observedData: request.data, observedState: request.state }, events: []${includeState ? ', state: {}' : ''} }; } } export default EchoLogic;`;
 
 describe('trigger request fields and Agreement JSON normalization', () => {
     let template: Template;
+    let templateWithoutState: Template;
     let savedFetch: any;
     beforeAll(async () => {
         savedFetch = (global as any).fetch;
@@ -48,8 +49,10 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         archive.addFile('text/grammar.tem.md', Buffer.from('Hello {{name}}.'));
         archive.addFile('model/model.cto', Buffer.from(model));
         for (const filename of fs.readdirSync(modelDir).filter((name) => name.startsWith('@models'))) archive.addFile(`model/${filename}`, fs.readFileSync(path.join(modelDir, filename)));
-        archive.addFile('logic/logic.ts', Buffer.from(logic));
+        archive.addFile('logic/logic.ts', Buffer.from(echoLogic(true)));
         template = await Template.fromArchive(archive.toBuffer());
+        archive.updateFile('logic/logic.ts', Buffer.from(echoLogic(false)));
+        templateWithoutState = await Template.fromArchive(archive.toBuffer());
         // Avoid remote APAP protocol imports: the tests supply their own local model managers.
         jest.spyOn(ModelManager.prototype, 'updateExternalModels').mockResolvedValue(undefined as any);
     });
@@ -67,6 +70,34 @@ describe('trigger request fields and Agreement JSON normalization', () => {
             expect(input).toEqual({ $class: 'org.test@1.0.0.MyRequest', data: 'hello', state: 'ready' });
             expect(result.result).toMatchObject({ observedData: 'hello', observedState: 'ready' });
             expect(db.set).toHaveBeenCalledWith({ state: result.state });
+        } finally { builder.mockRestore(); }
+    });
+
+    it('returns a successful stateless trigger result without writing agreement state', async () => {
+        const input = { $class: 'org.test@1.0.0.MyRequest', data: 'hello', state: 'ready' };
+        const agreement = { id: 1, template: 'local://test', data: { $class: 'org.test@1.0.0.TemplateModel', clauseId: 'c1', name: 'A' }, state: {} };
+        const db: any = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            for: jest.fn().mockReturnThis(),
+            limit: jest.fn().mockResolvedValueOnce([agreement]).mockResolvedValueOnce([{}]).mockResolvedValueOnce([agreement]),
+            update: jest.fn().mockReturnThis(),
+            set: jest.fn().mockReturnThis(),
+        };
+        db.transaction = jest.fn((callback: any) => callback(db));
+        const builder = jest.spyOn(templateBuilder, 'templateFromDatabase').mockResolvedValueOnce(templateWithoutState);
+        try {
+            const response = await triggerAgreement(createLegacyPolicyContext(db), 1, input);
+            expect(response.result).toEqual({
+                $class: 'org.test@1.0.0.MyResponse',
+                observedData: 'hello',
+                observedState: 'ready',
+            });
+            expect(response.events).toEqual([]);
+            expect(response).not.toHaveProperty('state');
+            expect(db.update).not.toHaveBeenCalled();
+            expect(db.set).not.toHaveBeenCalled();
         } finally { builder.mockRestore(); }
     });
 
