@@ -8,6 +8,7 @@ import {
     AgreementStatusTransitionError,
     AgreementTriggerError,
     InvalidPayloadError,
+    TemplateNotFoundError,
     ValidationError,
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
@@ -291,11 +292,9 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
 // (agreement, template, apTemplate) triple. Mirrors the resolveAgreement
 // helper that used to live in handlers/agreements.ts.
 //
-// Template-resolution failures are surfaced as plain Errors (not typed
-// ServiceErrors) so globalErrorHandler renders them as a plain 500 body
-// `{ error: message }`. Preserves the wire shape existing REST clients
-// depend on, inherited from the inline resolveAgreement helper. Applies to
-// both convert and trigger REST routes so the two paths stay consistent.
+// A missing template throws TemplateNotFoundError (typed 404,
+// TEMPLATE_NOT_FOUND). Applies to both convert and trigger REST routes
+// so the two paths stay consistent.
 async function resolveAgreementRuntime(context: PolicyContext, agreementId: number) {
     const { db } = context;
     const agreementRows = await db
@@ -308,11 +307,8 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     }
     const agreement = agreementRows[0];
 
-    // Template-resolution failures are surfaced as plain Errors (not typed
-    // ServiceErrors) so globalErrorHandler renders them as a plain 500 body
-    // `{ error: message }`. Preserves the wire shape existing clients depend
-    // on, which was inherited from the inline `resolveAgreement` helper in
-    // handlers/agreements.ts before slice 2b/2c.
+    // Cached agreements resolve by templateHash, others by template URI.
+    // Either lookup throws TemplateNotFoundError when no template matches.
     let templateRow;
     if (agreement.templateHash) {
         const cached = await db
@@ -321,7 +317,7 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
             .where(eq(Template.hash, agreement.templateHash))
             .limit(1);
         if (cached.length === 0) {
-            throw new Error(`Cached template missing from database.`);
+            throw new TemplateNotFoundError(agreement.templateHash);
         }
         templateRow = cached[0];
     } else {
@@ -332,7 +328,7 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
             .where(eq(Template.uri, templateUri))
             .limit(1);
         if (found.length === 0) {
-            throw new Error(`Template with uri ${templateUri} referenced by agreement ${agreementId} does not exist`);
+            throw new TemplateNotFoundError(templateUri);
         }
         templateRow = found[0];
     }

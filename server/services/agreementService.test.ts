@@ -14,6 +14,7 @@ import {
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementStatusTransitionError,
+    TemplateNotFoundError,
 } from './errors';
 import { DevelopmentPrincipal } from '../auth/types';
 import { createPolicyContext } from './policy';
@@ -287,19 +288,33 @@ describe('agreementService', () => {
             expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(template);
         });
 
-        it('throws a plain Error when the referenced template is missing', async () => {
-            // resolveAgreementRuntime deliberately throws a plain Error (not a
-            // typed AgreementConversionError) for this case so globalErrorHandler
-            // renders the legacy `{ error: message }` 500 body that existing
-            // REST clients already assert against.
+        it('throws TemplateNotFoundError when the referenced template is missing', async () => {
             const agreement = agreementRow(1);
             const convertDb = twoCallDb([agreement], []);
 
             await expect(convertAgreement(context(convertDb), 1, 'html')).rejects.toThrow(
-                /Template with uri .* referenced by agreement 1 does not exist/,
+                TemplateNotFoundError,
             );
         });
 
+        it('throws TemplateNotFoundError when the cached templateHash has no matching template', async () => {
+            // Cached agreements resolve by Template.hash instead of Template.uri.
+            // Pin that branch: agreement has templateHash set, hash lookup is empty.
+            const agreement = agreementRow(1, { templateHash: 'a'.repeat(64) });
+            const convertDb = twoCallDb([agreement], []);
+
+            let caught: unknown;
+            try {
+                await convertAgreement(context(convertDb), 1, 'html');
+            } catch (err) {
+                caught = err;
+            }
+            expect(caught).toBeInstanceOf(TemplateNotFoundError);
+            expect(caught).toMatchObject({
+                code: 'TEMPLATE_NOT_FOUND',
+                statusCode: 404,
+            });
+        });
         it('throws AgreementNotFoundError when the agreement itself is missing', async () => {
             const convertDb = twoCallDb([], []);
 
