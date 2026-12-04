@@ -103,6 +103,7 @@ function createMockDb() {
         where: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         limit: jest.fn().mockReturnThis(),
+        for: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
         insert: jest.fn().mockReturnThis(),
         values: jest.fn().mockReturnThis(),
@@ -112,6 +113,7 @@ function createMockDb() {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
         delete: jest.fn().mockReturnThis(),
+        transaction: jest.fn(async (cb: (tx: any) => Promise<any>) => cb(mock)),
     };
     mock.then = function (onFulfilled: any, onRejected: any) {
         return Promise.resolve(this._returnValue).then(onFulfilled, onRejected);
@@ -778,6 +780,7 @@ describe('MCP Handler', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        (global as any).fetch = originalFetch;
         mockDb = createMockDb();
 
         app = express();
@@ -787,6 +790,10 @@ describe('MCP Handler', () => {
             next();
         });
         app.use('/', mcpRouter);
+    });
+
+    afterEach(() => {
+        (global as any).fetch = originalFetch;
     });
 
     it('returns mcp-session-id header on initialization response', async () => {
@@ -1341,7 +1348,8 @@ describe('MCP Handler', () => {
             it('executes trigger-agreement with real template-engine and persists state', async () => {
                 mockDb.limit
                     .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
-                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
 
                 const result = await client.callTool({
@@ -1376,7 +1384,8 @@ describe('MCP Handler', () => {
                 // First trigger initializes state (count = 1)
                 mockDb.limit
                     .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
-                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
 
                 const firstResult = await client.callTool({
@@ -1391,7 +1400,8 @@ describe('MCP Handler', () => {
                 // Second trigger with state persisted from the first trigger (count = 2)
                 mockDb.limit
                     .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData, state: firstParsed.state }]))
-                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData, state: firstParsed.state }]));
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
 
                 const secondResult = await client.callTool({
@@ -1463,7 +1473,7 @@ describe('MCP Handler', () => {
                 expect(result.isError).toBe(true);
                 const content = result.content as any[];
                 expect(content[0].type).toBe('text');
-                expect(content[0].text).toContain('Agreement not found: not-a-number');
+                expect(content[0].text).toContain('INVALID_IDENTIFIER');
             });
         });
 
@@ -1557,6 +1567,41 @@ describe('MCP Handler', () => {
                 }
                 expect(mockDb.select).not.toHaveBeenCalled();
             });
+        });
+
+        it('executes create-agreement tool correctly', async () => {
+            const mockAgreement = {
+                id: 10,
+                uri: 'apap://agreement/new',
+                agreementStatus: 'DRAFT',
+                template: 'resource:org.accordproject.protocol@1.0.0.Template#local-1',
+                data: {
+                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyContract',
+                    clauseId: 'c1',
+                },
+            };
+            mockDb._setReturn([mockAgreement]);
+
+            const result = await client.callTool({
+                name: 'create-agreement',
+                arguments: {
+                    agreement: {
+                        uri: 'apap://agreement/new',
+                        template: 'resource:org.accordproject.protocol@1.0.0.Template#local-1',
+                        agreementStatus: 'DRAFT',
+                        data: {
+                            $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyContract',
+                            clauseId: 'c1',
+                        },
+                    },
+                },
+            });
+
+            const content = result.content as any[];
+            expect(content[0].type).toBe('text');
+            const parsed = JSON.parse(content[0].text as string);
+            expect(parsed.uri).toBe('apap://agreement/new');
+            expect(parsed.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
         });
 
         // =====================================================================
