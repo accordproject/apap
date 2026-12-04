@@ -52,6 +52,8 @@ import mcpRouter, {
     toJsonScalar,
     transports,
     sessionLastActivity,
+    isAllowedMcpOrigin,
+    evictExpiredSessions,
 } from './mcp';
 import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
@@ -763,6 +765,36 @@ describe('parseEnvMs timeout validation', () => {
     });
 });
 
+describe('isAllowedMcpOrigin (DNS rebinding guard)', () => {
+    it('allows requests with no Origin header (non-browser MCP clients)', () => {
+        expect(isAllowedMcpOrigin(undefined)).toBe(true);
+    });
+
+    it('allows local loopback origins (localhost, 127.0.0.1, [::1])', () => {
+        expect(isAllowedMcpOrigin('http://localhost:5173')).toBe(true);
+        expect(isAllowedMcpOrigin('https://127.0.0.1:3000')).toBe(true);
+        expect(isAllowedMcpOrigin('http://[::1]:8080')).toBe(true);
+    });
+
+    it('rejects untrusted, opaque, credentialed, and non-http origins', () => {
+        expect(isAllowedMcpOrigin('https://evil.com')).toBe(false);
+        expect(isAllowedMcpOrigin('http://localhost.evil.com')).toBe(false);
+        expect(isAllowedMcpOrigin('null')).toBe(false);
+        expect(isAllowedMcpOrigin('')).toBe(false);
+        expect(isAllowedMcpOrigin('   ')).toBe(false);
+        expect(isAllowedMcpOrigin('ftp://localhost:21')).toBe(false);
+        expect(isAllowedMcpOrigin('https://user:pass@localhost:3000')).toBe(false);
+        expect(isAllowedMcpOrigin(['http://localhost:3000'])).toBe(false);
+    });
+
+    it('supports explicit MCP_ALLOWED_ORIGINS allowlist', () => {
+        const allowlist = 'https://app.example.com, https://studio.example.com/path-ignored';
+        expect(isAllowedMcpOrigin('https://app.example.com', allowlist)).toBe(true);
+        expect(isAllowedMcpOrigin('https://studio.example.com', allowlist)).toBe(true);
+        expect(isAllowedMcpOrigin('https://other.example.com', allowlist)).toBe(false);
+    });
+});
+
 describe('MCP Handler', () => {
     let app: express.Application;
     let mockDb: ReturnType<typeof createMockDb>;
@@ -805,6 +837,125 @@ describe('MCP Handler', () => {
             });
         expect(res.status).toBe(200);
         expect(res.headers['mcp-session-id']).toBe('test-session-123');
+    });
+
+    describe('Streamable HTTP security and session capacity guards', () => {
+        const originalAllowedOrigins = process.env.MCP_ALLOWED_ORIGINS;
+        const originalMaxSessions = process.env.MCP_MAX_SESSIONS;
+
+        beforeEach(() => {
+            for (const sid of Object.keys(transports)) {
+                delete transports[sid];
+                delete sessionLastActivity[sid];
+            }
+        });
+
+        afterEach(() => {
+            if (originalAllowedOrigins === undefined) {
+                delete process.env.MCP_ALLOWED_ORIGINS;
+            } else {
+                process.env.MCP_ALLOWED_ORIGINS = originalAllowedOrigins;
+            }
+            if (originalMaxSessions === undefined) {
+                delete process.env.MCP_MAX_SESSIONS;
+            } else {
+                process.env.MCP_MAX_SESSIONS = originalMaxSessions;
+            }
+            for (const sid of Object.keys(transports)) {
+                delete transports[sid];
+                delete sessionLastActivity[sid];
+            }
+        });
+
+        it('rejects untrusted Origin on POST/GET/DELETE /mcp with 403 without creating a session', async () => {
+            const initRes = await request(app)
+                .post('/mcp')
+                .set('Origin', 'https://evil.com')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 42,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'evil', version: '1.0' } },
+                });
+
+            expect(initRes.status).toBe(403);
+            expect(initRes.body).toEqual({
+                jsonrpc: '2.0',
+                error: { code: -32000, message: 'Forbidden: Origin not allowed' },
+                id: 42,
+            });
+            expect(Object.keys(transports)).toHaveLength(0);
+
+            const getRes = await request(app).get('/mcp').set('Origin', 'https://evil.com');
+            expect(getRes.status).toBe(403);
+
+            const delRes = await request(app).delete('/mcp').set('Origin', 'https://evil.com');
+            expect(delRes.status).toBe(403);
+        });
+
+        it('allows configured MCP_ALLOWED_ORIGINS on POST /mcp', async () => {
+            process.env.MCP_ALLOWED_ORIGINS = 'https://trusted-client.example.org';
+            const res = await request(app)
+                .post('/mcp')
+                .set('Origin', 'https://trusted-client.example.org')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 7,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'trusted', version: '1.0' } },
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.headers['mcp-session-id']).toBe('test-session-123');
+        });
+
+        it('rejects new initialize requests with 503 when MCP_MAX_SESSIONS is reached', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            transports['existing-session'] = {} as any;
+            sessionLastActivity['existing-session'] = Date.now();
+
+            const res = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 99,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'burst', version: '1.0' } },
+                });
+
+            expect(res.status).toBe(503);
+            expect(res.body).toEqual({
+                jsonrpc: '2.0',
+                error: { code: -32000, message: 'Service Unavailable: Maximum active MCP session limit reached' },
+                id: 99,
+            });
+            expect(Object.keys(transports)).toEqual(['existing-session']);
+        });
+
+        it('evicts expired sessions before rejecting at MCP_MAX_SESSIONS', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const closeMock = jest.fn();
+            transports['stale-session'] = { close: closeMock } as any;
+            sessionLastActivity['stale-session'] = Date.now() - (60 * 60 * 1000); // 1 hour ago
+
+            const res = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 100,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'fresh', version: '1.0' } },
+                });
+
+            expect(closeMock).toHaveBeenCalled();
+            expect(transports['stale-session']).toBeUndefined();
+            expect(res.status).toBe(200);
+            expect(res.headers['mcp-session-id']).toBe('test-session-123');
+        });
     });
 
     // =========================================================================

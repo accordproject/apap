@@ -755,8 +755,38 @@ export const parseEnvMs = (val: string | undefined, defaultValue: number): numbe
 
 const SESSION_TIMEOUT_MS = parseEnvMs(process.env.SESSION_TIMEOUT_MS, 30 * 60 * 1000); // 30 minutes
 const CLEANUP_INTERVAL_MS = parseEnvMs(process.env.CLEANUP_INTERVAL_MS, 5 * 60 * 1000); // 5 minutes
+export const DEFAULT_MAX_MCP_SESSIONS = 1000;
+export const MAX_MCP_SESSIONS = parseEnvMs(process.env.MCP_MAX_SESSIONS, DEFAULT_MAX_MCP_SESSIONS);
 
 export let sessionCleanupInterval: NodeJS.Timeout | undefined;
+
+/**
+ * Evicts idle MCP sessions whose last activity exceeded `SESSION_TIMEOUT_MS`.
+ */
+export function evictExpiredSessions(now: number = Date.now()): void {
+    for (const sessionId of Object.keys(transports)) {
+        const lastActivity = sessionLastActivity[sessionId];
+        if (lastActivity &&
+            now - lastActivity > SESSION_TIMEOUT_MS) {
+            console.log({
+                type: 'session_cleanup',
+                sessionId,
+                idleMs: now - lastActivity,
+                reason: 'idle_timeout'
+            });
+            const transport = transports[sessionId];
+            if (transport) {
+                try {
+                    transport.close?.();
+                } catch (err) {
+                    console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
+                }
+            }
+            delete transports[sessionId];
+            delete sessionLastActivity[sessionId];
+        }
+    }
+}
 
 /**
  * Starts the periodic cleanup of idle sessions.
@@ -768,33 +798,69 @@ export function startSessionCleanup(): void {
         clearInterval(sessionCleanupInterval);
     }
     sessionCleanupInterval = setInterval(() => {
-        const now = Date.now();
-        for (const sessionId of Object.keys(transports)) {
-            const lastActivity = sessionLastActivity[sessionId];
-            if (lastActivity &&
-                now - lastActivity > SESSION_TIMEOUT_MS) {
-                console.log({
-                    type: 'session_cleanup',
-                    sessionId,
-                    idleMs: now - lastActivity,
-                    reason: 'idle_timeout'
-                });
-                const transport = transports[sessionId];
-                if (transport) {
-                    try {
-                        transport.close?.();
-                    } catch (err) {
-                        console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
-                    }
-                }
-                delete transports[sessionId];
-                delete sessionLastActivity[sessionId];
-            }
-        }
+        evictExpiredSessions();
     }, CLEANUP_INTERVAL_MS);
 
     // Prevent interval from blocking process exit
     sessionCleanupInterval.unref();
+}
+
+const LOCAL_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Validates the HTTP `Origin` header for MCP Streamable HTTP requests to prevent
+ * DNS rebinding attacks (per MCP Streamable HTTP 2025-03-26 Security Warning).
+ *
+ * Non-browser MCP clients (Claude Desktop, Cursor, CLI, tests) omit `Origin` and
+ * are allowed. When present, `Origin` must be an `http:`/`https:` origin without
+ * credentials targeting a local loopback host or an entry in `MCP_ALLOWED_ORIGINS`.
+ */
+export function isAllowedMcpOrigin(
+    originHeader: string | string[] | undefined,
+    allowedOriginsEnv: string | undefined = process.env.MCP_ALLOWED_ORIGINS,
+): boolean {
+    if (originHeader === undefined) {
+        return true;
+    }
+    if (typeof originHeader !== 'string' || originHeader.trim() === '') {
+        return false;
+    }
+
+    let parsed: URL;
+    try {
+        parsed = new URL(originHeader);
+    } catch {
+        return false;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return false;
+    }
+    if (parsed.username || parsed.password) {
+        return false;
+    }
+
+    if (LOCAL_LOOPBACK_HOSTS.has(parsed.hostname)) {
+        return true;
+    }
+
+    if (allowedOriginsEnv) {
+        const configured = allowedOriginsEnv
+            .split(',')
+            .map((entry) => entry.trim())
+            .filter(Boolean);
+        for (const entry of configured) {
+            try {
+                if (new URL(entry).origin === parsed.origin) {
+                    return true;
+                }
+            } catch {
+                // Ignore malformed configured origin entries
+            }
+        }
+    }
+
+    return false;
 }
 
 //=============================================================================
@@ -833,6 +899,19 @@ router.all('/mcp', async (req: Request, res: Response) => {
     // Structured log without PII
     console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
 
+    if (!isAllowedMcpOrigin(req.headers.origin)) {
+        console.warn({ type: 'mcp_origin_rejected' });
+        res.status(403).json({
+            jsonrpc: '2.0',
+            error: {
+                code: -32000,
+                message: 'Forbidden: Origin not allowed',
+            },
+            id: getRequestId(req.body),
+        });
+        return;
+    }
+
     try {
         // Check for existing session ID
         const sessionId = req.headers['mcp-session-id'] as string | undefined;
@@ -858,6 +937,22 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 return;
             }
         } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
+            evictExpiredSessions();
+            const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
+            const activeSessions = Object.keys(transports).length;
+            if (activeSessions >= maxSessions) {
+                console.warn({ type: 'mcp_session_limit_reached', activeSessions, maxSessions });
+                res.status(503).json({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Service Unavailable: Maximum active MCP session limit reached',
+                    },
+                    id: getRequestId(req.body),
+                });
+                return;
+            }
+
             const eventStore = new InMemoryEventStore();
             transport = new NodeStreamableHTTPServerTransport({
                 sessionIdGenerator: () => (crypto as any).randomUUID(),
