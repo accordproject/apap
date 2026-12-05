@@ -80,6 +80,9 @@ describe('HttpModelRetriever', () => {
         await expect(retriever.fetchModel('https://raw.githubusercontent.com/attacker/malicious-repo/main/model.cto'))
             .rejects.toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
 
+        await expect(retriever.fetchModel('https://raw.githubusercontent.com/accordproject-evil/repo/main/model.cto'))
+            .rejects.toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
+
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
