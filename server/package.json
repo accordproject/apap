@@ -1,6 +1,7 @@
 {
   "name": "@accordproject/apap-ri",
   "version": "1.0.0",
+  "private": true,
   "description": "Accord Project Agreement Protocol, Reference Implementation",
   "author": "Accord Project",
   "license": "Apache-2",
