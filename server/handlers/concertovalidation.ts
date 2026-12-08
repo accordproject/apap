@@ -2,26 +2,51 @@ import { MODEL } from '../db/schema';
 import { ValidationResult } from './crud';
 import { Factory, ModelManager, Serializer } from '@accordproject/concerto-core';
 
-let DEFAULT_MODEL_MANAGER: ModelManager | undefined = undefined;
-let defaultModelManagerPromise: Promise<ModelManager> | undefined = undefined;
+/**
+ * In-flight or completed initialization of the shared default ModelManager.
+ * Kept as a promise so that concurrent callers share a single load and so that
+ * a manager is never published before its external models have been loaded.
+ */
+let defaultModelManagerPromise: Promise<ModelManager> = undefined;
 
-async function getDefaultModelManager(): Promise<ModelManager> {
-    if (DEFAULT_MODEL_MANAGER) {
-        return DEFAULT_MODEL_MANAGER;
+function createDefaultModelManager(): ModelManager {
+    // `strict` was removed in concerto-core 4.x; versioned namespaces are mandatory now.
+    const modelManager = new ModelManager({ addMetamodel: true });
+    modelManager.addCTOModel(Buffer.from(MODEL, 'base64').toString(), 'protocol.cto', true);
+    return modelManager;
+}
+
+/**
+ * Returns the shared default ModelManager, loading it on first use.
+ *
+ * The protocol model imports models from models.accordproject.org, so the first
+ * load performs network requests. A failed load rejects and is not cached: the
+ * next call retries with a fresh ModelManager, because updateExternalModels()
+ * mutates the instance in place and a partially loaded one cannot be repaired.
+ *
+ * @returns A promise for a fully loaded ModelManager
+ */
+export function getDefaultModelManager(): Promise<ModelManager> {
+    if (defaultModelManagerPromise) {
+        return defaultModelManagerPromise;
     }
-    if (!defaultModelManagerPromise) {
-        defaultModelManagerPromise = (async () => {
-            // `strict` was removed in concerto-core 4.x; versioned namespaces are mandatory now.
-            const manager = new ModelManager({ addMetamodel: true });
-            manager.addCTOModel(Buffer.from(MODEL, 'base64').toString(), 'protocol.cto', true);
-            await manager.updateExternalModels();
-            DEFAULT_MODEL_MANAGER = manager;
-            return manager;
-        })().finally(() => {
+
+    const pending = (async () => {
+        const modelManager = createDefaultModelManager();
+        await modelManager.updateExternalModels();
+        return modelManager;
+    })();
+    defaultModelManagerPromise = pending;
+
+    // Do not cache a rejected initialization: a transient model fetch failure
+    // must not disable validation until the process is restarted.
+    pending.catch(() => {
+        if (defaultModelManagerPromise === pending) {
             defaultModelManagerPromise = undefined;
-        });
-    }
-    return defaultModelManagerPromise;
+        }
+    });
+
+    return pending;
 }
 
 /**
@@ -30,17 +55,20 @@ async function getDefaultModelManager(): Promise<ModelManager> {
  * 
  * @param typeName - The name of the Concerto type to validate against
  * @param body - The object containing the payload to validate
- * @param modelManager - Optional custom ModelManager to use for validation. Defaults to DEFAULT_MODEL_MANAGER
+ * @param modelManager - Optional custom ModelManager to use for validation. When omitted, the shared default ModelManager is loaded.
  * @returns A ValidationResult indicating success or failure with error details
+ * 
+ * The model manager is resolved before validation so that a failure to load the
+ * default models surfaces as a server error rather than as an invalid request body.
  * 
  * @example
  * const result = await concertoValidation('Agreement', req.body);
  * if (!result.success) return res.status(400).json(result.error);
  */
 export async function concertoValidation(typeName: string, body: any, modelManager?: ModelManager): Promise<ValidationResult> {
-    try {
-        const activeModelManager = modelManager ?? await getDefaultModelManager();
+    const activeModelManager = modelManager ?? (await getDefaultModelManager());
 
+    try {
         // The APAP Agreement model declares data and state as JSON scalars.
         // Template-defined request fields with these names may have other types.
         if (typeName === 'Agreement') {
