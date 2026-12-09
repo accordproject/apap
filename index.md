@@ -9063,7 +9063,8 @@ This operation does not require authentication
 ```shell
 # You can also use wget
 curl -X POST /agreements \
-  -H 'Content-Type: application/json'
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json'
 
 ```
 
@@ -9071,6 +9072,7 @@ curl -X POST /agreements \
 POST /agreements HTTP/1.1
 
 Content-Type: application/json
+Accept: application/json
 
 ```
 
@@ -9078,9 +9080,12 @@ Content-Type: application/json
 const inputBody = '{
   "$class": "org.accordproject.protocol@1.0.0.Agreement",
   "uri": "string",
-  "data": "string",
+  "data": {
+    "$class": "org.example.contract@1.0.0.Terms",
+    "amount": 100
+  },
   "template": "string",
-  "state": "string",
+  "state": null,
   "agreementStatus": "DRAFT",
   "agreementParties": [
     {
@@ -9177,10 +9182,10 @@ const inputBody = '{
     "string"
   ],
   "metadata": {
-    "$class": "org.accordproject.protocol@1.0.0.Metadata",
+    "$class": "string",
     "values": [
       {
-        "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+        "$class": "string",
         "key": "string",
         "value": "string"
       }
@@ -9188,7 +9193,8 @@ const inputBody = '{
   }
 }';
 const headers = {
-  'Content-Type':'application/json'
+  'Content-Type':'application/json',
+  'Accept':'application/json'
 };
 
 fetch('/agreements',
@@ -9210,7 +9216,8 @@ require 'rest-client'
 require 'json'
 
 headers = {
-  'Content-Type' => 'application/json'
+  'Content-Type' => 'application/json',
+  'Accept' => 'application/json'
 }
 
 result = RestClient.post '/agreements',
@@ -9224,7 +9231,8 @@ p JSON.parse(result)
 ```python
 import requests
 headers = {
-  'Content-Type': 'application/json'
+  'Content-Type': 'application/json',
+  'Accept': 'application/json'
 }
 
 r = requests.post('/agreements', headers = headers)
@@ -9240,6 +9248,7 @@ require 'vendor/autoload.php';
 
 $headers = array(
     'Content-Type' => 'application/json',
+    'Accept' => 'application/json',
 );
 
 $client = new \GuzzleHttp\Client();
@@ -9293,6 +9302,7 @@ func main() {
 
     headers := map[string][]string{
         "Content-Type": []string{"application/json"},
+        "Accept": []string{"application/json"},
     }
 
     data := bytes.NewBuffer([]byte{jsonReq})
@@ -9308,9 +9318,9 @@ func main() {
 
 `POST /agreements`
 
-*Create a Agreement*
+*Create an agreement*
 
-Creates a new instance of a `agreement`.
+Creates an agreement from a template and its data.
 
 > Body parameter
 
@@ -9318,9 +9328,12 @@ Creates a new instance of a `agreement`.
 {
   "$class": "org.accordproject.protocol@1.0.0.Agreement",
   "uri": "string",
-  "data": "string",
+  "data": {
+    "$class": "org.example.contract@1.0.0.Terms",
+    "amount": 100
+  },
   "template": "string",
-  "state": "string",
+  "state": null,
   "agreementStatus": "DRAFT",
   "agreementParties": [
     {
@@ -9417,10 +9430,10 @@ Creates a new instance of a `agreement`.
     "string"
   ],
   "metadata": {
-    "$class": "org.accordproject.protocol@1.0.0.Metadata",
+    "$class": "string",
     "values": [
       {
-        "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+        "$class": "string",
         "key": "string",
         "value": "string"
       }
@@ -9433,13 +9446,55 @@ Creates a new instance of a `agreement`.
 
 |Name|In|Type|Required|Description|
 |---|---|---|---|---|
-|body|body|[org.accordproject.protocol@1.0.0.Agreement](#schemaorg.accordproject.protocol@1.0.0.agreement)|true|A new `agreement` to be created.|
+|body|body|[AgreementCreateRequest](#schemaagreementcreaterequest)|true|none|
+
+> Example responses
+
+> 200 Response
+
+```json
+{
+  "id": 1,
+  "uri": "apap://agreements/example",
+  "data": {
+    "$class": "org.example.contract@1.0.0.Terms",
+    "amount": 100
+  },
+  "template": "resource:org.accordproject.protocol@1.0.0.Template#ap%3A%2F%2Fexample",
+  "agreementStatus": "DRAFT",
+  "templateHash": null,
+  "state": null,
+  "agreementParties": null,
+  "signatures": null,
+  "historyEntries": null,
+  "attachments": null,
+  "references": null,
+  "metadata": null
+}
+```
+
+> 400 Response
+
+```json
+{
+  "error": "Invalid request body",
+  "details": [
+    {
+      "path": [
+        "data"
+      ],
+      "message": "data must be valid JSON"
+    }
+  ]
+}
+```
 
 <h3 id="createagreement-responses">Responses</h3>
 
 |Status|Meaning|Description|Schema|
 |---|---|---|---|
-|201|[Created](https://tools.ietf.org/html/rfc7231#section-6.3.2)|Successful response.|None|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|The created agreement row, with its numeric identifier and decoded template data.|[AgreementCreateResult](#schemaagreementcreateresult)|
+|400|[Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)|The agreement failed request validation.|[AgreementCreateError](#schemaagreementcreateerror)|
 
 <aside class="success">
 This operation does not require authentication
@@ -21676,4 +21731,461 @@ continued
 |---|---|---|---|---|
 |startLine|integer|false|none|none|
 |endLine|integer|false|none|none|
+
+<h2 id="tocS_AgreementCreateRequest">AgreementCreateRequest</h2>
+<!-- backwards compatibility -->
+<a id="schemaagreementcreaterequest"></a>
+<a id="schema_AgreementCreateRequest"></a>
+<a id="tocSagreementcreaterequest"></a>
+<a id="tocsagreementcreaterequest"></a>
+
+```json
+{
+  "$class": "org.accordproject.protocol@1.0.0.Agreement",
+  "uri": "string",
+  "data": {
+    "$class": "org.example.contract@1.0.0.Terms",
+    "amount": 100
+  },
+  "template": "string",
+  "state": null,
+  "agreementStatus": "DRAFT",
+  "agreementParties": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
+      "name": "string",
+      "signatory": true,
+      "role": "string",
+      "email": "string",
+      "phone": "string",
+      "company": "string",
+      "network": "string",
+      "address": {
+        "$class": "org.accordproject.protocol@1.0.0.Address",
+        "streetRoad": [
+          "string"
+        ],
+        "suburbTownCity": "string",
+        "stateTerritoryRegion": "string",
+        "postalCode": "string",
+        "country": "string"
+      },
+      "partyId": "string"
+    }
+  ],
+  "signatures": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.Signature",
+      "signatory": {
+        "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
+        "name": "string",
+        "signatory": true,
+        "role": "string",
+        "email": "string",
+        "phone": "string",
+        "company": "string",
+        "network": "string",
+        "address": {
+          "$class": "org.accordproject.protocol@1.0.0.Address",
+          "streetRoad": [
+            "string"
+          ],
+          "suburbTownCity": "string",
+          "stateTerritoryRegion": "string",
+          "postalCode": "string",
+          "country": "string"
+        },
+        "partyId": "string"
+      },
+      "signedAt": "2019-08-24T14:15:22Z",
+      "metadata": {
+        "$class": "org.accordproject.protocol@1.0.0.Metadata",
+        "values": [
+          {
+            "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+            "key": "string",
+            "value": "string"
+          }
+        ]
+      },
+      "signatureImage": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.Blob",
+          "base64": "string",
+          "mimeType": "string"
+        }
+      ]
+    }
+  ],
+  "historyEntries": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.HistoryEntry",
+      "agreementStatus": "DRAFT",
+      "data": "string",
+      "metadata": {
+        "$class": "org.accordproject.protocol@1.0.0.Metadata",
+        "values": [
+          {
+            "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+            "key": "string",
+            "value": "string"
+          }
+        ]
+      }
+    }
+  ],
+  "attachments": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.Blob",
+      "base64": "string",
+      "mimeType": "string"
+    }
+  ],
+  "references": [
+    "string"
+  ],
+  "metadata": {
+    "$class": "string",
+    "values": [
+      {
+        "$class": "string",
+        "key": "string",
+        "value": "string"
+      }
+    ]
+  }
+}
+
+```
+
+Template data and agreement properties.
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|$class|string|false|none|none|
+|uri|string|true|none|none|
+|data|any|true|none|Use a template-model object for execution and conversion, either directly or as JSON text. A successful create with legacy direct data does not guarantee that the agreement can be triggered or converted.|
+
+oneOf
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|object|false|none|none|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|string|false|none|JSON text that decodes exactly once to a non-null object. Malformed text, arrays, scalars and nested JSON strings are rejected.|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|[any]|false|none|Legacy direct array.|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|number|false|none|Legacy direct nonzero number.|
+
+not
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»» *anonymous*|number|false|none|none|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|boolean|false|none|Legacy direct true value.|
+
+continued
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|template|string|true|none|Template URI or Concerto relationship.|
+|state|any|false|none|Optional runtime state or null.|
+|agreementStatus|[org.accordproject.protocol@1.0.0.AgreementStatusType](#schemaorg.accordproject.protocol@1.0.0.agreementstatustype)|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
+|agreementParties|[[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)]¦null|false|none|[An instance of org.accordproject.protocol@1.0.0.AgreementParty]|
+|signatures|[[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)]¦null|false|none|[An instance of org.accordproject.protocol@1.0.0.Signature]|
+|historyEntries|[[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)]¦null|false|none|[An instance of org.accordproject.protocol@1.0.0.HistoryEntry]|
+|attachments|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]¦null|false|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
+|references|[string]¦null|false|none|none|
+|metadata|[AgreementCreateMetadata](#schemaagreementcreatemetadata)|false|none|Optional agreement metadata, with inferred or explicit Concerto class tags.|
+
+#### Enumerated Values
+
+|Property|Value|
+|---|---|
+|*anonymous*|0|
+|*anonymous*|true|
+
+<h2 id="tocS_AgreementCreateResult">AgreementCreateResult</h2>
+<!-- backwards compatibility -->
+<a id="schemaagreementcreateresult"></a>
+<a id="schema_AgreementCreateResult"></a>
+<a id="tocSagreementcreateresult"></a>
+<a id="tocsagreementcreateresult"></a>
+
+```json
+{
+  "id": -2147483648,
+  "uri": "string",
+  "data": {},
+  "template": "string",
+  "templateHash": "string",
+  "state": null,
+  "agreementStatus": "DRAFT",
+  "agreementParties": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
+      "name": "string",
+      "signatory": true,
+      "role": "string",
+      "email": "string",
+      "phone": "string",
+      "company": "string",
+      "network": "string",
+      "address": {
+        "$class": "org.accordproject.protocol@1.0.0.Address",
+        "streetRoad": [
+          "string"
+        ],
+        "suburbTownCity": "string",
+        "stateTerritoryRegion": "string",
+        "postalCode": "string",
+        "country": "string"
+      },
+      "partyId": "string"
+    }
+  ],
+  "signatures": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.Signature",
+      "signatory": {
+        "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
+        "name": "string",
+        "signatory": true,
+        "role": "string",
+        "email": "string",
+        "phone": "string",
+        "company": "string",
+        "network": "string",
+        "address": {
+          "$class": "org.accordproject.protocol@1.0.0.Address",
+          "streetRoad": [
+            "string"
+          ],
+          "suburbTownCity": "string",
+          "stateTerritoryRegion": "string",
+          "postalCode": "string",
+          "country": "string"
+        },
+        "partyId": "string"
+      },
+      "signedAt": "2019-08-24T14:15:22Z",
+      "metadata": {
+        "$class": "org.accordproject.protocol@1.0.0.Metadata",
+        "values": [
+          {
+            "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+            "key": "string",
+            "value": "string"
+          }
+        ]
+      },
+      "signatureImage": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.Blob",
+          "base64": "string",
+          "mimeType": "string"
+        }
+      ]
+    }
+  ],
+  "historyEntries": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.HistoryEntry",
+      "agreementStatus": "DRAFT",
+      "data": "string",
+      "metadata": {
+        "$class": "org.accordproject.protocol@1.0.0.Metadata",
+        "values": [
+          {
+            "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+            "key": "string",
+            "value": "string"
+          }
+        ]
+      }
+    }
+  ],
+  "attachments": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.Blob",
+      "base64": "string",
+      "mimeType": "string"
+    }
+  ],
+  "references": [
+    "string"
+  ],
+  "metadata": {
+    "$class": "string",
+    "values": [
+      {
+        "$class": "string",
+        "key": "string",
+        "value": "string"
+      }
+    ]
+  }
+}
+
+```
+
+Stored agreement with its database identifier.
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|id|integer(int32)|true|none|none|
+|uri|string|true|none|none|
+|data|any|true|none|Stored agreement data. A successful create with a legacy value does not guarantee that the agreement can be triggered or converted.|
+
+oneOf
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|object|false|none|none|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|[any]|false|none|none|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|number|false|none|none|
+
+not
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»» *anonymous*|number|false|none|none|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» *anonymous*|boolean|false|none|none|
+
+continued
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|template|string|true|none|none|
+|templateHash|string¦null|true|none|none|
+|state|any|true|none|The stored runtime state, or null when absent.|
+|agreementStatus|[org.accordproject.protocol@1.0.0.AgreementStatusType](#schemaorg.accordproject.protocol@1.0.0.agreementstatustype)|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
+|agreementParties|[[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)]¦null|true|none|[An instance of org.accordproject.protocol@1.0.0.AgreementParty]|
+|signatures|[[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)]¦null|true|none|[An instance of org.accordproject.protocol@1.0.0.Signature]|
+|historyEntries|[[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)]¦null|true|none|[An instance of org.accordproject.protocol@1.0.0.HistoryEntry]|
+|attachments|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]¦null|true|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
+|references|[string]¦null|true|none|none|
+|metadata|[AgreementCreateMetadata](#schemaagreementcreatemetadata)|true|none|Optional agreement metadata, with inferred or explicit Concerto class tags.|
+
+#### Enumerated Values
+
+|Property|Value|
+|---|---|
+|*anonymous*|0|
+|*anonymous*|true|
+
+<h2 id="tocS_AgreementCreateError">AgreementCreateError</h2>
+<!-- backwards compatibility -->
+<a id="schemaagreementcreateerror"></a>
+<a id="schema_AgreementCreateError"></a>
+<a id="tocSagreementcreateerror"></a>
+<a id="tocsagreementcreateerror"></a>
+
+```json
+{
+  "error": "string",
+  "details": [
+    {
+      "message": "string",
+      "path": [
+        "string"
+      ]
+    }
+  ]
+}
+
+```
+
+Body parser or agreement validation error.
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|error|string|true|none|none|
+|details|[object]|false|none|Validation issues, when available.|
+|» message|string|true|none|none|
+|» path|[oneOf]|false|none|none|
+
+oneOf
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»» *anonymous*|string|false|none|none|
+
+xor
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»» *anonymous*|integer|false|none|none|
+
+<h2 id="tocS_AgreementCreateMetadata">AgreementCreateMetadata</h2>
+<!-- backwards compatibility -->
+<a id="schemaagreementcreatemetadata"></a>
+<a id="schema_AgreementCreateMetadata"></a>
+<a id="tocSagreementcreatemetadata"></a>
+<a id="tocsagreementcreatemetadata"></a>
+
+```json
+{
+  "$class": "string",
+  "values": [
+    {
+      "$class": "string",
+      "key": "string",
+      "value": "string"
+    }
+  ]
+}
+
+```
+
+Optional agreement metadata, with inferred or explicit Concerto class tags.
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|$class|string|false|none|none|
+|values|[object]|true|none|none|
+|» $class|string|false|none|none|
+|» key|string|true|none|none|
+|» value|string|true|none|none|
 

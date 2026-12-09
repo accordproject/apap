@@ -128,8 +128,8 @@ export interface paths {
         get: operations["listAgreements"];
         put?: never;
         /**
-         * Create a Agreement
-         * @description Creates a new instance of a `agreement`.
+         * Create an agreement
+         * @description Creates an agreement from a template and its data.
          */
         post: operations["createAgreement"];
         delete?: never;
@@ -1770,6 +1770,72 @@ export interface components {
             startLine?: number;
             endLine?: number;
         };
+        /** @description Template data and agreement properties. */
+        AgreementCreateRequest: {
+            /** @example org.accordproject.protocol@1.0.0.Agreement */
+            $class?: string;
+            uri: string;
+            /**
+             * @description Use a template-model object for execution and conversion, either directly or as JSON text. A successful create with legacy direct data does not guarantee that the agreement can be triggered or converted.
+             * @example {
+             *       "$class": "org.example.contract@1.0.0.Terms",
+             *       "amount": 100
+             *     }
+             */
+            data: {
+                [key: string]: unknown;
+            } | string | unknown[] | number | true;
+            /** @description Template URI or Concerto relationship. */
+            template: string;
+            /** @description Optional runtime state or null. */
+            state?: unknown;
+            agreementStatus: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementStatusType"];
+            agreementParties?: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementParty"][] | null;
+            signatures?: components["schemas"]["org.accordproject.protocol@1.0.0.Signature"][] | null;
+            historyEntries?: components["schemas"]["org.accordproject.protocol@1.0.0.HistoryEntry"][] | null;
+            attachments?: components["schemas"]["org.accordproject.protocol@1.0.0.Blob"][] | null;
+            references?: string[] | null;
+            metadata?: components["schemas"]["AgreementCreateMetadata"];
+        };
+        /** @description Stored agreement with its database identifier. */
+        AgreementCreateResult: {
+            /** Format: int32 */
+            id: number;
+            uri: string;
+            /** @description Stored agreement data. A successful create with a legacy value does not guarantee that the agreement can be triggered or converted. */
+            data: {
+                [key: string]: unknown;
+            } | unknown[] | number | true;
+            template: string;
+            templateHash: string | null;
+            /** @description The stored runtime state, or null when absent. */
+            state: unknown;
+            agreementStatus: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementStatusType"];
+            agreementParties: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementParty"][] | null;
+            signatures: components["schemas"]["org.accordproject.protocol@1.0.0.Signature"][] | null;
+            historyEntries: components["schemas"]["org.accordproject.protocol@1.0.0.HistoryEntry"][] | null;
+            attachments: components["schemas"]["org.accordproject.protocol@1.0.0.Blob"][] | null;
+            references: string[] | null;
+            metadata: components["schemas"]["AgreementCreateMetadata"];
+        };
+        /** @description Body parser or agreement validation error. */
+        AgreementCreateError: {
+            error: string;
+            /** @description Validation issues, when available. */
+            details?: {
+                message: string;
+                path?: (string | number)[];
+            }[];
+        };
+        /** @description Optional agreement metadata, with inferred or explicit Concerto class tags. */
+        AgreementCreateMetadata: {
+            $class?: string;
+            values: {
+                $class?: string;
+                key: string;
+                value: string;
+            }[];
+        } | null;
     };
     responses: never;
     parameters: never;
@@ -2032,19 +2098,62 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description A new `agreement` to be created. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Agreement"];
+                "application/json": components["schemas"]["AgreementCreateRequest"];
             };
         };
         responses: {
-            /** @description Successful response. */
-            201: {
+            /** @description The created agreement row, with its numeric identifier and decoded template data. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 1,
+                     *       "uri": "apap://agreements/example",
+                     *       "data": {
+                     *         "$class": "org.example.contract@1.0.0.Terms",
+                     *         "amount": 100
+                     *       },
+                     *       "template": "resource:org.accordproject.protocol@1.0.0.Template#ap%3A%2F%2Fexample",
+                     *       "agreementStatus": "DRAFT",
+                     *       "templateHash": null,
+                     *       "state": null,
+                     *       "agreementParties": null,
+                     *       "signatures": null,
+                     *       "historyEntries": null,
+                     *       "attachments": null,
+                     *       "references": null,
+                     *       "metadata": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgreementCreateResult"];
+                };
+            };
+            /** @description The agreement failed request validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "Invalid request body",
+                     *       "details": [
+                     *         {
+                     *           "path": [
+                     *             "data"
+                     *           ],
+                     *           "message": "data must be valid JSON"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgreementCreateError"];
+                };
             };
         };
     };

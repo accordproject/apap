@@ -17,7 +17,7 @@ Object.keys(baseJson.paths).forEach(pathKey => {
 });
 
 Object.keys(extraJson.paths).forEach(pathKey => {
-    mergedPaths[pathKey] = extraJson.paths[pathKey];
+    mergedPaths[pathKey] = { ...mergedPaths[pathKey], ...extraJson.paths[pathKey] };
 });
 
 const merged = {
@@ -25,6 +25,12 @@ const merged = {
 };
 
 merged.paths = mergedPaths;
+for (const [name, schema] of Object.entries(extraJson.components?.schemas ?? {})) {
+    if (Object.hasOwn(merged.components.schemas, name)) {
+        throw new Error(`Additional OpenAPI schema already exists: ${name}`);
+    }
+    merged.components.schemas[name] = schema;
+}
 merged.info.title = 'Accord Protocol';
 merged.info.description = 'API for document generation and agreement automation';
 fs.writeFileSync('./openapi.json', JSON.stringify(merged, null, 2));
