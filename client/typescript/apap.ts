@@ -249,7 +249,7 @@ export interface paths {
         };
         /**
          * Get agreement terms
-         * @description Fetch the byte-pinned Legal Context Protocol terms document for an existing agreement.
+         * @description Fetch the Legal Context Protocol terms document for an existing agreement.
          */
         get: operations["getAgreementTerms"];
         put?: never;

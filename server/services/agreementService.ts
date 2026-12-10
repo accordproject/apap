@@ -341,17 +341,26 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     return { agreement, template: templateRow, apTemplate };
 }
 
-/** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/convert/${format}`) */
+/**
+ * Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/convert/${format}`)
+ *
+ * `currentTime`, when supplied, is what the template engine binds to `now`
+ * (see TemplateArchiveProcessor.draft). Callers that need reproducible bytes
+ * — the LCP terms artifact — must pass it; omitting it preserves the existing
+ * behaviour of rendering against the live clock, which is correct for a
+ * one-off conversion but makes any template that renders `now` non-deterministic.
+ */
 export async function convertAgreement(
     context: PolicyContext,
     agreementId: number,
     format: string,
+    currentTime?: string,
 ): Promise<string> {
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
     const processor = new TemplateArchiveProcessor(apTemplate);
     try {
-        return await processor.draft(agreement.data, format, {});
+        return await processor.draft(agreement.data, format, {}, currentTime);
     } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         throw new AgreementConversionError(agreementId, format, reason);

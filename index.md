@@ -10783,7 +10783,7 @@ func main() {
 
 *Get agreement terms*
 
-Fetch the byte-pinned Legal Context Protocol terms document for an existing agreement.
+Fetch the Legal Context Protocol terms document for an existing agreement.
 
 <h3 id="getagreementterms-parameters">Parameters</h3>
 

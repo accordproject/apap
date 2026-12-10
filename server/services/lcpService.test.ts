@@ -142,7 +142,23 @@ describe('lcpService', () => {
                 { db, principal: expect.any(DevelopmentPrincipal) },
                 1,
                 'markdown',
+                undefined,
             );
+        });
+
+        it('forwards an explicit currentTime so the render can be reproduced', async () => {
+            mockedConvertAgreement.mockResolvedValue('pinned body');
+            const db = createMockDb();
+
+            const result = await getAgreementTerms(db, 1, 'markdown', '2000-01-01T00:00:00.000Z');
+
+            expect(mockedConvertAgreement).toHaveBeenCalledWith(
+                { db, principal: expect.any(DevelopmentPrincipal) },
+                1,
+                'markdown',
+                '2000-01-01T00:00:00.000Z',
+            );
+            expect(result.atrHash).toBe(sha256AtrHash('pinned body'));
         });
 
         it('defaults the format to markdown', async () => {
@@ -153,6 +169,7 @@ describe('lcpService', () => {
                 { db, principal: expect.any(DevelopmentPrincipal) },
                 5,
                 'markdown',
+                undefined,
             );
         });
 
@@ -275,6 +292,39 @@ describe('lcpService', () => {
                 const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
                 expect(doc.atrHash).toBe(sha256AtrHash('# Frozen terms'));
             }
+        });
+
+        it('renders twice at two distinct sentinel times before trusting the digest', async () => {
+            const db = createMockDb();
+            mockedConvertAgreement.mockResolvedValue('# Frozen terms');
+            db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
+
+            await buildAgreementLegalContext(db, 1, 'https://apap.example');
+
+            const calls = mockedConvertAgreement.mock.calls;
+            expect(calls).toHaveLength(2);
+            const times = calls.map((call) => call[3]);
+            expect(new Set(times).size).toBe(2);
+            for (const time of times) {
+                expect(typeof time).toBe('string');
+            }
+        });
+
+        it('omits atrHash when the terms render is not reproducible (template reads the clock)', async () => {
+            // A template containing `{{% return now.toLocaleString() %}}` renders
+            // different bytes at the two probe times. Claiming atrHash here would
+            // promise terms that "MUST be byte-identical on every serve" and then
+            // serve something else from /agreements/:id/terms.
+            const db = createMockDb();
+            mockedConvertAgreement
+                .mockResolvedValueOnce('Late Delivery and Penalty - 2000-01-01')
+                .mockResolvedValueOnce('Late Delivery and Penalty - 2040-06-15');
+            db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
+
+            const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
+
+            expect(doc.atrHash).toBeUndefined();
+            expect(mockedConvertAgreement).toHaveBeenCalledTimes(2);
         });
 
         it('throws AgreementNotFoundError when the agreement does not exist', async () => {

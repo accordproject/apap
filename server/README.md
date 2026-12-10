@@ -862,9 +862,10 @@ curl https://apap.example/agreements/1/legal-context
 curl https://apap.example/agreements/1/terms
 ```
 
-`/agreements/:id/terms` is the byte-pinned terms artifact — a Markdown
-rendering of the agreement (the same rendering `/agreements/:id/convert/markdown`
-produces). `/agreements/:id/legal-context` is the LCP document describing it:
+`/agreements/:id/terms` is the terms artifact — a Markdown rendering of the
+agreement (the same rendering `/agreements/:id/convert/markdown` produces),
+with its `ETag` set to the SHA-256 digest of exactly the bytes returned.
+`/agreements/:id/legal-context` is the LCP document describing it:
 
 ```json
 {
@@ -882,16 +883,25 @@ client that already holds an agreement id can discover its LCP document without
 needing any well-known convention at all.
 
 `atrHash` is included once — and only once — the agreement's `agreementStatus`
-is not `DRAFT` (i.e. `SIGNING`, `COMPLETED`, or `SUPERSEDED`). The LCP schema
-requires that once `atrHash` is present, the terms document "MUST be
-byte-identical on every serve"; a `DRAFT` agreement's `data` is still fully
-mutable via `PUT`, so that promise can't be honoured yet and `atrHash` stays
-absent — honestly L1 ("findable"), not L2 ("byte-pinned"). From `SIGNING`
-onward, `assertAgreementRecordMutable` (`services/agreementService.ts`)
-freezes `data` specifically — a signatory's signature must not be invalidated
-by the terms moving under them — and from `COMPLETED`/`SUPERSEDED` it freezes
-the full record. Either way, once SIGNING has begun, `data` — and so the
-terms — really is pinned, and `atrHash` becomes a real L2 claim:
+is not `DRAFT` (i.e. `SIGNING`, `COMPLETED`, or `SUPERSEDED`) **and** the
+template's terms render is reproducible. The LCP schema requires that once
+`atrHash` is present, the terms document "MUST be byte-identical on every
+serve"; a `DRAFT` agreement's `data` is still fully mutable via `PUT`, so that
+promise can't be honoured yet and `atrHash` stays absent — honestly L1
+("findable"), not L2 ("byte-pinned"). From `SIGNING` onward,
+`assertAgreementRecordMutable` (`services/agreementService.ts`) freezes `data`
+specifically — a signatory's signature must not be invalidated by the terms
+moving under them — and from `COMPLETED`/`SUPERSEDED` it freezes the full
+record.
+
+Freezing the input is not sufficient when the template text itself reads the
+template engine's live clock (`now`): the quickstart template's
+`{{% return now.toLocaleString() %}}` renders a new timestamp on every serve
+even though neither `data` nor the template changed. APAP therefore renders a
+non-DRAFT agreement's terms twice, at two fixed sentinel times, and sets
+`atrHash` only when both renders are byte-identical; a template that renders
+`now` stays honestly L1. When the template is deterministic, `data` — and so
+the terms — really is pinned, and `atrHash` becomes a real L2 claim:
 
 ```json
 {
@@ -964,11 +974,12 @@ at an origin of their choosing, which defeats the whole point of a
 byte-pinned, hash-verifiable terms document.
 
 These endpoints are public and unauthenticated, and `/agreements/:id/terms`
-(and `/agreements/:id/legal-context` for any non-`DRAFT` agreement, which
-hashes the rendered terms) re-render the agreement's template on every
-request. The RI applies no rate limiting of its own — like authentication, it
-is expected to be enforced at the edge (reverse proxy / gateway) in any
-deployment reachable by untrusted clients.
+re-renders the agreement's template on every request; `/agreements/:id/legal-context`
+renders a non-`DRAFT` agreement's terms twice (the two probe renders described
+above) to decide whether it can claim `atrHash`. The RI applies no rate
+limiting of its own — like authentication, it is expected to be enforced at
+the edge (reverse proxy / gateway) in any deployment reachable by untrusted
+clients.
 
 ## Trigger an Agreement
 
