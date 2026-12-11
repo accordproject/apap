@@ -948,6 +948,65 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(response.status).toBe(400);
             expect(mockDb.insert).not.toHaveBeenCalled();
         });
+
+        it('returns DuplicateResourceError 409 on Postgres 23505 unique violation without leaking SQL/params', async () => {
+            const errorLogSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+            try {
+                const driverError = Object.assign(new Error('private_constraint'), { code: '23505' });
+                for (const failure of [
+                    driverError,
+                    new DrizzleQueryError('insert private_sql', ['private_param'], driverError),
+                ]) {
+                    mockDb.returning.mockRejectedValueOnce(failure);
+
+                    const response = await request(app)
+                        .post('/agreements/')
+                        .send({
+                            uri: 'apap://agreement-dup',
+                            template: apUri,
+                            agreementStatus: 'DRAFT',
+                            data,
+                        });
+
+                    expect(response.status).toBe(409);
+                    expect(response.body).toEqual({
+                        error: {
+                            code: 'DUPLICATE_RESOURCE',
+                            message: 'A resource with this unique identifier already exists for Agreement.',
+                            details: { resourceType: 'Agreement' },
+                        },
+                    });
+                    expect(JSON.stringify({ body: response.body, logs: errorLogSpy.mock.calls })).not.toContain('private_');
+                }
+            } finally {
+                errorLogSpy.mockRestore();
+            }
+        });
+
+        it('forwards non-23505 database errors unchanged as 500', async () => {
+            const errorLogSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+            try {
+                const fkError = new DrizzleQueryError(
+                    'insert into Agreement',
+                    [],
+                    Object.assign(new Error('foreign key violation'), { code: '23503' }),
+                );
+                mockDb.returning.mockRejectedValueOnce(fkError);
+
+                const response = await request(app)
+                    .post('/agreements/')
+                    .send({
+                        uri: 'apap://agreement-fk',
+                        template: apUri,
+                        agreementStatus: 'DRAFT',
+                        data,
+                    });
+
+                expect(response.status).toBe(500);
+            } finally {
+                errorLogSpy.mockRestore();
+            }
+        });
     });
 
     describe('PUT /:id - agreement record and template immutability', () => {
