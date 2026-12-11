@@ -134,7 +134,7 @@ The script uses only the local Compose database and preserves an existing
 
 # Creating Database Schema
 
-When a new datbase is created the database schema needs to be pushed to the Postgres database.
+When a new database is created the database schema needs to be pushed to the Postgres database.
 
 ```bash
 npx drizzle-kit push
@@ -156,7 +156,7 @@ The API is mounted at the `/` root path and can be accessed via cURL (or Postman
 
 ## Getting Capabilities of the Server
 
-Callers should call the `/capabilities` route to get the capabiltities of an APAP server (including the RI):
+Callers should call the `/capabilities` route to get the capabilities of an APAP server (including the RI):
 
 ```
 http://localhost:9000/capabilities
@@ -178,7 +178,7 @@ Example response:
 }
 ```
 
-These capabiltities will evolve as the functionality of the RI is extended to new use cases.
+These capabilities will evolve as the functionality of the RI is extended to new use cases.
 
 ## Using a Template from templates.accordproject.org
 
