@@ -12,7 +12,7 @@ import { count } from 'drizzle-orm';
 // import { getUserRoles } from '../auth0/client';
 import { asyncHandler } from '../middleware/errorHandler';
 import { isUniqueViolation } from '../db/errors';
-import { InvalidIdentifierError, InvalidQueryParameterError, ServiceError } from '../services/errors';
+import { DuplicateResourceError, InvalidIdentifierError, InvalidQueryParameterError, ServiceError } from '../services/errors';
 import type { PolicyContext } from '../services/policy';
 import { createLegacyPolicyContext } from '../services/policy';
 
@@ -112,11 +112,25 @@ function defaultWhereClause<T extends PgTable<any>>(
 			// SQL injection is not a concern (identifier safety on the column
 			// is already enforced by SAFE_IDENTIFIER_RX above). Closes #125.
 			//
-			// TODO: `~` on a non-text column (e.g. `?id=~5`) still surfaces
-			// as a Postgres type error. Add a column-type check when a shared
-			// column-metadata accessor exists on the router. Tracked in the
-			// #228 follow-up scope.
+			// Column-type guard (#228 follow-up): `~` (ILIKE) is strictly valid
+			// for character-based columns (PgText, PgVarchar, PgChar). On non-text
+			// columns (e.g. integer `id`, timestamps, PgEnumColumn, JSON), ILIKE
+			// throws a Postgres type error (`operator does not exist`).
+			// Check columnType directly; non-text columns silently skip the `~`
+			// condition, consistent with how invalid operators are skipped below.
+			//
+			// Note: Custom text-like columns (e.g. citext) are not in this list
+			// and will fail-safe by skipping the ~ filter rather than crashing under ILIKE.
 			if (trimmed.startsWith('~')) {
+				const col = table ? (table as Record<string, any>)[key] : undefined;
+				const isTextColumn = col?.columnType === 'PgText' ||
+					col?.columnType === 'PgVarchar' ||
+					col?.columnType === 'PgChar';
+
+				if (!isTextColumn) {
+					continue;
+				}
+
 				const operand = trimmed.slice(1).trim();
 				const escaped = operand.replace(/[\\%_]/g, '\\$&');
 				conditions.push(sql`${column} ILIKE ${escaped} ESCAPE '\\'`);
@@ -568,13 +582,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                         .returning();
                 } catch (error: any) {
                     if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
-                        const pgError = new Error('Unique constraint violation') as any;
-                        pgError.code = '23505';
-                        pgError.typeName = typeName;
-                        // Preserve the original DB error for debugging; the cause may contain
-                        // SQL and bound parameters, so monitoring integrations must not serialize it.
-                        pgError.cause = error;
-                        throw pgError;
+                        throw new DuplicateResourceError(typeName, error);
                     }
                     throw error;
                 }
@@ -723,13 +731,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     }
                 } catch (error: any) {
                     if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
-                        const pgError = new Error('Unique constraint violation') as any;
-                        pgError.code = '23505';
-                        pgError.typeName = typeName;
-                        // Preserve the original DB error for debugging; the cause may contain
-                        // SQL and bound parameters, so monitoring integrations must not serialize it.
-                        pgError.cause = error;
-                        throw pgError;
+                        throw new DuplicateResourceError(typeName, error);
                     }
                     throw error;
                 }
