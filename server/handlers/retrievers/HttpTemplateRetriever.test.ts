@@ -6,6 +6,21 @@ describe('HttpTemplateRetriever', () => {
     let originalFetch: typeof globalThis.fetch;
     const originalEnv = process.env;
 
+    const createStream = (chunks: Uint8Array[]) => {
+        let nextChunk = 0;
+        const reader = {
+            read: jest.fn<any>().mockImplementation(async () => {
+                if (nextChunk >= chunks.length) {
+                    return { done: true };
+                }
+                return { done: false, value: chunks[nextChunk++] };
+            }),
+            cancel: jest.fn<any>().mockResolvedValue(undefined),
+            releaseLock: jest.fn(),
+        };
+        return { body: { getReader: () => reader }, reader };
+    };
+
     beforeEach(() => {
         retriever = new HttpTemplateRetriever();
         originalFetch = globalThis.fetch;
@@ -44,12 +59,11 @@ describe('HttpTemplateRetriever', () => {
 
     it('fetches successfully from templates.accordproject.org', async () => {
         const textData = 'mock-cta-bytes';
-        const mockArrayBuffer = new TextEncoder().encode(textData).buffer;
+        const stream = createStream([new TextEncoder().encode(textData)]);
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
-            status: 200,
-            headers: new Headers({ 'content-length': String(mockArrayBuffer.byteLength) }),
-            arrayBuffer: async () => mockArrayBuffer
+            headers: new Headers({ 'content-length': String(Buffer.byteLength(textData)) }),
+            body: stream.body,
         });
 
         const result = await retriever.fetch('https://templates.accordproject.org/sample.cta');
@@ -59,12 +73,11 @@ describe('HttpTemplateRetriever', () => {
 
     it('only attaches Authorization header for raw.githubusercontent.com', async () => {
         process.env.EXTERNAL_TEMPLATE_TOKEN = 'secret-token-123';
-        const fetchMock = jest.fn<any>().mockResolvedValue({
+        const fetchMock = jest.fn<any>().mockImplementation(async () => ({
             ok: true,
-            status: 200,
             headers: new Headers(),
-            arrayBuffer: async () => Buffer.from('data').buffer
-        });
+            body: createStream([Buffer.from('data')]).body,
+        }));
         (globalThis as any).fetch = fetchMock;
 
         // 1. templates.accordproject.org should NOT receive the token
@@ -81,26 +94,26 @@ describe('HttpTemplateRetriever', () => {
     it('rejects templates exceeding the 10MB size limit via Content-Length header', async () => {
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
-            status: 200,
             headers: new Headers({ 'content-length': String(MAX_TEMPLATE_FILE_SIZE + 1) }),
-            arrayBuffer: async () => Buffer.from('too-large').buffer
         });
 
         await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
             .rejects.toThrow('Template file exceeds the 10MB size limit.');
     });
 
-    it('rejects templates exceeding the 10MB size limit via buffer length', async () => {
+    it('cancels a streamed response when it exceeds the 10MB size limit', async () => {
         const largeBuffer = new Uint8Array(MAX_TEMPLATE_FILE_SIZE + 1);
+        const stream = createStream([largeBuffer]);
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
-            status: 200,
             headers: new Headers(),
-            arrayBuffer: async () => largeBuffer.buffer
+            body: stream.body,
         });
 
         await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
             .rejects.toThrow('Template file exceeds the 10MB size limit.');
+        expect(stream.reader.read).toHaveBeenCalledTimes(1);
+        expect(stream.reader.cancel).toHaveBeenCalledTimes(1);
     });
 
     it('throws when HTTP response is not ok', async () => {
@@ -117,9 +130,8 @@ describe('HttpTemplateRetriever', () => {
     it('enforces redirect: error on fetch to prevent redirect-based filter evasion', async () => {
         const fetchMock = jest.fn<any>().mockResolvedValue({
             ok: true,
-            status: 200,
             headers: new Headers(),
-            arrayBuffer: async () => Buffer.from('data').buffer
+            body: createStream([Buffer.from('data')]).body,
         });
         (globalThis as any).fetch = fetchMock;
 

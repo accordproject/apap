@@ -69,12 +69,38 @@ export class HttpTemplateRetriever implements ITemplateRetriever {
                 throw new Error('Template file exceeds the 10MB size limit.');
             }
 
-            const arrayBuffer = await response.arrayBuffer();
-            if (arrayBuffer.byteLength > MAX_TEMPLATE_FILE_SIZE) {
-                throw new Error('Template file exceeds the 10MB size limit.');
+            if (!response.body) {
+                // Fallback for responses without a stream (e.g. mocked fetch):
+                // read fully, then enforce the same size limit.
+                const data = Buffer.from(await response.arrayBuffer());
+                if (data.byteLength > MAX_TEMPLATE_FILE_SIZE) {
+                    throw new Error('Template file exceeds the 10MB size limit.');
+                }
+                return data;
             }
 
-            return Buffer.from(arrayBuffer);
+            const reader = response.body.getReader();
+            const chunks: Buffer[] = [];
+            let byteCount = 0;
+
+            try {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (!value) continue;
+
+                    byteCount += value.byteLength;
+                    if (byteCount > MAX_TEMPLATE_FILE_SIZE) {
+                        await reader.cancel();
+                        throw new Error('Template file exceeds the 10MB size limit.');
+                    }
+                    chunks.push(Buffer.from(value));
+                }
+            } finally {
+                reader.releaseLock();
+            }
+
+            return Buffer.concat(chunks, byteCount);
         } finally {
             clearTimeout(timeoutId);
         }
