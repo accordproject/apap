@@ -1253,6 +1253,21 @@ describe('MCP Handler', () => {
             expect(toolNames).toContain('getAgreement');
         });
 
+        it('advertises read-only and idempotent annotations on read-only tools', async () => {
+            const result = await client.listTools();
+            const expectedAnnotations = {
+                readOnlyHint: true,
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: false,
+            };
+
+            for (const name of ['convert-agreement-to-format', 'getTemplate', 'getAgreement']) {
+                const tool = result.tools.find(t => t.name === name);
+                expect(tool?.annotations).toEqual(expectedAnnotations);
+            }
+        });
+
         it('lists all registered resources', async () => {
             mockDb._setReturn([]);
             const result = await client.listResources();

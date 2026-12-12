@@ -599,6 +599,12 @@ export const getServer = (context: PolicyContext) => {
             // distinct types. Runtime is fine (SDK accepts any zod raw shape). Upgrade
             // project zod to v4 as a follow-up to remove the cast.
             inputSchema: { agreementId: z.string(), format: z.enum(['html', 'markdown']) } as any,
+            annotations: {
+                readOnlyHint: true,
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: false,
+            },
         },
         async ({ agreementId, format }: { agreementId: string; format: 'html' | 'markdown' }): Promise<CallToolResult> => {
             const id = parseIntegerId(agreementId);
