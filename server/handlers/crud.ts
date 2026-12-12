@@ -372,9 +372,13 @@ export function parseQueryParams(req: Request): QueryParams {
         ])
     );
 
+    const normalizedPage = Math.max(1, parsePositiveIntegerQueryParam(page, 1));
+    const normalizedLimit = Math.min(100, Math.max(1, parsePositiveIntegerQueryParam(limit, 100)));
+    const offset = (normalizedPage - 1) * normalizedLimit;
+
     return {
-        page: Math.max(1, parsePositiveIntegerQueryParam(page, 1)),
-        limit: Math.min(100, Math.max(1, parsePositiveIntegerQueryParam(limit, 100))),
+        page: Number.isSafeInteger(offset) ? normalizedPage : 1,
+        limit: normalizedLimit,
         sortBy: getSingleQueryParam(sortBy),
         sortOrder: getSingleQueryParam(sortOrder)?.toLowerCase() === 'desc' ? 'desc' : 'asc',
         filters: normalizedFilters
