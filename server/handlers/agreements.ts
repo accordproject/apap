@@ -8,8 +8,10 @@ import { HttpTemplateRetriever } from './retrievers/HttpTemplateRetriever';
 import { Template as CiceroTemplate } from '@accordproject/cicero-core';
 import {
     AgreementTriggerError,
+    DuplicateResourceError,
     InvalidIdentifierError,
     InvalidPayloadError,
+    ServiceError,
     ValidationError,
 } from '../services/errors';
 import {
@@ -129,7 +131,15 @@ router.post('/', asyncHandler(async (req, res) => {
             organization: res.locals.orgId !== undefined ? res.locals.orgId : req.body.organization
         };
 
-        const inserted = await db.insert(Agreement).values(insertData).returning();
+        let inserted;
+        try {
+            inserted = await db.insert(Agreement).values(insertData).returning();
+        } catch (err: unknown) {
+            if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+                throw new DuplicateResourceError('Agreement', err);
+            }
+            throw err;
+        }
         res.json(inserted[0]);
 }));
 
