@@ -294,7 +294,7 @@ describe('lcpService', () => {
             }
         });
 
-        it('renders twice at two distinct sentinel times before trusting the digest', async () => {
+        it('renders at two sentinel times and the live clock before trusting the digest', async () => {
             const db = createMockDb();
             mockedConvertAgreement.mockResolvedValue('# Frozen terms');
             db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
@@ -302,29 +302,45 @@ describe('lcpService', () => {
             await buildAgreementLegalContext(db, 1, 'https://apap.example');
 
             const calls = mockedConvertAgreement.mock.calls;
-            expect(calls).toHaveLength(2);
-            const times = calls.map((call) => call[3]);
-            expect(new Set(times).size).toBe(2);
-            for (const time of times) {
+            expect(calls).toHaveLength(3);
+            const probeTimes = calls.slice(0, 2).map((call) => call[3]);
+            expect(new Set(probeTimes).size).toBe(2);
+            for (const time of probeTimes) {
                 expect(typeof time).toBe('string');
             }
+            // Third render is the live clock (no currentTime), so the digest is
+            // checked against the bytes /terms actually serves.
+            expect(calls[2][3]).toBeUndefined();
         });
 
-        it('omits atrHash when the terms render is not reproducible (template reads the clock)', async () => {
-            // A template containing `{{% return now.toLocaleString() %}}` renders
-            // different bytes at the two probe times. Claiming atrHash here would
-            // promise terms that "MUST be byte-identical on every serve" and then
-            // serve something else from /agreements/:id/terms.
+        it('omits the digest while the probes disagree, without rendering against the live clock', async () => {
             const db = createMockDb();
             mockedConvertAgreement
                 .mockResolvedValueOnce('Late Delivery and Penalty - 2000-01-01')
                 .mockResolvedValueOnce('Late Delivery and Penalty - 2040-06-15');
             db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
 
+            const liveRender = await buildAgreementLegalContext(db, 1, 'https://apap.example');
+
+            expect(liveRender.atrHash).toBeUndefined();
+            expect(mockedConvertAgreement).toHaveBeenCalledTimes(2);
+        });
+
+        it('omits the digest when a clock-conditional template only differs at the live clock', async () => {
+            // e.g. `now.getDay() === 3`: both sentinel dates miss Wednesday, but
+            // Wednesday renders differently. Hashing a probe body would then
+            // advertise terms that /terms never serves.
+            const db = createMockDb();
+            mockedConvertAgreement
+                .mockResolvedValueOnce('# Frozen terms')
+                .mockResolvedValueOnce('# Frozen terms')
+                .mockResolvedValueOnce('# Frozen terms - Wednesday');
+            db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
+
             const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
 
             expect(doc.atrHash).toBeUndefined();
-            expect(mockedConvertAgreement).toHaveBeenCalledTimes(2);
+            expect(mockedConvertAgreement).toHaveBeenCalledTimes(3);
         });
 
         it('throws AgreementNotFoundError when the agreement does not exist', async () => {

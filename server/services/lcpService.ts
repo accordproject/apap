@@ -33,15 +33,18 @@ const DRAFT_STATUS = 'DRAFT';
 
 const DEFAULT_TERMS_FORMAT = 'markdown';
 
-// Two fixed times used to decide whether a template's terms render is
-// reproducible. The Agreement row carries no creation/updated timestamp
-// (model/protocol.cto has no DateTime column on Agreement), so there is
-// nothing on the row to pin the engine's live `now` binding to without a
-// schema change. Instead, a render is only promoted into `atrHash` when two
-// renders at these sentinel times are byte-identical: if the template reads
-// `now` at all, even coarsely (e.g. `now.getFullYear()`), the two renders
-// differ. The values are decades apart, in different months and at different
-// times of day, so no calendar-granularity read can coincide.
+// Two fixed times used to probe whether a template's terms render depends on
+// the engine's live `now` binding. The Agreement row carries no
+// creation/updated timestamp (model/protocol.cto has no DateTime column on
+// Agreement), so there is nothing on the row to pin `now` to without a schema
+// change. Instead, terms are only promoted into `atrHash` when the two probe
+// renders AND a render at the live clock are byte-identical (see
+// reproducibleTermsDigest). Templates that print `now` unconditionally fail
+// the probe comparison; templates that branch on it (e.g. `now.getDay() === 3`)
+// can match both probe dates, which is why the live render is compared too.
+// The probe values are decades apart, in different months, on different
+// weekdays and at different times of day, so a single clock read is unlikely
+// to coincide across them.
 const TERMS_REPRODUCIBILITY_PROBE_TIMES = [
     '2000-01-01T00:00:00.000Z',
     '2040-06-15T12:34:56.789Z',
@@ -185,11 +188,20 @@ export async function getAgreementTerms(
  * necessary but not sufficient for the LCP `atrHash` promise that terms "MUST
  * be byte-identical on every serve": a template whose text reads the engine's
  * `now` binding renders a fresh clock value on every request even though its
- * input data never changes. Rendering twice at two fixed sentinel times is an
- * exact check for that (and for other per-render non-determinism such as
- * `Math.random()`), and it needs no persisted timestamp. See
- * TERMS_REPRODUCIBILITY_PROBE_TIMES for why the Agreement row cannot supply
- * one.
+ * input data never changes. This renders twice at fixed sentinel times and
+ * once at the live clock, and returns a digest only when all three bodies are
+ * identical.
+ *
+ * The two fixed renders catch templates that print `now`; the live render
+ * catches templates that read it conditionally (e.g. `now.getDay() === 3`),
+ * which can match both sentinel dates yet differ from the bytes `/terms`
+ * actually serves. Because the live render is one of the three compared
+ * bodies, a claimed `atrHash` always authenticates the bytes `/terms` returns
+ * at that moment. It cannot prove the absence of date-conditional output that
+ * merely happens to agree at all three instants; the README states that limit.
+ *
+ * See TERMS_REPRODUCIBILITY_PROBE_TIMES for why the Agreement row cannot
+ * supply a persisted render timestamp instead.
  */
 async function reproducibleTermsDigest(db: Database, agreementId: number): Promise<string | undefined> {
     const [first, second] = await Promise.all(
@@ -197,7 +209,11 @@ async function reproducibleTermsDigest(db: Database, agreementId: number): Promi
             getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT, currentTime),
         ),
     );
-    return first.body === second.body ? first.atrHash : undefined;
+    if (first.body !== second.body) {
+        return undefined;
+    }
+    const live = await getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT);
+    return live.body === first.body ? live.atrHash : undefined;
 }
 
 // Reserved Agreement.metadata key convention for the LCP fields that are
@@ -276,9 +292,10 @@ export function advisoryLegalContextFromMetadata(metadata: unknown): AdvisoryFie
  * engine's live clock: a template containing `{{% return now.toLocaleString() %}}`
  * (as the README's quickstart template does) renders different bytes on every
  * serve even though neither `data` nor the template changed. This document
- * therefore only claims `atrHash` when two renders at fixed sentinel times are
- * byte-identical (see `reproducibleTermsDigest`); otherwise it honestly stays
- * L1 and omits the field. A DRAFT agreement omits it unconditionally.
+ * therefore only claims `atrHash` when two renders at fixed sentinel times and
+ * a render at the live clock are all byte-identical (see
+ * `reproducibleTermsDigest`); otherwise it honestly stays L1 and omits the
+ * field. A DRAFT agreement omits it unconditionally.
  *
  * The terms rendering also depends on the *Template* referenced by
  * `agreement.template`/`templateHash` — its `text`/`logic` — which templates

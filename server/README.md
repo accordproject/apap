@@ -898,10 +898,16 @@ Freezing the input is not sufficient when the template text itself reads the
 template engine's live clock (`now`): the quickstart template's
 `{{% return now.toLocaleString() %}}` renders a new timestamp on every serve
 even though neither `data` nor the template changed. APAP therefore renders a
-non-DRAFT agreement's terms twice, at two fixed sentinel times, and sets
-`atrHash` only when both renders are byte-identical; a template that renders
-`now` stays honestly L1. When the template is deterministic, `data` — and so
-the terms — really is pinned, and `atrHash` becomes a real L2 claim:
+non-DRAFT agreement's terms three times — twice at fixed sentinel dates and
+once at the live clock — and sets `atrHash` only when all three renders are
+byte-identical; a template that renders `now` stays honestly L1. Comparing the
+live render is what keeps `atrHash` matching the bytes `/terms` returns for
+templates that read the clock conditionally (e.g. `now.getDay() === 3`), which
+can agree at both sentinel dates. This is a best-effort check: template output
+that depends on the clock only under conditions none of the three instants
+trigger can still vary later, so it cannot prove reproducibility for arbitrary
+date-conditional templates. When the template is deterministic, `data` — and
+so the terms — really is pinned, and `atrHash` becomes a real L2 claim:
 
 ```json
 {
@@ -975,11 +981,11 @@ byte-pinned, hash-verifiable terms document.
 
 These endpoints are public and unauthenticated, and `/agreements/:id/terms`
 re-renders the agreement's template on every request; `/agreements/:id/legal-context`
-renders a non-`DRAFT` agreement's terms twice (the two probe renders described
-above) to decide whether it can claim `atrHash`. The RI applies no rate
-limiting of its own — like authentication, it is expected to be enforced at
-the edge (reverse proxy / gateway) in any deployment reachable by untrusted
-clients.
+renders a non-`DRAFT` agreement's terms up to three times (the two probe
+renders plus the live render described above) to decide whether it can claim
+`atrHash`. The RI applies no rate limiting of its own — like authentication, it
+is expected to be enforced at the edge (reverse proxy / gateway) in any
+deployment reachable by untrusted clients.
 
 ## Trigger an Agreement
 
