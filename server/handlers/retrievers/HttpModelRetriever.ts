@@ -1,5 +1,6 @@
 import { IModelRetriever } from './IModelRetriever';
 import { assertAllowedUrl } from './allowlist';
+import { ExternalResourceFetchError, ServiceError } from '../../services/errors';
 
 export const MAX_FILE_SIZE = 1024 * 1024;
 
@@ -25,23 +26,31 @@ export class HttpModelRetriever implements IModelRetriever {
             // host (explicit allowlist), and userinfo (rejected) before this fetch.
             // CodeQL alert dismissed as false positive — do not remove assertAllowedUrl,
             // add redirect following, or expand the allowlist without re-reviewing the security posture.
-            const response = await fetch(`https://${host}${pathname}${search}`, {
+            const response = await fetch(finalUrl, {
                 headers,
                 signal: controller.signal,
                 redirect: 'error'
             });
             
             if (!response.ok) {
-                throw new Error(`HTTP request failed with status ${response.status}`);
+                throw new ExternalResourceFetchError(
+                    `HTTP request failed with status ${response.status}`,
+                    502,
+                    { url: finalUrl, httpStatus: response.status },
+                );
             }
 
             const contentLength = response.headers.get('content-length');
             if (contentLength && parseInt(contentLength, 10) > MAX_FILE_SIZE) {
-                throw new Error('Model file exceeds the 1MB size limit.');
+                throw new ExternalResourceFetchError(
+                    'Model file exceeds the 1MB size limit.',
+                    413,
+                    { maxBytes: MAX_FILE_SIZE },
+                );
             }
 
             if (!response.body) {
-                throw new Error('Response body is empty.');
+                throw new ExternalResourceFetchError('Response body is empty.', 502, { url: finalUrl });
             }
 
             const reader = response.body.getReader();
@@ -56,7 +65,11 @@ export class HttpModelRetriever implements IModelRetriever {
                     byteCount += value.length;
                     if (byteCount > MAX_FILE_SIZE) {
                         await reader.cancel();
-                        throw new Error('Model file exceeds the 1MB size limit during download.');
+                        throw new ExternalResourceFetchError(
+                            'Model file exceeds the 1MB size limit during download.',
+                            413,
+                            { maxBytes: MAX_FILE_SIZE },
+                        );
                     }
                     text += decoder.decode(value, { stream: true });
                 }
@@ -65,8 +78,15 @@ export class HttpModelRetriever implements IModelRetriever {
 
             return text;
         } catch (error: any) {
+            if (error instanceof ServiceError) {
+                throw error;
+            }
             console.error(`[HttpModelRetriever Error]:`, error);
-            throw new Error('Failed to securely fetch the external model. Ensure the URL is valid, public, and within allowed limits.');
+            throw new ExternalResourceFetchError(
+                'Failed to securely fetch the external model. Ensure the URL is valid, public, and within allowed limits.',
+                502,
+                { url: finalUrl },
+            );
         } finally {
             clearTimeout(timeoutId);
         }
