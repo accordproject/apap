@@ -486,6 +486,61 @@ describe('templateService', () => {
             expect(() => assertTemplateContentImmutable(row, {})).not.toThrow();
         });
 
+        // The CRUD PUT path replaces req.body with concertoValidation's
+        // serializer.toJSON() output, which always prepends a top-level
+        // `$class` (and `$identifier` for identified concepts). Neither is a
+        // Template column, so a resend of the same content must stay a no-op.
+        it('ignores the serializer virtuals $class and $identifier', () => {
+            expect(() =>
+                assertTemplateContentImmutable(row, {
+                    $class: 'org.accordproject.protocol@1.0.0.Template',
+                    $identifier: lateDeliveryTemplate.uri,
+                    ...lateDeliveryTemplate,
+                }),
+            ).not.toThrow();
+        });
+
+        it('ignores a body that contains only serializer virtuals', () => {
+            expect(() =>
+                assertTemplateContentImmutable(row, {
+                    $class: 'org.accordproject.protocol@1.0.0.Template',
+                    $identifier: lateDeliveryTemplate.uri,
+                }),
+            ).not.toThrow();
+        });
+
+        it('still rejects a real change when the body carries serializer virtuals', () => {
+            expect(() =>
+                assertTemplateContentImmutable(row, {
+                    $class: 'org.accordproject.protocol@1.0.0.Template',
+                    $identifier: lateDeliveryTemplate.uri,
+                    ...lateDeliveryTemplate,
+                    description: 'a different description',
+                }),
+            ).toThrow(TemplateImmutableError);
+        });
+
+        // Only the top-level virtuals are skipped. A `$class` nested inside a
+        // stored json column is real content and must still be compared.
+        it('still compares nested $class values inside stored json columns', () => {
+            const rowWithNestedClass = toTemplateRow({
+                ...lateDeliveryTemplate,
+                templateModel: {
+                    $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                    typeName: 'org.example.TemplateModel',
+                },
+            }, 1);
+
+            expect(() =>
+                assertTemplateContentImmutable(rowWithNestedClass, {
+                    templateModel: {
+                        $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                        typeName: 'org.example.OtherTemplateModel',
+                    },
+                }),
+            ).toThrow(TemplateImmutableError);
+        });
+
         it('rejects any attempted change to a content field', () => {
             expect(() =>
                 assertTemplateContentImmutable(row, { description: 'a different description' }),
