@@ -443,10 +443,12 @@ export async function triggerAgreement(
             throw new AgreementTriggerError(String(agreementId), reason);
         }
 
-        await tx
-            .update(Agreement)
-            .set({ state: triggerResult.state })
-            .where(eq(Agreement.id, agreementId));
+        if (triggerResult.state !== undefined) {
+            await tx
+                .update(Agreement)
+                .set({ state: triggerResult.state })
+                .where(eq(Agreement.id, agreementId));
+        }
 
         return triggerResult;
     });
