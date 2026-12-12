@@ -29,7 +29,7 @@ npm run serve        # serve the reslate docs site
 
 ## Reference Implementation (`server/`)
 
-Node ≥20, TypeScript (CommonJS, `target: es2021`). Tooling that's *non-obvious* and easy to assume wrong:
+Node ≥22.12, TypeScript (CommonJS, `target: es2021`). Tooling that's *non-obvious* and easy to assume wrong:
 
 - **Tests are Jest, not vitest.** Run with `node --experimental-vm-modules` (the flag is required, baked into `npm test`). Single file: `npx jest handlers/agreements.test.ts`; single name: `npx jest -t 'pattern name'`.
 - **Lint is tslint** (deprecated upstream — `npm run lint` still runs against `tsconfig.json`).
@@ -57,7 +57,7 @@ npm run drizzle-gen     # regen db/schema.ts from ../model/protocol.cto
 npx drizzle-kit push    # apply to the running Postgres
 ```
 
-For migrations rather than push: `npm run db:generate` then `npm run db:migrate`. Production uses `db:migrateprod` which compiles `scripts/drizzle-gen.ts` first.
+For migrations rather than push: `npm run db:generate` then `npm run db:migrate`. `npm run db:migrateprod` uses the same Drizzle config and `POSTGRES_URL` (or `POSTGRES_*`) environment variables for production.
 
 ## Architecture invariants the RI relies on
 
