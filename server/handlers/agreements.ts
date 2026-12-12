@@ -22,6 +22,7 @@ import {
     validateAgreementBody,
 } from '../services/agreementService';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
+import { assertTemplateRowIsValid } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
 
@@ -82,6 +83,7 @@ router.post('/', asyncHandler(async (req, res) => {
                 
                 if (existing.length === 0) {
                     const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
+                    await assertTemplateRowIsValid(newDbTemplateRow);
                     try {
                         await db.insert(DbTemplate)
                             .values(newDbTemplateRow)

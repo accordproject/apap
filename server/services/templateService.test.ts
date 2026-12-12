@@ -14,6 +14,7 @@ import {
     deleteTemplate,
     assertTemplateContentImmutable,
     assertTemplateNotInUse,
+    assertTemplateRowIsValid,
 } from './templateService';
 import {
     TemplateNotFoundError,
@@ -313,6 +314,23 @@ describe('templateService', () => {
             // Accord Project template URI: ap://<name>@<version>#<content hash>
             expect(result.uri).toMatch(/^ap:\/\/latedeliveryandpenalty-typescript@0\.0\.1#[0-9a-f]{64}$/);
             expect(result.metadata).toMatchObject({ cicero: '^2.0.0' });
+
+            // The row the archive path stores must satisfy the published
+            // protocol model, not just be shaped like one. TemplateModel.typeName
+            // and Code.type/encoding used to be missing.
+            expect(insertedValues.templateModel.typeName).toBe(
+                'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+            );
+            expect(insertedValues.logic.codes).toEqual(expect.arrayContaining([
+                expect.objectContaining({ type: 'TYPESCRIPT', encoding: 'PLAIN_TEXT' }),
+            ]));
+
+            const { hash: _hash, ...storedContent } = insertedValues;
+            await expect(assertTemplateRowIsValid(storedContent)).resolves.toBeUndefined();
+
+            const missingTypeName = JSON.parse(JSON.stringify(storedContent));
+            delete missingTypeName.templateModel.typeName;
+            await expect(assertTemplateRowIsValid(missingTypeName)).rejects.toThrow(InvalidPayloadError);
         });
 
         it('returns the existing row without inserting when the hash already exists', async () => {

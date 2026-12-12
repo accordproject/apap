@@ -24,6 +24,9 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                 })
             }),
             getTemplate: () => 'The agreed amount is {{amount}}.',
+            getTemplateModel: () => ({
+                getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel'
+            }),
             getModelManager: () => ({
                 getModels: () => [{
                     getNamespace: () => 'org.test.model',
@@ -64,10 +67,37 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.templateModel.model.ctoFiles).toHaveLength(1);
         expect(result.templateModel.model.ctoFiles[0].filename).toBe('org.test.model.cto');
         expect(result.templateModel.model.ctoFiles[0].contents).toContain('namespace org.test.model');
-        
+        expect(result.templateModel.typeName).toBe('org.test.model@1.0.0.TemplateModel');
+
         expect(result.logic.codes).toHaveLength(1);
         expect(result.logic.codes[0].id).toBe('logic/main.ts');
         expect(result.logic.codes[0].value).toContain('function execute()');
+        expect(result.logic.codes[0].type).toBe('TYPESCRIPT');
+        expect(result.logic.codes[0].encoding).toBe('PLAIN_TEXT');
+    });
+
+    it('maps JavaScript scripts to ES2015 and wasm scripts to WASM_BYTES/BASE64', () => {
+        const mockTemplateInstance = {
+            getMetadata: () => ({ getPackageJson: () => ({}) }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({
+                getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel'
+            }),
+            getModelManager: () => ({ getModels: () => [] as any[] }),
+            getScriptManager: () => ({
+                getScripts: () => [
+                    { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
+                    { getIdentifier: () => 'logic/main.wasm', contents: 'AGFzbQ==' },
+                ]
+            })
+        };
+
+        const result = extractTemplateForDatabase(mockTemplateInstance as any, 'ap://x@1.0.0#abc', 'abc');
+
+        expect(result.logic.codes).toEqual([
+            expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
+        ]);
     });
 });
 
