@@ -90,14 +90,14 @@ describe('ApapA2AService', () => {
         ['get-agreement', 'apap:agreements:read', 'getAgreementById'],
         ['trigger-agreement', 'apap:trigger:invoke', 'triggerAgreement'],
     ])('%s identifier validation', (skillId, scope, operationName) => {
-        test.each([true, false, [1], [2], [], null, {}, '', ' ', 'abc', 0, -1, 1.5, '9007199254740993'])('rejects %p before the operation', async (id) => {
+        test.each([true, false, [1], [2], [], null, {}, '', ' ', 'abc', 0, -1, 1.5, 2147483648, '2147483648', '9007199254740991', '9007199254740993'])('rejects %p before the operation', async (id) => {
             const operation = jest.fn().mockResolvedValue({});
             const service = new ApapA2AService({ [operationName]: operation } as any);
             await expect(service.execute(context([scope]), { skillId, input: { id, ...(skillId === 'trigger-agreement' ? { request: {} } : {}) } }))
                 .rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
             expect(operation).not.toHaveBeenCalled();
         });
-        test.each([[1, 1], ['1', 1], ['1.0', 1], ['1e2', 100], [2147483647, 2147483647], ['2147483647', 2147483647], [2147483648, 2147483648], ['9007199254740991', 9007199254740991]])('accepts %p as %p', async (id, expected) => {
+        test.each([[1, 1], ['1', 1], ['1.0', 1], ['1e2', 100], [2147483647, 2147483647], ['2147483647', 2147483647]])('accepts %p as %p', async (id, expected) => {
             const operation = jest.fn().mockResolvedValue({});
             const service = new ApapA2AService({ [operationName]: operation } as any);
             await service.execute(context([scope]), { skillId, input: { id, ...(skillId === 'trigger-agreement' ? { request: {} } : {}) } });
@@ -113,7 +113,7 @@ describe('ApapA2AService', () => {
         test.each([
             ['limit', true], ['limit', false], ['limit', [5]], ['limit', []], ['limit', null], ['limit', {}],
             ['limit', ''], ['limit', 'abc'], ['limit', 0], ['limit', 101], ['limit', 1.5],
-            ['offset', true], ['offset', [5]], ['offset', null], ['offset', {}], ['offset', 'abc'], ['offset', -1], ['offset', 1.5],
+            ['offset', true], ['offset', [5]], ['offset', null], ['offset', {}], ['offset', ''], ['offset', ' '], ['offset', 'abc'], ['offset', -1], ['offset', 1.5], ['offset', 2147483648], ['offset', '2147483648'],
         ])('rejects %s %p before the operation', async (field, value) => {
             const operation = jest.fn().mockResolvedValue([]);
             const service = new ApapA2AService({ [operationName]: operation } as any);
