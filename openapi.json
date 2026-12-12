@@ -6167,8 +6167,8 @@
       }
     },
     "/agreements/{agreementId}/terms": {
-      "summary": "Path used to fetch the byte-pinned terms document for an agreement.",
-      "description": "The REST endpoint/path used to fetch the Legal Context Protocol terms artifact for an `agreement` — a deterministic Markdown rendering of the agreement text. The response is the exact byte sequence that `atrHash` on `/agreements/{agreementId}/legal-context` authenticates.",
+      "summary": "Path used to fetch the terms document for an agreement.",
+      "description": "The REST endpoint/path used to fetch the Legal Context Protocol terms artifact for an `agreement` — a Markdown rendering of the agreement text. The `ETag` is the SHA-256 of exactly the bytes returned, and `atrHash` on `/agreements/{agreementId}/legal-context` authenticates those bytes when the template's render is reproducible.",
       "get": {
         "responses": {
           "200": {
@@ -6187,7 +6187,7 @@
         },
         "operationId": "getAgreementTerms",
         "summary": "Get agreement terms",
-        "description": "Fetch the byte-pinned Legal Context Protocol terms document for an existing agreement.",
+        "description": "Fetch the Legal Context Protocol terms document for an existing agreement.",
         "tags": [
           "agreements"
         ]

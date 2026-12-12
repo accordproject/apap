@@ -222,10 +222,17 @@ crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
  * @param req The Express request containing the agreement id.
  * @param res The Express response used to return the agreement's LCP terms artifact.
  * @return Resolves after the terms document or a not-found error has been written.
- * @details Serves the Legal Context Protocol terms document for an agreement — a
- * deterministic Markdown rendering via the same `convertAgreement` path as
+ * @details Serves the Legal Context Protocol terms document for an agreement
+ * — a Markdown rendering via the same `convertAgreement` path as
  * `/:id/convert/:format`. The ETag is the SHA-256 digest of exactly the bytes
- * returned, so a client can verify what it fetched without re-hashing separately.
+ * returned, so a client can verify what it fetched without re-hashing
+ * separately.
+ *
+ * The bytes are reproducible across requests only when the template text does
+ * not read the template engine's live clock (`now`). This endpoint still
+ * renders live either way; it is `/legal-context` that withholds `atrHash` for
+ * non-reproducible templates, so an agreement whose terms drift never makes
+ * the LCP "byte-identical on every serve" claim.
  */
 crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
     const id = parseIntegerId(req.params.id);

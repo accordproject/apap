@@ -33,6 +33,23 @@ const DRAFT_STATUS = 'DRAFT';
 
 const DEFAULT_TERMS_FORMAT = 'markdown';
 
+// Two fixed times used to probe whether a template's terms render depends on
+// the engine's live `now` binding. The Agreement row carries no
+// creation/updated timestamp (model/protocol.cto has no DateTime column on
+// Agreement), so there is nothing on the row to pin `now` to without a schema
+// change. Instead, terms are only promoted into `atrHash` when the two probe
+// renders AND a render at the live clock are byte-identical (see
+// reproducibleTermsDigest). Templates that print `now` unconditionally fail
+// the probe comparison; templates that branch on it (e.g. `now.getDay() === 3`)
+// can match both probe dates, which is why the live render is compared too.
+// The probe values are decades apart, in different months, on different
+// weekdays and at different times of day, so a single clock read is unlikely
+// to coincide across them.
+const TERMS_REPRODUCIBILITY_PROBE_TIMES = [
+    '2000-01-01T00:00:00.000Z',
+    '2040-06-15T12:34:56.789Z',
+] as const;
+
 // The generated OpenAPI schema (derived from model/protocol.cto) marks
 // `$class` as a required discriminator on LegalContext and on its nested
 // DisputeResolution/Contact concepts, matching every other Concerto-typed
@@ -141,20 +158,62 @@ export function resolvePublicBaseUrl(): string {
  * their SHA-256 digest. The digest is suitable as an HTTP ETag on the
  * /agreements/:id/terms response — an ETag is expected to change when the
  * underlying representation changes, so a live digest is exactly correct
- * there. It is deliberately NOT promoted into the `legal-context` document's
- * `atrHash` field; see buildAgreementLegalContext for why.
+ * there.
+ *
+ * `currentTime` is forwarded to the template engine's `now` binding. Omit it
+ * for the `/terms` response itself (that endpoint renders the same way as
+ * `/convert`), and pass an explicit value when the caller needs reproducible
+ * bytes — see `reproducibleTermsDigest`, which is what decides whether the
+ * digest is safe to promote into the `legal-context` document's `atrHash`.
  */
 export async function getAgreementTerms(
     db: Database,
     agreementId: number,
     format: string = DEFAULT_TERMS_FORMAT,
+    currentTime?: string,
 ): Promise<AgreementTerms> {
-    const body = await convertAgreement(createPublicPolicyContext(db), agreementId, format);
+    const body = await convertAgreement(createPublicPolicyContext(db), agreementId, format, currentTime);
     return {
         body,
         atrHash: sha256AtrHash(body),
         contentType: `text/${format}; charset=utf-8`,
     };
+}
+
+/**
+ * Returns the digest of an agreement's terms only when rendering them is
+ * reproducible, and `undefined` when it is not.
+ *
+ * Being frozen (`data`, and from COMPLETED/SUPERSEDED the whole record) is
+ * necessary but not sufficient for the LCP `atrHash` promise that terms "MUST
+ * be byte-identical on every serve": a template whose text reads the engine's
+ * `now` binding renders a fresh clock value on every request even though its
+ * input data never changes. This renders twice at fixed sentinel times and
+ * once at the live clock, and returns a digest only when all three bodies are
+ * identical.
+ *
+ * The two fixed renders catch templates that print `now`; the live render
+ * catches templates that read it conditionally (e.g. `now.getDay() === 3`),
+ * which can match both sentinel dates yet differ from the bytes `/terms`
+ * actually serves. Because the live render is one of the three compared
+ * bodies, a claimed `atrHash` always authenticates the bytes `/terms` returns
+ * at that moment. It cannot prove the absence of date-conditional output that
+ * merely happens to agree at all three instants; the README states that limit.
+ *
+ * See TERMS_REPRODUCIBILITY_PROBE_TIMES for why the Agreement row cannot
+ * supply a persisted render timestamp instead.
+ */
+async function reproducibleTermsDigest(db: Database, agreementId: number): Promise<string | undefined> {
+    const [first, second] = await Promise.all(
+        TERMS_REPRODUCIBILITY_PROBE_TIMES.map((currentTime) =>
+            getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT, currentTime),
+        ),
+    );
+    if (first.body !== second.body) {
+        return undefined;
+    }
+    const live = await getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT);
+    return live.body === first.body ? live.atrHash : undefined;
 }
 
 // Reserved Agreement.metadata key convention for the LCP fields that are
@@ -218,17 +277,25 @@ export function advisoryLegalContextFromMetadata(metadata: unknown): AdvisoryFie
  * averaged across a multi-tenant host.
  *
  * `atrHash` is included once — and only once — `agreementStatus` is not
- * `DRAFT` (i.e. SIGNING, COMPLETED, or SUPERSEDED). The LCP schema requires
- * that once `atrHash` is present, the terms document "MUST be byte-identical
- * on every serve": before agreementService.ts's `assertAgreementRecordMutable`
- * guard existed, `/agreements/:id/terms` drafted from `agreement.data`, which
- * was mutable via `PUT` at any time, so the promise couldn't be honoured and
- * this document stayed honestly L1. That guard now freezes `data` as soon as
- * SIGNING begins — a signatory's signature must not be invalidated by the
- * terms moving under them — and freezes the full record from
- * COMPLETED/SUPERSEDED, so a non-DRAFT agreement's terms really are pinned
- * and `atrHash` is safe to claim from SIGNING onward. Only a DRAFT agreement
- * still omits it.
+ * `DRAFT` (i.e. SIGNING, COMPLETED, or SUPERSEDED) AND rendering the terms is
+ * reproducible. The LCP schema requires that once `atrHash` is present, the
+ * terms document "MUST be byte-identical on every serve": before
+ * agreementService.ts's `assertAgreementRecordMutable` guard existed,
+ * `/agreements/:id/terms` drafted from `agreement.data`, which was mutable via
+ * `PUT` at any time, so the promise couldn't be honoured and this document
+ * stayed honestly L1. That guard now freezes `data` as soon as SIGNING begins
+ * — a signatory's signature must not be invalidated by the terms moving under
+ * them — and freezes the full record from COMPLETED/SUPERSEDED, so a non-DRAFT
+ * agreement's *input* is pinned.
+ *
+ * Frozen input is still not enough when the template text itself reads the
+ * engine's live clock: a template containing `{{% return now.toLocaleString() %}}`
+ * (as the README's quickstart template does) renders different bytes on every
+ * serve even though neither `data` nor the template changed. This document
+ * therefore only claims `atrHash` when two renders at fixed sentinel times and
+ * a render at the live clock are all byte-identical (see
+ * `reproducibleTermsDigest`); otherwise it honestly stays L1 and omits the
+ * field. A DRAFT agreement omits it unconditionally.
  *
  * The terms rendering also depends on the *Template* referenced by
  * `agreement.template`/`templateHash` — its `text`/`logic` — which templates
@@ -250,7 +317,7 @@ export async function buildAgreementLegalContext(
     const advisory = advisoryLegalContextFromMetadata(agreement.metadata);
 
     const atrHash = agreement.agreementStatus !== DRAFT_STATUS
-        ? (await getAgreementTerms(db, agreementId)).atrHash
+        ? await reproducibleTermsDigest(db, agreementId)
         : undefined;
 
     return {

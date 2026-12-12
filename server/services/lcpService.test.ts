@@ -142,7 +142,23 @@ describe('lcpService', () => {
                 { db, principal: expect.any(DevelopmentPrincipal) },
                 1,
                 'markdown',
+                undefined,
             );
+        });
+
+        it('forwards an explicit currentTime so the render can be reproduced', async () => {
+            mockedConvertAgreement.mockResolvedValue('pinned body');
+            const db = createMockDb();
+
+            const result = await getAgreementTerms(db, 1, 'markdown', '2000-01-01T00:00:00.000Z');
+
+            expect(mockedConvertAgreement).toHaveBeenCalledWith(
+                { db, principal: expect.any(DevelopmentPrincipal) },
+                1,
+                'markdown',
+                '2000-01-01T00:00:00.000Z',
+            );
+            expect(result.atrHash).toBe(sha256AtrHash('pinned body'));
         });
 
         it('defaults the format to markdown', async () => {
@@ -153,6 +169,7 @@ describe('lcpService', () => {
                 { db, principal: expect.any(DevelopmentPrincipal) },
                 5,
                 'markdown',
+                undefined,
             );
         });
 
@@ -275,6 +292,55 @@ describe('lcpService', () => {
                 const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
                 expect(doc.atrHash).toBe(sha256AtrHash('# Frozen terms'));
             }
+        });
+
+        it('renders at two sentinel times and the live clock before trusting the digest', async () => {
+            const db = createMockDb();
+            mockedConvertAgreement.mockResolvedValue('# Frozen terms');
+            db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
+
+            await buildAgreementLegalContext(db, 1, 'https://apap.example');
+
+            const calls = mockedConvertAgreement.mock.calls;
+            expect(calls).toHaveLength(3);
+            const probeTimes = calls.slice(0, 2).map((call) => call[3]);
+            expect(new Set(probeTimes).size).toBe(2);
+            for (const time of probeTimes) {
+                expect(typeof time).toBe('string');
+            }
+            // Third render is the live clock (no currentTime), so the digest is
+            // checked against the bytes /terms actually serves.
+            expect(calls[2][3]).toBeUndefined();
+        });
+
+        it('omits the digest while the probes disagree, without rendering against the live clock', async () => {
+            const db = createMockDb();
+            mockedConvertAgreement
+                .mockResolvedValueOnce('Late Delivery and Penalty - 2000-01-01')
+                .mockResolvedValueOnce('Late Delivery and Penalty - 2040-06-15');
+            db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
+
+            const liveRender = await buildAgreementLegalContext(db, 1, 'https://apap.example');
+
+            expect(liveRender.atrHash).toBeUndefined();
+            expect(mockedConvertAgreement).toHaveBeenCalledTimes(2);
+        });
+
+        it('omits the digest when a clock-conditional template only differs at the live clock', async () => {
+            // e.g. `now.getDay() === 3`: both sentinel dates miss Wednesday, but
+            // Wednesday renders differently. Hashing a probe body would then
+            // advertise terms that /terms never serves.
+            const db = createMockDb();
+            mockedConvertAgreement
+                .mockResolvedValueOnce('# Frozen terms')
+                .mockResolvedValueOnce('# Frozen terms')
+                .mockResolvedValueOnce('# Frozen terms - Wednesday');
+            db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
+
+            const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
+
+            expect(doc.atrHash).toBeUndefined();
+            expect(mockedConvertAgreement).toHaveBeenCalledTimes(3);
         });
 
         it('throws AgreementNotFoundError when the agreement does not exist', async () => {

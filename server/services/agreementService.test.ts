@@ -259,8 +259,26 @@ describe('agreementService', () => {
             const result = await convertAgreement(context(convertDb), 1, 'html');
 
             expect(result).toBe('<html>drafted</html>');
-            expect(draftMock).toHaveBeenCalledWith(agreementData, 'html', {});
+            expect(draftMock).toHaveBeenCalledWith(agreementData, 'html', {}, undefined);
             expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(template);
+        });
+
+        it('binds the engine `now` to the supplied currentTime so renders can be reproduced', async () => {
+            const agreementData = { $class: 'foo', bar: 1 };
+            const agreement = agreementRow(1, { data: agreementData });
+            const template = { uri: 'https://templates.accordproject.org/foo@0.1.0.cta' };
+            const convertDb = twoCallDb([agreement], [template]);
+
+            const templateBuilder = require('../handlers/templatebuilder');
+            templateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+
+            const { TemplateArchiveProcessor } = require('@accordproject/template-engine');
+            const draftMock = jest.fn<any>().mockResolvedValue('pinned');
+            (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: draftMock }));
+
+            await convertAgreement(context(convertDb), 1, 'markdown', '2000-01-01T00:00:00.000Z');
+
+            expect(draftMock).toHaveBeenCalledWith(agreementData, 'markdown', {}, '2000-01-01T00:00:00.000Z');
         });
 
         it('strips the resource:{ns}#{uri} prefix before looking up the template', async () => {
