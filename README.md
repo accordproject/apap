@@ -6,7 +6,7 @@ The Accord Project Agreement Protocol (APAP) defines the protocol used between a
 
 Adding features like document generation, data format conversion for a document generation template language takes significant effort. Traditionally this work had to be repeated for each template format, as each format provides different APIs for implementing the same feature.
 
-The APAP Agreement Server provides the template-specific smarts and communicate with agreement tools over a protocol that enables inter-process communication.
+The APAP Agreement Server provides the template-specific smarts and communicates with agreement tools over a protocol that enables inter-process communication.
 
 The Agreement Protocol (APAP) standardizes the protocol for how such servers and agreement tools communicate. This way, a single Agreement Server can be re-used in multiple agreement tools, which in turn can support multiple templates with minimal effort.
 
