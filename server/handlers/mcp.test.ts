@@ -1251,6 +1251,7 @@ describe('MCP Handler', () => {
             expect(toolNames).toContain('trigger-agreement');
             expect(toolNames).toContain('getTemplate');
             expect(toolNames).toContain('getAgreement');
+            expect(toolNames).toContain('create-template');
         });
 
         it('advertises read-only and idempotent annotations on read-only tools', async () => {
@@ -1514,6 +1515,211 @@ describe('MCP Handler', () => {
                 expect(parsed.error.code).toBe('INVALID_IDENTIFIER');
                 expect(parsed.error.details).toEqual({ identifier: 'not-a-number' });
                 expect(mockDb.select).not.toHaveBeenCalled();
+            });
+        });
+
+        describe('create-template tool', () => {
+            function buildTestArchive(): Buffer {
+                const templatePath = path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript');
+                const zip = new AdmZip();
+                const packageJson = JSON.parse(fs.readFileSync(path.join(templatePath, 'package.json'), 'utf8'));
+                zip.addFile('package.json', Buffer.from(JSON.stringify(packageJson), 'utf8'));
+                const grammarText = fs.readFileSync(path.join(templatePath, 'text/grammar.tem.md'), 'utf8');
+                zip.addFile('text/grammar.tem.md', Buffer.from(grammarText, 'utf8'));
+                fs.readdirSync(path.join(templatePath, 'model')).forEach((file) => {
+                    const modelContent = fs.readFileSync(path.join(templatePath, 'model', file), 'utf8');
+                    zip.addFile(`model/${file}`, Buffer.from(modelContent, 'utf8'));
+                });
+                const logicPath = path.join(templatePath, 'logic');
+                if (fs.existsSync(logicPath)) {
+                    fs.readdirSync(logicPath).filter((f) => f.endsWith('.ts') || f.endsWith('.js')).forEach((file) => {
+                        const logicContent = fs.readFileSync(path.join(logicPath, file), 'utf8');
+                        zip.addFile(`logic/${file}`, Buffer.from(logicContent, 'utf8'));
+                    });
+                }
+                return zip.toBuffer();
+            }
+
+            const validTemplate = {
+                uri: 'https://templates.accordproject.org/validtemplate@1.0.0.cta',
+                author: 'Accord Project',
+                version: '1.0.0',
+                description: 'Valid test template',
+                license: 'Apache-2.0',
+                displayName: 'Valid Template',
+                metadata: {
+                    runtime: 'typescript',
+                    template: 'clause',
+                    cicero: '^2.0.0',
+                },
+                templateModel: {
+                    typeName: 'org.accordproject.test.Clause',
+                    model: {
+                        $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                        ctoFiles: [{ filename: 'model.cto', contents: 'namespace org.accordproject.test' }]
+                    }
+                },
+                text: { templateText: 'Hello world' },
+                logic: { codes: [] as any[] }
+            };
+
+            it('rejects call when neither archive nor template is provided', async () => {
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: {}
+                });
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('INVALID_PAYLOAD');
+            });
+
+            it('rejects call when template string is invalid JSON', async () => {
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { template: '{not_json' }
+                });
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('INVALID_PAYLOAD');
+            });
+
+            it('rejects call when template is not an object', async () => {
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { template: '123' }
+                });
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('INVALID_PAYLOAD');
+            });
+
+            it('rejects call when archive is an empty string', async () => {
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { archive: '' }
+                });
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('INVALID_PAYLOAD');
+            });
+
+            it('rejects call when archive contains corrupt bytes', async () => {
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { archive: Buffer.from('invalid-zip-bytes').toString('base64') }
+                });
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('INVALID_PAYLOAD');
+            });
+
+            it('rejects call when template fails Zod schema validation', async () => {
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: {
+                        template: {
+                            uri: 12345 // invalid uri type
+                        }
+                    }
+                });
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('INVALID_PAYLOAD');
+            });
+
+            it('rejects call when template passes Zod but fails Concerto validation with VALIDATION_ERROR', async () => {
+                const invalidConcertoTemplate = {
+                    ...validTemplate,
+                    metadata: {}, // missing required Concerto field `runtime`
+                };
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { template: invalidConcertoTemplate }
+                });
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('VALIDATION_ERROR');
+            });
+
+            it('executes create-template successfully with valid template object', async () => {
+                mockDb.returning = jest.fn(() => Promise.resolve([{ id: 202, ...validTemplate }]));
+
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { template: validTemplate }
+                });
+
+                expect(result.isError).toBeFalsy();
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.$class).toBe('org.accordproject.protocol@1.0.0.Template');
+                expect(parsed.uri).toBe(validTemplate.uri);
+                expect(parsed.$identifier).toBe(validTemplate.uri);
+            });
+
+            it('executes create-template successfully with valid template JSON string', async () => {
+                const stringTemplate = {
+                    ...validTemplate,
+                    uri: 'https://templates.accordproject.org/validstring@1.0.0.cta',
+                };
+                mockDb.returning = jest.fn(() => Promise.resolve([{ id: 203, ...stringTemplate }]));
+
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { template: JSON.stringify(stringTemplate) }
+                });
+
+                expect(result.isError).toBeFalsy();
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.$class).toBe('org.accordproject.protocol@1.0.0.Template');
+                expect(parsed.uri).toBe(stringTemplate.uri);
+            });
+
+            it('executes create-template successfully with base64 archive', async () => {
+                const archiveBuffer = buildTestArchive();
+                const base64Archive = archiveBuffer.toString('base64');
+
+                mockDb._setReturn([]); // no existing row with hash
+                let insertedValues: any;
+                mockDb.values = jest.fn((v: any) => { insertedValues = v; return mockDb; });
+                mockDb.returning = jest.fn(() => Promise.resolve([{ id: 101, ...insertedValues }]));
+
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { archive: base64Archive }
+                });
+
+                expect(result.isError).toBeFalsy();
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.$class).toBe('org.accordproject.protocol@1.0.0.Template');
+                expect(parsed.uri).toBeDefined();
+                expect(parsed.$identifier).toBe(parsed.uri);
+            });
+
+            it('returns TEMPLATE_DUPLICATE when database unique constraint fails', async () => {
+                mockDb.returning = jest.fn(() => Promise.reject(Object.assign(new Error('duplicate'), { code: '23505' })));
+
+                const result = await client.callTool({
+                    name: 'create-template',
+                    arguments: { template: validTemplate }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.error.code).toBe('TEMPLATE_DUPLICATE');
             });
         });
 
