@@ -1229,7 +1229,7 @@ describe('MCP Handler', () => {
             expect(toolNames).toContain('getAgreement');
         });
 
-        it('advertises read-only and idempotent annotations on convert-agreement-to-format', async () => {
+        it('advertises read-only and idempotent annotations on read-only tools', async () => {
             const result = await client.listTools();
             const expectedAnnotations = {
                 readOnlyHint: true,
