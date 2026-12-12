@@ -890,6 +890,30 @@ describe('MCP Handler', () => {
             });
         });
 
+        it.each(['toString', 'constructor', '__proto__'])(
+            'POST /mcp returns 404 for Object.prototype key %s as mcp-session-id',
+            async (sessionId) => {
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 43 })
+                    .expect(404);
+
+                expect(response.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Session not found or expired',
+                    },
+                    id: 43,
+                });
+                expect(transports[sessionId]).toBeUndefined();
+                expect(sessionLastActivity[sessionId]).toBeUndefined();
+                expect(Object.getPrototypeOf(transports)).toBeNull();
+                expect(Object.getPrototypeOf(sessionLastActivity)).toBeNull();
+            },
+        );
+
         it('DELETE /mcp returns 404 when session ID is unknown or expired', async () => {
             const response = await request(app)
                 .delete('/mcp')

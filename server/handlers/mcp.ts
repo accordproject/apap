@@ -738,9 +738,9 @@ Refer to the agreement's template model to determine which fields are required o
 // Exported for testing purposes.
 // SDK 2.0 dropped `SSEServerTransport`; the map now only holds Streamable HTTP
 // transports (single-type record, no union).
-export const transports: Record<string, NodeStreamableHTTPServerTransport> = {};
+export const transports: Record<string, NodeStreamableHTTPServerTransport> = Object.create(null);
 
-export const sessionLastActivity: Record<string, number> = {};
+export const sessionLastActivity: Record<string, number> = Object.create(null);
 
 const MAX_TIMEOUT_MS = 2147483647; // Node.js max 32-bit signed integer for timers
 
