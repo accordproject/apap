@@ -5,6 +5,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
     it('should perfectly extract ALL attributes from a template instance including logo and metadata', () => {
         const mockTemplateInstance = {
             getMetadata: () => ({
+                getRequest: (): null => null,
                 getPackageJson: () => ({
                     author: 'Accord Project Team',
                     version: '2.5.0',
@@ -78,7 +79,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
 
     it('maps JavaScript scripts to ES2015 and wasm scripts to WASM_BYTES/BASE64', () => {
         const mockTemplateInstance = {
-            getMetadata: () => ({ getPackageJson: () => ({}) }),
+            getMetadata: () => ({ getPackageJson: () => ({}), getRequest: (): null => null }),
             getTemplate: () => 'text',
             getTemplateModel: () => ({
                 getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel'
@@ -94,6 +95,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
 
         const result = extractTemplateForDatabase(mockTemplateInstance as any, 'ap://x@1.0.0#abc', 'abc');
 
+        expect(result.sampleRequest).toBeNull();
         expect(result.logic.codes).toEqual([
             expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
             expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
