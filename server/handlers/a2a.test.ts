@@ -129,7 +129,9 @@ describe('A2A Express integration', () => {
         expect(response.status).toBe(200);
         expect(response.body.jsonrpc).toBe('2.0');
         expect(response.body.result.task.status.state).toBe('TASK_STATE_COMPLETED');
-        expect(response.body.result.task.artifacts[0].parts[0].data).toEqual([{ id: 1 }]);
+        expect(response.body.result.task.artifacts[0].parts[0].data).toEqual([
+            expect.objectContaining({ $class: 'org.accordproject.protocol@1.0.0.Template' }),
+        ]);
     });
 
     test.each([

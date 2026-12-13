@@ -981,7 +981,13 @@ describe('GET / list route (envelope + pagination shape)', () => {
 
         expect(res.status).toBe(200);
         expect(res.body).toEqual({
-            items,
+            // Responses are projected to the published Concerto Template shape:
+            // `$class` is required and DB-only fields (`id`) are omitted.
+            items: items.map(({ uri }) => ({
+                $class: 'org.accordproject.protocol@1.0.0.Template',
+                $identifier: uri,
+                uri,
+            })),
             total: 42,
             page: 1,
             limit: 100,
@@ -1065,7 +1071,12 @@ describe('GET /:id single-fetch route', () => {
         const res = await request(app).get('/templates/7');
 
         expect(res.status).toBe(200);
-        expect(res.body).toMatchObject({ id: 7, uri: 'apap://t/7' });
+        expect(res.body).toMatchObject({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            $identifier: 'apap://t/7',
+            uri: 'apap://t/7',
+        });
+        expect(res.body).not.toHaveProperty('id');
     });
 
     it('returns 404 when the id does not exist', async () => {

@@ -3,6 +3,7 @@ import { getTemplateById, listTemplates } from './templateService';
 import { getAgreementById, listAgreements, triggerAgreement } from './agreementService';
 import { InvalidPayloadError } from './errors';
 import { authorize, type PolicyAction, type PolicyContext, type PolicyResource } from './policy';
+import { agreementToConcerto, templateToConcerto } from '../handlers/concertoSerialization';
 
 export const A2A_SKILLS = [
     {
@@ -127,7 +128,8 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'template-collection' },
-                invoke: (operations, context) => operations.listTemplates(context, input),
+                invoke: async (operations, context) =>
+                    (await operations.listTemplates(context, input)).map(templateToConcerto),
             };
         }
         case 'get-template': {
@@ -136,7 +138,8 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'template', id: input.id },
-                invoke: (operations, context) => operations.getTemplateById(context, input.id),
+                invoke: async (operations, context) =>
+                    templateToConcerto(await operations.getTemplateById(context, input.id)),
             };
         }
         case 'list-agreements': {
@@ -145,7 +148,8 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'agreement-collection' },
-                invoke: (operations, context) => operations.listAgreements(context, input),
+                invoke: async (operations, context) =>
+                    (await operations.listAgreements(context, input)).map(agreementToConcerto),
             };
         }
         case 'get-agreement': {
@@ -154,7 +158,8 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'agreement', id: input.id },
-                invoke: (operations, context) => operations.getAgreementById(context, input.id),
+                invoke: async (operations, context) =>
+                    agreementToConcerto(await operations.getAgreementById(context, input.id)),
             };
         }
         case 'trigger-agreement': {

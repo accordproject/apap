@@ -1428,6 +1428,10 @@ describe('POST / - Agreement Creation with External Template', () => {
                 mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
                 const created = await request(app).post('/agreements/').send(sent);
                 expect(created.status).toBe(200);
+                expect(created.body.$class).toBe(
+                    'org.accordproject.protocol@1.0.0.Agreement',
+                );
+                expect(created.body).not.toHaveProperty('id');
                 const inserted = mockDb.values.mock.calls[0][0];
                 expect(inserted.template).toBe(
                     'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(sent.template),

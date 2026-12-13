@@ -12,6 +12,7 @@ import {
 import { InvalidPayloadError } from '../services/errors';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
+import { templateToConcerto } from './concertoSerialization';
 
 const router = express.Router();
 
@@ -71,6 +72,7 @@ const crudRouter = buildCrudRouter({
     guardUpdate: (existing, body) => assertTemplateContentImmutable(existing, body),
     guardDelete: (existing, db) => assertTemplateNotInUse(existing, db),
     listService: (context, opts) => listTemplatesPaged(context, opts),
+    transformResponse: templateToConcerto,
 });
 
 /**
@@ -89,7 +91,7 @@ crudRouter.post('/archive',
         }
         const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
         const template = await createTemplateFromArchive(context, req.body);
-        res.status(201).json(template);
+        res.status(201).json(templateToConcerto(template));
     })
 );
 
