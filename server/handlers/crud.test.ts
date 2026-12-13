@@ -9,12 +9,20 @@ import sharedModelsRouter from './sharedmodels';
 import * as db from './templatebuilder';
 import * as validationModule from './concertovalidation';
 import { buildCrudRouter, parseQueryParams } from './crud';
-import { TemplateInsertSchema } from '../db/schema';
+import { Template as RealTemplate, TemplateInsertSchema } from '../db/schema';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import { DuplicateResourceError, ServiceError } from '../services/errors';
 import { DrizzleQueryError } from 'drizzle-orm';
 
-jest.mock('../db/schema');
+jest.mock('../db/schema', () => {
+    const actual = jest.requireActual('../db/schema') as typeof import('../db/schema');
+    return {
+        ...actual,
+        TemplateInsertSchema: {
+            safeParse: jest.fn(),
+        },
+    };
+});
 jest.mock('./templatebuilder');
 jest.mock('./concertovalidation', () => {
     return {
@@ -1128,5 +1136,88 @@ describe('POST / happy path', () => {
         expect(res.status).toBe(200);
         expect(dbMock.insert).toHaveBeenCalled();
         expect(dbMock.values).toHaveBeenCalled();
+    });
+});
+
+describe('table-column validation against non-column Drizzle properties', () => {
+    let app: express.Application;
+    let capturedWhereClauses: any[];
+    let capturedOrderClauses: any[];
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        capturedWhereClauses = [];
+        capturedOrderClauses = [];
+        app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            const chainable: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn(function (this: any, clause: any) {
+                    capturedWhereClauses.push(clause);
+                    return this;
+                }),
+                limit: jest.fn().mockReturnThis(),
+                offset: jest.fn().mockReturnThis(),
+                orderBy: jest.fn(function (this: any, clause: any) {
+                    capturedOrderClauses.push(clause);
+                    return this;
+                }),
+                then: jest.fn<any>().mockImplementation(function (this: any, resolve: any) {
+                    const selectArgs = (this.select as jest.Mock).mock.calls;
+                    const lastCall = selectArgs.length > 0 ? selectArgs[selectArgs.length - 1][0] as any : null;
+                    if (lastCall?.count) {
+                        return resolve([{ count: 0 }]);
+                    }
+                    return resolve([]);
+                }),
+            };
+            res.locals.db = chainable;
+            next();
+        });
+        app.use('/templates', buildCrudRouter({ table: RealTemplate, typeName: 'Template' }));
+        app.use(globalErrorHandler);
+    });
+
+    it.each([
+        'enableRLS=foo',
+        'enableRLS%5Bx%5D=1',
+        'toString=1',
+        'constructor=malicious',
+        '__proto__=malicious',
+    ])('ignores non-column filter ?%s without generating a WHERE clause or 400 error', async (query) => {
+        const res = await request(app).get(`/templates?${query}`);
+
+        expect(res.status).toBe(200);
+        expect(capturedWhereClauses.every((clause) => clause === undefined)).toBe(true);
+    });
+
+    it.each([
+        'sortBy=enableRLS&sortOrder=asc',
+        'sortBy=enableRLS&sortOrder=desc',
+        'sortBy=toString&sortOrder=asc',
+        'sortBy=constructor&sortOrder=desc',
+        'sortBy=__proto__&sortOrder=asc',
+    ])('ignores non-column sort ?%s instead of passing a non-column to asc/desc', async (query) => {
+        const res = await request(app).get(`/templates?${query}`);
+
+        expect(res.status).toBe(200);
+        expect(capturedOrderClauses).toHaveLength(0);
+    });
+
+    it('still filters and sorts normally on valid Template columns', async () => {
+        const dialect = new PgDialect();
+        const res = await request(app).get('/templates?author=Accord&sortBy=author&sortOrder=desc');
+
+        expect(res.status).toBe(200);
+        expect(capturedWhereClauses[0]).toBeDefined();
+        const compiledWhere = dialect.sqlToQuery(capturedWhereClauses[0]);
+        expect(compiledWhere.sql).toBe('"author" = $1');
+        expect(compiledWhere.params).toEqual(['Accord']);
+
+        expect(capturedOrderClauses.length).toBeGreaterThan(0);
+        const compiledOrder = dialect.sqlToQuery(capturedOrderClauses[0]);
+        expect(compiledOrder.sql).toBe('"Template"."author" desc');
     });
 });
