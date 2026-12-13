@@ -39,6 +39,7 @@ const envSchema = z.object({
 
 /** In-process backstop only; the edge proxy remains the first line of defence. */
 const DEFAULT_RATE_LIMIT: A2ARateLimitConfig = { windowMs: 60_000, max: 120 };
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
  * How many proxies sit in front of this server. It decides what `req.ip` is,
@@ -56,11 +57,16 @@ function parseTrustProxy(raw: string | undefined): TrustProxySetting {
     return value;
 }
 
-function positiveInt(name: string, raw: string | undefined, fallback: number): number {
+function positiveInt(
+    name: string,
+    raw: string | undefined,
+    fallback: number,
+    max = Number.MAX_SAFE_INTEGER,
+): number {
     if (raw === undefined) return fallback;
     const value = Number(raw);
-    if (!Number.isInteger(value) || value <= 0) {
-        throw new Error(`A2A configuration error: ${name} must be a positive integer.`);
+    if (!Number.isInteger(value) || value <= 0 || value > max) {
+        throw new Error(`A2A configuration error: ${name} must be a positive integer no greater than ${max}.`);
     }
     return value;
 }
@@ -127,7 +133,12 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
     }
 
     const rateLimit: A2ARateLimitConfig = {
-        windowMs: positiveInt('A2A_RATE_LIMIT_WINDOW_MS', env.A2A_RATE_LIMIT_WINDOW_MS, DEFAULT_RATE_LIMIT.windowMs),
+        windowMs: positiveInt(
+            'A2A_RATE_LIMIT_WINDOW_MS',
+            env.A2A_RATE_LIMIT_WINDOW_MS,
+            DEFAULT_RATE_LIMIT.windowMs,
+            MAX_TIMER_DELAY_MS,
+        ),
         max: positiveInt('A2A_RATE_LIMIT_MAX', env.A2A_RATE_LIMIT_MAX, DEFAULT_RATE_LIMIT.max),
     };
 

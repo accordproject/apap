@@ -51,6 +51,27 @@ describe('loadA2AConfig', () => {
         }
     });
 
+    test('rejects a rate limit window beyond the Node timer range', () => {
+        expect(() => loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            A2A_RATE_LIMIT_WINDOW_MS: '2147483648',
+        })).toThrow(/A2A_RATE_LIMIT_WINDOW_MS/);
+        expect(loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            A2A_RATE_LIMIT_WINDOW_MS: '2147483647',
+        }).rateLimit.windowMs).toBe(2147483647);
+    });
+
+    test('rejects a request limit outside the safe integer range', () => {
+        expect(() => loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            A2A_RATE_LIMIT_MAX: '9007199254740993',
+        })).toThrow(/A2A_RATE_LIMIT_MAX/);
+    });
+
     test('parses TRUST_PROXY into an Express trust-proxy setting', () => {
         const load = (TRUST_PROXY?: string) =>
             loadA2AConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'none', ...(TRUST_PROXY !== undefined && { TRUST_PROXY }) }).trustProxy;
