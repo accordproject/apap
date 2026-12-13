@@ -118,6 +118,15 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         throw new Error('A2A configuration error: PUBLIC_BASE_URL is required in production.');
     }
 
+    if (env.PUBLIC_BASE_URL !== undefined) {
+        if (env.PUBLIC_BASE_URL.includes('?')) {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain a query string.');
+        }
+        if (env.PUBLIC_BASE_URL.includes('#')) {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain a fragment.');
+        }
+    }
+
     const publicBaseUrl = (env.PUBLIC_BASE_URL ?? localHttpOrigin(env.HOST, env.PORT))
         .replace(/\/+$/, '');
     if (isProduction && new URL(publicBaseUrl).protocol !== 'https:') {
