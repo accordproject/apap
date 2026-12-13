@@ -359,7 +359,6 @@ export async function buildAgreementLegalContext(
  */
 export async function buildServerLegalContext(
     db: Database,
-    baseUrl: string,
 ): Promise<LegalContextDocument | undefined> {
     const termsUrl = process.env.LCP_TERMS_URL;
     if (termsUrl) {
@@ -393,7 +392,7 @@ export async function buildServerLegalContext(
         if (!/^\d+$/.test(rootAgreementId)) {
             throw new Error('LCP_ROOT_AGREEMENT_ID must be a non-negative integer agreement id');
         }
-        return buildAgreementLegalContext(db, Number(rootAgreementId), baseUrl);
+        return buildAgreementLegalContext(db, Number(rootAgreementId), resolvePublicBaseUrl());
     }
 
     return undefined;

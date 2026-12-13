@@ -4,16 +4,6 @@ import { jest } from '@jest/globals';
 import lcpRouter from './lcp';
 import { globalErrorHandler } from '../middleware/errorHandler';
 
-jest.mock('../services/lcpService', () => ({
-    buildServerLegalContext: jest.fn(),
-    resolvePublicBaseUrl: jest.fn(() => 'https://apap.example'),
-}));
-
-import { buildServerLegalContext } from '../services/lcpService';
-const mockedBuildServerLegalContext = buildServerLegalContext as jest.MockedFunction<
-    typeof buildServerLegalContext
->;
-
 function buildApp() {
     const app = express();
     app.use((req, res, next) => {
@@ -26,8 +16,18 @@ function buildApp() {
 }
 
 describe('GET /.well-known/legal-context.json', () => {
-    it('404s when no server-level document is configured', async () => {
-        mockedBuildServerLegalContext.mockResolvedValue(undefined);
+    beforeEach(() => {
+        jest.replaceProperty(process, 'env', { ...process.env });
+        delete process.env.APAP_PUBLIC_BASE_URL;
+        delete process.env.LCP_TERMS_URL;
+        delete process.env.LCP_TERMS_HASH;
+        delete process.env.LCP_API_URL;
+        delete process.env.LCP_ROOT_AGREEMENT_ID;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('404s on an unconfigured server', async () => {
         const app = buildApp();
 
         const res = await request(app).get('/.well-known/legal-context.json');
@@ -35,12 +35,8 @@ describe('GET /.well-known/legal-context.json', () => {
         expect(res.status).toBe(404);
     });
 
-    it('serves the configured document with CORS enabled', async () => {
-        mockedBuildServerLegalContext.mockResolvedValue({
-            $class: 'org.accordproject.protocol@1.0.0.LegalContext',
-            terms: 'https://terms.example/agreement.md',
-            acceptanceRequired: false,
-        });
+    it('serves external terms with CORS even without a public base URL', async () => {
+        process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
         const app = buildApp();
 
         const res = await request(app).get('/.well-known/legal-context.json');
@@ -48,5 +44,12 @@ describe('GET /.well-known/legal-context.json', () => {
         expect(res.status).toBe(200);
         expect(res.body.terms).toBe('https://terms.example/agreement.md');
         expect(res.headers['access-control-allow-origin']).toBe('*');
+    });
+
+    it('requires a public base URL when mirroring a local agreement', async () => {
+        process.env.LCP_ROOT_AGREEMENT_ID = '1';
+        const res = await request(buildApp()).get('/.well-known/legal-context.json');
+
+        expect(res.status).toBe(500);
     });
 });

@@ -968,6 +968,7 @@ LCP_API_URL='https://apap.example/' \
 npm start
 
 # Or mirror one locally-hosted agreement's legal-context document
+APAP_PUBLIC_BASE_URL='https://apap.example' \
 LCP_ROOT_AGREEMENT_ID=1 npm start
 ```
 
@@ -975,15 +976,13 @@ LCP_ROOT_AGREEMENT_ID=1 npm start
 and (as with the per-agreement documents) it is never populated from a hash
 that doesn't authenticate the exact bytes served at `LCP_TERMS_URL`.
 
-Every URL an LCP document emits must be absolute `https://`, per the spec, and
-`APAP_PUBLIC_BASE_URL` (e.g. `https://apap.example`) is **required** to serve
-one: `/agreements/:id/legal-context`, `/agreements/:id/terms`, and
-`/.well-known/legal-context.json` all 500 without it. There is no fallback to
-the incoming request's protocol/host — `Host` is client-controlled and this
-server has no `trust proxy` configuration, so deriving the base URL from a
-request would let any caller point a served document's `terms`/`api` fields
-at an origin of their choosing, which defeats the whole point of a
-byte-pinned, hash-verifiable terms document.
+Every URL an LCP document emits must be absolute `https://`.
+`APAP_PUBLIC_BASE_URL` (e.g. `https://apap.example`) is required for the
+per-agreement endpoints and for a root document configured with
+`LCP_ROOT_AGREEMENT_ID`. A root document configured with `LCP_TERMS_URL`
+uses the supplied absolute URLs and can be served without a public base URL.
+APAP uses the configured origin for locally generated links because clients
+control the incoming `Host` header.
 
 These endpoints are public and unauthenticated, and `/agreements/:id/terms`
 re-renders the agreement's template on every request; `/agreements/:id/legal-context`
