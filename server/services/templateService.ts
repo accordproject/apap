@@ -3,7 +3,7 @@ import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
 import { Agreement, Template } from '../db/schema';
-import type { Database } from '../db/client';
+import type { DbExecutor } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
 import { extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
@@ -149,25 +149,51 @@ export async function assertTemplateRowIsValid(data: TemplateInsert): Promise<vo
     }
 }
 
-/**
- * Creates a Template from raw `.cta` archive bytes (as opposed to the
- * already-exploded JSON shape `createTemplate` expects). Parses the archive
- * with cicero-core, rejects it if its declared Cicero compatibility range
- * doesn't cover this server's pinned cicero-core version, and dedupes on
- * content hash the same way the `POST /agreements` external-template fetch
- * already does.
- */
-function throwArchiveTooLarge(totalUncompressed: number): never {
-    throw new InvalidPayloadError('Archive exceeds the maximum allowed uncompressed size', {
+function archiveTooLargeError(totalUncompressed: number): InvalidPayloadError {
+    return new InvalidPayloadError('Archive exceeds the maximum allowed uncompressed size', {
         totalUncompressed,
         maxAllowed: MAX_ARCHIVE_UNCOMPRESSED_BYTES,
     });
 }
 
-function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): void {
+function measureInflatedBytes(compressed: Buffer, totalBeforeEntry: number, remaining: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+        let bytes = 0;
+        let settled = false;
+        const inflater = zlib.createInflateRaw();
+
+        inflater.on('data', (chunk: Buffer) => {
+            if (settled) return;
+            bytes += chunk.length;
+            if (bytes > remaining) {
+                settled = true;
+                inflater.destroy();
+                reject(archiveTooLargeError(totalBeforeEntry + bytes));
+            }
+        });
+        inflater.on('end', () => {
+            if (!settled) {
+                settled = true;
+                resolve(bytes);
+            }
+        });
+        inflater.on('error', (err: Error) => {
+            if (!settled) {
+                settled = true;
+                reject(new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                    reason: err?.message ?? 'Unknown error',
+                }));
+            }
+        });
+
+        inflater.end(compressed);
+    });
+}
+
+async function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): Promise<void> {
     const totalDeclared = entries.reduce((sum, entry) => sum + entry.header.size, 0);
     if (totalDeclared > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
-        throwArchiveTooLarge(totalDeclared);
+        throw archiveTooLargeError(totalDeclared);
     }
 
     let totalInflated = 0;
@@ -187,19 +213,7 @@ function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): void {
         if (method === 0) {
             totalInflated += compressed.length;
         } else if (method === 8) {
-            let inflated: Buffer;
-            try {
-                const opts = { maxOutputLength: remaining + 1 } as zlib.ZlibOptions & { maxOutputLength: number };
-                inflated = zlib.inflateRawSync(compressed, opts);
-            } catch (err: any) {
-                if (err?.code === 'ERR_BUFFER_TOO_LARGE') {
-                    throwArchiveTooLarge(totalInflated + remaining + 1);
-                }
-                throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
-                    reason: err?.message ?? 'Unknown error',
-                });
-            }
-            totalInflated += inflated.length;
+            totalInflated += await measureInflatedBytes(compressed, totalInflated, remaining);
         } else {
             throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
                 reason: `Unsupported ZIP compression method: ${method}`,
@@ -207,15 +221,16 @@ function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): void {
         }
 
         if (totalInflated > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
-            throwArchiveTooLarge(totalInflated);
+            throw archiveTooLargeError(totalInflated);
         }
     }
 }
 
 /**
  * Validates and loads a `.cta` archive buffer, enforcing the uncompressed size
- * ceiling (via both ZIP metadata and bounded decompression) before `cicero-core`
- * loads entries, and mapping version/format failures to typed ServiceErrors.
+ * ceiling (via both ZIP metadata and bounded streaming decompression) before
+ * `cicero-core` loads entries, and mapping version/format failures to typed
+ * ServiceErrors.
  */
 export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApTemplate> {
     let entries;
@@ -227,7 +242,7 @@ export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApT
         });
     }
 
-    assertArchiveUncompressedSize(entries);
+    await assertArchiveUncompressedSize(entries);
 
     try {
         return await ApTemplate.fromArchive(archive);
@@ -243,6 +258,14 @@ export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApT
     }
 }
 
+/**
+ * Creates a Template from raw `.cta` archive bytes (as opposed to the
+ * already-exploded JSON shape `createTemplate` expects). Parses the archive
+ * with cicero-core, rejects it if its declared Cicero compatibility range
+ * doesn't cover this server's pinned cicero-core version, and dedupes on
+ * content hash the same way the `POST /agreements` external-template fetch
+ * already does.
+ */
 export async function createTemplateFromArchive(
     context: PolicyContext,
     archive: Buffer,
@@ -385,7 +408,7 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
  *   OR Agreement.template = Template.uri, bare or as the
  *      `resource:...Template#<uri>` relationship (plain or percent-encoded)
  */
-export async function assertTemplateNotInUse(existing: TemplateRow, db: Database): Promise<void> {
+export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecutor): Promise<void> {
     const relationship = 'resource:org.accordproject.protocol@1.0.0.Template#';
     const uriCondition = inArray(Agreement.template, [
         existing.uri,

@@ -1,5 +1,5 @@
 import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
-import type { Database } from '../db/client';
+import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
@@ -313,7 +313,7 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
 // A missing template throws TemplateNotFoundError (typed 404,
 // TEMPLATE_NOT_FOUND). Applies to both convert and trigger REST routes
 // so the two paths stay consistent.
-async function resolveTemplateForAgreement(db: Database, agreement: typeof Agreement.$inferSelect) {
+async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agreement.$inferSelect) {
     // Cached agreements resolve by templateHash, others by template URI.
     // Either lookup throws TemplateNotFoundError when no template matches.
     let templateRow;
@@ -434,7 +434,7 @@ export async function triggerAgreement(
     // If a concurrent update changed the DRAFT agreement's template binding
     // before we acquired the lock, re-resolve and re-validate against the
     // locked row's template so we never execute stale logic against new data.
-    return db.transaction(async (tx: any) => {
+    return db.transaction(async (tx) => {
         const lockedRows = await tx
             .select()
             .from(Agreement)
@@ -447,7 +447,7 @@ export async function triggerAgreement(
         const lockedAgreement = lockedRows[0];
 
         if (
-            lockedAgreement.template !== agreement.template ||
+            templateUriFromReference(lockedAgreement.template) !== templateUriFromReference(agreement.template) ||
             lockedAgreement.templateHash !== agreement.templateHash
         ) {
             const { apTemplate: refreshedTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement);
