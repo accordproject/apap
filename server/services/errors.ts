@@ -253,9 +253,10 @@ export class InvalidPayloadError extends ServiceError {
 /**
  * Raised when a resource identifier is not one this implementation can
  * route by. The protocol leaves identifiers as strings; the RI uses Postgres
- * `serial` IDs, so it accepts decimal integers from 1 to 2147483647 and
- * rejects anything else with 400 rather than a 404 that implies the
- * resource might exist under a different lookup (#309).
+ * `serial` IDs, so it accepts decimal integers from 1 to 2147483647 and also
+ * the row's own URI (`apap://agreements/1`), which is what `openapi.json` and
+ * the generated client send. Anything else is rejected with 400 rather than a
+ * 404 that implies the resource might exist under a different lookup (#309).
  */
 export class InvalidIdentifierError extends ServiceError implements ClientSafeError {
     public readonly clientSafe = true as const;

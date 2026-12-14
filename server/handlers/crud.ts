@@ -245,6 +245,7 @@ interface PaginatedResponse<T> {
 
 interface TableWithId {
     id: AnyColumn;
+    uri?: AnyColumn;
 }
 
 export type ValidationError = {
@@ -332,19 +333,42 @@ export function parseIntegerId(raw: string): number | undefined {
     return id >= 1 && id <= MAX_INTEGER_ID ? id : undefined;
 }
 
-function buildIdCondition<T extends PgTable<any> & TableWithId>(
+/**
+ * Builds the row lookup for a single-resource route from its `:id` path segment.
+ * The RI keys rows by integer `id`, but `openapi.json` and the generated client
+ * address resources by the row's string `uri`, so a segment that is an absolute
+ * URI (`apap://agreements/1`, `ap://template@1.0.0#hash`) matches the `uri`
+ * column instead. Returns `undefined` when the segment is neither, which the
+ * router rejects with `400 INVALID_IDENTIFIER` (#162, #309). UUID-keyed tables
+ * keep passing the segment through as the primary key.
+ */
+export function pathIdentifierCondition<T extends PgTable<any> & TableWithId>(
+    table: T,
+    raw: string,
+): SQL | undefined {
+    if (table.id.columnType === 'PgUUID') {
+        return eq(table.id, raw);
+    }
+    const id = parseIntegerId(raw);
+    if (id !== undefined) {
+        return eq(table.id, id);
+    }
+    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+        return eq(table.uri, raw);
+    }
+    return undefined;
+}
+
+function requireIdentifierCondition<T extends PgTable<any> & TableWithId>(
     table: T,
     typeName: string,
     rawId: string,
-) {
-    if (table.id.columnType === 'PgUUID') {
-        return eq(table.id, rawId);
-    }
-    const id = parseIntegerId(rawId);
-    if (id === undefined) {
+): SQL {
+    const condition = pathIdentifierCondition(table, rawId);
+    if (!condition) {
         throw new InvalidIdentifierError(typeName, rawId);
     }
-    return eq(table.id, id);
+    return condition;
 }
 
 function getSingleQueryParam(value: unknown): string | undefined {
@@ -487,20 +511,20 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         next();
     });
 
-    // Reject an :id this table cannot be keyed by before any route runs (#162, #309).
-    // parseInt('1abc') returns 1, so without this guard PUT /agreements/1abc with a valid
-    // body silently updates row 1; an id above the Postgres integer range fails in the
-    // database instead. Covers custom routes such as /agreements/:id/trigger too, since
-    // they are registered on this router. UUID-keyed tables keep the existing
-    // pass-through; the DB layer surfaces malformed UUIDs.
+    // Resolve the :id segment once, before any route runs (#162, #309). The
+    // segment is an integer row id, the resource URI that openapi.json and the
+    // generated client use, or the primary key of a UUID-keyed table; anything
+    // else is rejected with 400 instead of reaching the database. The resolved
+    // condition is stored for the single-resource routes so they cannot drift
+    // from the validated identifier. Custom routes on this router (e.g.
+    // /agreements/:id/trigger) keep their own integer-only checks.
     router.param('id', (req: Request, res: Response, next, rawId: string) => {
-        if (table.id.columnType === 'PgUUID') {
-            return next();
-        }
-        if (parseIntegerId(rawId) === undefined) {
+        const condition = pathIdentifierCondition(table, rawId);
+        if (!condition) {
             const error = new InvalidIdentifierError(typeName, rawId);
             return res.status(error.statusCode).json(error.toJSON());
         }
+        res.locals.identifierCondition = condition;
         next();
     });
 
@@ -661,7 +685,10 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         // authRequiredPermissions('read:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
                 const queryParams = parseQueryParams(req);
-                const whereConditions = [buildIdCondition(table, typeName, req.params.id)];
+                const whereConditions = [
+                    res.locals.identifierCondition
+                        ?? requireIdentifierCondition(table, typeName, req.params.id),
+                ];
 
                 const result = await res.locals.db
                     .select()
@@ -735,7 +762,10 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 const queryParams = parseQueryParams(req);
-                const whereConditions = [buildIdCondition(table, typeName, req.params.id)];
+                const whereConditions = [
+                    res.locals.identifierCondition
+                        ?? requireIdentifierCondition(table, typeName, req.params.id),
+                ];
 
                 // Deliberately runs after transformRequest (not before): the guard
                 // must see the exact payload that .set(req.body) below is about to
@@ -805,7 +835,10 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         // authRequiredPermissions('write:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
                 const queryParams = parseQueryParams(req);
-                const whereConditions = [buildIdCondition(table, typeName, req.params.id)];
+                const whereConditions = [
+                    res.locals.identifierCondition
+                        ?? requireIdentifierCondition(table, typeName, req.params.id),
+                ];
 
                 // Same TOCTOU rationale as the guarded PUT path above: the guard's
                 // existence-check and the delete share a transaction with a row

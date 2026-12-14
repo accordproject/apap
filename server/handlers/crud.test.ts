@@ -8,7 +8,7 @@ import agreementsRouter from './agreements';
 import sharedModelsRouter from './sharedmodels';
 import * as db from './templatebuilder';
 import * as validationModule from './concertovalidation';
-import { buildCrudRouter, parseQueryParams } from './crud';
+import { buildCrudRouter, parseQueryParams, pathIdentifierCondition } from './crud';
 import { Template as RealTemplate, TemplateInsertSchema } from '../db/schema';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import { DuplicateResourceError, ServiceError } from '../services/errors';
@@ -554,7 +554,6 @@ describe('Route :id identifier validation (#162, #309)', () => {
         ['word', 'abc'],
         ['boolean-like', 'true'],
         ['UUID', '550e8400-e29b-41d4-a716-446655440000'],
-        ['URI', encodeURIComponent('ap://helloworld@1.0.0#abc')],
         ['zero', '0'],
         ['just above the Postgres integer range', '2147483648'],
         ['far above the Postgres integer range', '99999999999'],
@@ -569,6 +568,113 @@ describe('Route :id identifier validation (#162, #309)', () => {
         const res = await request(app).get(`/templates/${id}`);
         expect(res.status).toBe(404);
         expect(dbMock.select).toHaveBeenCalled();
+    });
+});
+
+describe('URI addressing for single-resource routes', () => {
+    // openapi.json and the generated client address resources by `uri`, so the
+    // same :id slot resolves either the integer row id or the row's URI.
+    let app: express.Application;
+    let dbMock: any;
+
+    const uri = 'apap://t/1';
+    const encodedUri = encodeURIComponent(uri);
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        dbMock = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            for: jest.fn().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue([]),
+            insert: jest.fn().mockReturnThis(),
+            values: jest.fn().mockReturnThis(),
+            returning: jest.fn<any>().mockResolvedValue([{ id: 1, uri }]),
+            update: jest.fn().mockReturnThis(),
+            set: jest.fn().mockReturnThis(),
+            delete: jest.fn().mockReturnThis(),
+        };
+        dbMock.transaction = jest.fn((cb: any) => cb(dbMock));
+        app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            res.locals.db = dbMock;
+            next();
+        });
+        app.use('/templates', templatesRouter);
+    });
+
+    // The schema module is auto-mocked in this file, so column names and bind
+    // values are asserted against the real table in the unit test below. These
+    // route tests pin the behaviour that regressed: a URI reaches the database
+    // instead of being rejected with 400.
+    it('GET resolves a percent-encoded URI against the uri column', async () => {
+        dbMock.limit.mockResolvedValueOnce([{ id: 1, uri, author: 'test' }]);
+
+        const res = await request(app).get(`/templates/${encodedUri}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.uri).toBe(uri);
+        expect(dbMock.select).toHaveBeenCalled();
+    });
+
+    it('PUT resolves a percent-encoded URI against the uri column', async () => {
+        (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
+            success: true,
+            data: validTemplateBody,
+        });
+        require('./concertovalidation').concertoValidation.mockResolvedValueOnce({
+            success: true,
+            data: validTemplateBody,
+        });
+
+        const res = await request(app)
+            .put(`/templates/${encodedUri}`)
+            .send(validTemplateBody);
+
+        expect(res.status).toBe(200);
+        expect(dbMock.update).toHaveBeenCalled();
+    });
+
+    it('DELETE resolves a percent-encoded URI against the uri column', async () => {
+        const res = await request(app).delete(`/templates/${encodedUri}`);
+
+        expect(res.status).toBe(200);
+        expect(dbMock.delete).toHaveBeenCalled();
+    });
+
+    it('still rejects a segment that is neither an id nor an absolute URI', async () => {
+        const res = await request(app).get('/templates/not-a-uri');
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
+        expect(dbMock.select).not.toHaveBeenCalled();
+    });
+});
+
+describe('pathIdentifierCondition', () => {
+    const { Template: realTemplate } = jest.requireActual('../db/schema') as typeof import('../db/schema');
+
+    it('matches an integer segment on id', () => {
+        const compiled = new PgDialect().sqlToQuery(pathIdentifierCondition(realTemplate, '7'));
+
+        expect(compiled.sql).toContain('"id" = $1');
+        expect(compiled.params).toEqual([7]);
+    });
+
+    it('matches an absolute URI segment on uri', () => {
+        const compiled = new PgDialect().sqlToQuery(
+            pathIdentifierCondition(realTemplate, 'apap://t/1'),
+        );
+
+        expect(compiled.sql).toContain('"uri" = $1');
+        expect(compiled.params).toEqual(['apap://t/1']);
+    });
+
+    it('returns undefined for a segment that is neither', () => {
+        expect(pathIdentifierCondition(realTemplate, 'not-a-uri')).toBeUndefined();
+        expect(pathIdentifierCondition(realTemplate, '1abc')).toBeUndefined();
     });
 });
 
