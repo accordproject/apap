@@ -15,13 +15,23 @@ function context(scopes: string[]) {
 
 describe('ApapA2AService', () => {
     test('maps a read skill to the shared service operation', async () => {
-        const listTemplates = jest.fn().mockResolvedValue([{ id: 1 }]);
+        const row = { id: 1, uri: 'apap://templates/1' };
+        const listTemplates = jest.fn().mockResolvedValue([row]);
         const service = new ApapA2AService({ listTemplates } as any);
 
-        await expect(service.execute(
+        const result = await service.execute(
             context(['apap:templates:read']),
             { skillId: 'list-templates', input: { limit: 10, offset: 2 } },
-        )).resolves.toEqual({ skillId: 'list-templates', result: [{ id: 1 }] });
+        );
+        expect(result).toEqual({
+            skillId: 'list-templates',
+            result: [expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.Template',
+                $identifier: row.uri,
+                uri: row.uri,
+            })],
+        });
+        expect((result.result as any[])[0]).not.toHaveProperty('id');
         expect(listTemplates).toHaveBeenCalledWith(
             expect.objectContaining({ db, principal: expect.objectContaining({ sub: 'agent-1' }) }),
             { limit: 10, offset: 2 },

@@ -162,6 +162,8 @@ describe('GET /agreements/:id Link headers', () => {
         const res = await request(app).get('/agreements/1');
 
         expect(res.status).toBe(200);
+        expect(res.body.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
+        expect(res.body).not.toHaveProperty('id');
         expect(res.headers['link']).toBe(
             '</agreements/1/legal-context>; rel="legal-context", </agreements/1/terms>; rel="terms-of-service"',
         );

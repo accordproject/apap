@@ -47,14 +47,16 @@ import mcpRouter, {
     PROTOCOL_CTO,
     SERVER_INSTRUCTIONS,
     CACHE_HINTS,
-    agreementToConcerto,
-    templateToConcerto,
-    toJsonScalar,
     transports,
     sessionLastActivity,
     isAllowedMcpOrigin,
     evictExpiredSessions,
 } from './mcp';
+import {
+    agreementToConcerto,
+    templateToConcerto,
+    toJsonScalar,
+} from './concertoSerialization';
 import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
 import { ProtocolError, ProtocolErrorCode, InMemoryTransport } from '@modelcontextprotocol/server';

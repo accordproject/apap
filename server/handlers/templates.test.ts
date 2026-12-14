@@ -178,7 +178,11 @@ describe('POST /templates/archive', () => {
             .send(Buffer.from('fake-zip-bytes'));
 
         expect(res.status).toBe(201);
-        expect(res.body).toEqual(createdTemplate);
+        expect(res.body).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            $identifier: createdTemplate.uri,
+            uri: createdTemplate.uri,
+        });
         expect(mockedTemplateService.createTemplateFromArchive).toHaveBeenCalledWith(
             expect.anything(),
             expect.any(Buffer),

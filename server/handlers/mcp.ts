@@ -15,7 +15,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { z } from 'zod';
 import * as crypto from "crypto";
 import { InMemoryEventStore } from './inmemoryeventstore';
-import { Agreement, MODEL, Template } from '../db/schema';
+import { MODEL } from '../db/schema';
 import {
     ServiceError,
     TemplateNotFoundError,
@@ -37,6 +37,7 @@ import {
 } from '../services/agreementService';
 import type { PolicyContext } from '../services/policy';
 import { authorize, createLegacyPolicyContext } from '../services/policy';
+import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
 
 const HOST = process.env.HOST || 'localhost';
 const PORT = parseInt(process.env.PORT || '9000', 10);
@@ -92,101 +93,6 @@ export const SERVER_INSTRUCTIONS = [
 // filesystem access is needed at runtime and no build-time file copy is
 // required to serve the `apap://schema/protocol.cto` resource.
 export const PROTOCOL_CTO = Buffer.from(MODEL, 'base64').toString('utf-8');
-
-type AgreementRow = typeof Agreement.$inferSelect;
-type TemplateRow = typeof Template.$inferSelect;
-
-/**
- * Converts a JSON value into a Concerto JSON scalar (which extends String).
- * If the value is already a string, it is returned directly to avoid double-encoding.
- * Otherwise, it is stringified with JSON.stringify.
- */
-export function toJsonScalar(value: unknown): string {
-    if (typeof value === 'string') {
-        return value;
-    }
-    return JSON.stringify(value ?? {});
-}
-
-/**
- * Converts an Agreement database row into a model-valid Concerto Agreement representation.
- * Omits database-only fields (`id`, `templateHash`) and omits null/undefined optional fields.
- * Encodes `data` (and optional `state`) as Concerto JSON scalars (String).
- */
-export function agreementToConcerto(row: AgreementRow): Record<string, unknown> {
-    const payload: Record<string, unknown> = {
-        $class: 'org.accordproject.protocol@1.0.0.Agreement',
-        $identifier: row.uri,
-        uri: row.uri,
-        data: toJsonScalar(row.data),
-        template: row.template,
-        agreementStatus: row.agreementStatus,
-    };
-
-    if (row.state !== null && row.state !== undefined) {
-        payload.state = toJsonScalar(row.state);
-    }
-    if (row.agreementParties !== null && row.agreementParties !== undefined) {
-        payload.agreementParties = row.agreementParties;
-    }
-    if (row.signatures !== null && row.signatures !== undefined) {
-        payload.signatures = row.signatures;
-    }
-    if (row.historyEntries !== null && row.historyEntries !== undefined) {
-        payload.historyEntries = row.historyEntries;
-    }
-    if (row.attachments !== null && row.attachments !== undefined) {
-        payload.attachments = row.attachments;
-    }
-    if (row.references !== null && row.references !== undefined) {
-        payload.references = row.references;
-    }
-    if (row.metadata !== null && row.metadata !== undefined) {
-        payload.metadata = row.metadata;
-    }
-
-    return payload;
-}
-
-/**
- * Converts a Template database row into a model-valid Concerto Template representation.
- * Omits database-only fields (`id`, `hash`) and omits null/undefined optional fields.
- * Encodes optional `sampleRequest` as a Concerto JSON scalar (String).
- */
-export function templateToConcerto(row: TemplateRow): Record<string, unknown> {
-    const payload: Record<string, unknown> = {
-        $class: 'org.accordproject.protocol@1.0.0.Template',
-        $identifier: row.uri,
-        uri: row.uri,
-        author: row.author,
-        version: row.version,
-        license: row.license,
-        metadata: row.metadata,
-        templateModel: row.templateModel,
-        text: row.text,
-    };
-
-    if (row.displayName !== null && row.displayName !== undefined) {
-        payload.displayName = row.displayName;
-    }
-    if (row.description !== null && row.description !== undefined) {
-        payload.description = row.description;
-    }
-    if (row.keywords !== null && row.keywords !== undefined) {
-        payload.keywords = row.keywords;
-    }
-    if (row.logo !== null && row.logo !== undefined) {
-        payload.logo = row.logo;
-    }
-    if (row.logic !== null && row.logic !== undefined) {
-        payload.logic = row.logic;
-    }
-    if (row.sampleRequest !== null && row.sampleRequest !== undefined) {
-        payload.sampleRequest = toJsonScalar(row.sampleRequest);
-    }
-
-    return payload;
-}
 
 /**
  * @param url The APAP REST endpoint to call.

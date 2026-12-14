@@ -27,6 +27,7 @@ import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } f
 import { assertTemplateRowIsValid } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
+import { agreementToConcerto } from './concertoSerialization';
 
 const router = express.Router();
 
@@ -140,7 +141,7 @@ router.post('/', asyncHandler(async (req, res) => {
             }
             throw err;
         }
-        res.json(inserted[0]);
+        res.json(agreementToConcerto(inserted[0]));
 }));
 
 const crudRouter = buildCrudRouter({
@@ -152,6 +153,7 @@ const crudRouter = buildCrudRouter({
     guardUpdate: (existing, body) => assertAgreementRecordMutable(existing, body),
     guardDelete: (existing) => assertAgreementRecordDeletable(existing),
     listService: (context, opts) => listAgreementsPaged(context, opts),
+    transformResponse: agreementToConcerto,
 });
 
 /**

@@ -63,7 +63,8 @@ describe('ApapAgentExecutor', () => {
     });
 
     test('publishes task, working, artifact, and completed in order', async () => {
-        const listTemplates = jest.fn().mockResolvedValue([{ id: 1 }]);
+        const row = { id: 1, uri: 'apap://templates/1' };
+        const listTemplates = jest.fn().mockResolvedValue([row]);
         const publish = jest.fn();
 
         await executorWith({ listTemplates })
@@ -71,7 +72,13 @@ describe('ApapAgentExecutor', () => {
 
         expect(kinds(publish)).toEqual(['task', 'statusUpdate', 'artifactUpdate', 'statusUpdate']);
         expect(publish.mock.calls[1][0].data.status.state).toBe(TaskState.TASK_STATE_WORKING);
-        expect(publish.mock.calls[2][0].data.artifact.parts[0].content.value).toEqual([{ id: 1 }]);
+        expect(publish.mock.calls[2][0].data.artifact.parts[0].content.value).toEqual([
+            expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.Template',
+                $identifier: row.uri,
+                uri: row.uri,
+            }),
+        ]);
         expect(publish.mock.calls[3][0].data.status.state).toBe(TaskState.TASK_STATE_COMPLETED);
     });
 
