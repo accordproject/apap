@@ -12,10 +12,14 @@ import { AgreementNotFoundError, AgreementConversionError } from '../services/er
 // these routes only need the service layer mocked, not a real DB or a real
 // .cta archive — agreementService.convertAgreement and lcpService are
 // unit-tested directly in their own *.test.ts files.
-jest.mock('../services/agreementService', () => ({
-    convertAgreement: jest.fn(),
-    triggerAgreement: jest.fn(),
-}));
+jest.mock('../services/agreementService', () => {
+    const actual = jest.requireActual('../services/agreementService') as Record<string, unknown>;
+    return {
+        ...actual,
+        convertAgreement: jest.fn(),
+        triggerAgreement: jest.fn(),
+    };
+});
 jest.mock('../services/lcpService', () => ({
     getAgreementTerms: jest.fn(),
     buildAgreementLegalContext: jest.fn(),
@@ -243,5 +247,19 @@ describe('GET /agreements/:id/convert/:format', () => {
 
         expect(res.status).toBe(500);
         expect(res.body.error.code).toBe('AGREEMENT_CONVERSION_FAILED');
+    });
+
+    it.each(['pdf', 'xml', 'plain', 'HTML', 'text/html'])('rejects unsupported format %j with 400 before invoking convertAgreement', async (format) => {
+        const app = buildApp({});
+
+        const res = await request(app).get(`/agreements/1/convert/${encodeURIComponent(format)}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_PAYLOAD');
+        expect(res.body.error.details).toEqual({
+            format,
+            supportedFormats: ['html', 'markdown'],
+        });
+        expect(mockedConvertAgreement).not.toHaveBeenCalled();
     });
 });

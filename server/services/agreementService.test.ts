@@ -5,6 +5,7 @@ import {
     getAgreementById,
     getAgreementByUri,
     convertAgreement,
+    parseConversionFormat,
     assertAgreementRecordMutable,
     templateUriFromReference,
     normalizeAgreementTemplateReference,
@@ -14,6 +15,7 @@ import {
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementStatusTransitionError,
+    InvalidPayloadError,
     TemplateNotFoundError,
 } from './errors';
 import { DevelopmentPrincipal } from '../auth/types';
@@ -362,6 +364,32 @@ describe('agreementService', () => {
             }
             expect(caught).toBeInstanceOf(AgreementConversionError);
             expect(caught).toMatchObject({ code: 'AGREEMENT_CONVERSION_FAILED' });
+        });
+
+        it.each(['html', 'markdown'])('parseConversionFormat accepts %j', (format) => {
+            expect(parseConversionFormat(format)).toBe(format);
+        });
+
+        it.each(['pdf', 'plain', 'HTML', ''])('rejects unsupported format %j with InvalidPayloadError before querying the database', async (format) => {
+            const convertDb = twoCallDb([], []);
+            const templateBuilder = require('../handlers/templatebuilder');
+            const { TemplateArchiveProcessor } = require('@accordproject/template-engine');
+
+            let caught: unknown;
+            try {
+                await convertAgreement(context(convertDb), 1, format);
+            } catch (err) {
+                caught = err;
+            }
+            expect(caught).toBeInstanceOf(InvalidPayloadError);
+            expect(caught).toMatchObject({
+                code: 'INVALID_PAYLOAD',
+                statusCode: 400,
+                details: { format, supportedFormats: ['html', 'markdown'] },
+            });
+            expect(convertDb.select).not.toHaveBeenCalled();
+            expect(templateBuilder.templateFromDatabase).not.toHaveBeenCalled();
+            expect(TemplateArchiveProcessor).not.toHaveBeenCalled();
         });
     });
 
