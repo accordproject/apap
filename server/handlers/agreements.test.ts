@@ -1,5 +1,6 @@
 import request from 'supertest';
 import express from 'express';
+import OpenAPIBackend from 'openapi-backend';
 import { jest } from '@jest/globals';
 import { DrizzleQueryError } from 'drizzle-orm';
 import agreementsRouter from './agreements';
@@ -67,6 +68,25 @@ async function createLateDeliveryTemplate(): Promise<ApTemplate> {
 }
 
 describe('Agreements Router - POST /:id/trigger', () => {
+    const triggerPath = '/agreements/{agreementId}/trigger';
+    const operationId = 'triggerAgreement';
+    let triggerContract: OpenAPIBackend;
+
+    beforeAll(async () => {
+        const spec = JSON.parse(
+            fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'),
+            (key, value) => key === '$decorators' ? undefined : value,
+        );
+        triggerContract = new OpenAPIBackend({
+            definition: {
+                openapi: spec.openapi,
+                info: spec.info,
+                paths: { [triggerPath]: spec.paths[triggerPath] },
+                components: spec.components,
+            },
+        });
+        await triggerContract.init();
+    });
     let app: express.Application;
     let mockDb: any;
 
@@ -200,10 +220,25 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 goodsValue: 1000.00
             };
 
+            const validation = triggerContract.validateRequest({
+                method: 'post',
+                path: '/agreements/1/trigger',
+                headers: { 'content-type': 'application/json' },
+                body: triggerRequest,
+            }, operationId);
+            expect(validation.errors).toBeNull();
+            expect(validation.valid).toBe(true);
+
             const response = await request(app)
                 .post('/agreements/1/trigger')
                 .send(triggerRequest)
                 .expect(200);
+
+            expect(triggerContract.validateResponse(response.body, operationId, 200)).toMatchObject({
+                valid: true,
+                errors: null,
+            });
+            expect(response.body.events).toEqual([expect.objectContaining({ penaltyCalculated: true })]);
 
             // Verify response structure
             expect(response.body.result).toHaveProperty('$class', 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse');
@@ -211,7 +246,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
             expect(response.body.result).toHaveProperty('buyerMayTerminate');
             expect(typeof response.body.result.penalty).toBe('number');
             expect(typeof response.body.result.buyerMayTerminate).toBe('boolean');
-            expect(response.body.state.count).toBe(1); 
+            expect(response.body.state.count).toBe(1);
         });
 
         it('should handle trigger with goods delivered on time', async () => {
@@ -482,10 +517,37 @@ describe('Agreements Router - POST /:id/trigger', () => {
             expect(response.body).toHaveProperty('errorMessage');
             expect(response.body).toHaveProperty('errorDetails');
             expect(response.body.errorDetails).toBe('Expected value at path `$.forceMajeure` to be of type `Boolean`')
+            expect(triggerContract.validateResponse(response.body, operationId, 200)).toMatchObject({
+                valid: true,
+                errors: null,
+            });
         });
     });
 
     describe('Request parsing and validation', () => {
+        it('rejects the legacy trigger wrapper in the OpenAPI request schema', () => {
+            const validation = triggerContract.validateRequest({
+                method: 'post',
+                path: '/agreements/1/trigger',
+                headers: { 'content-type': 'application/json' },
+                body: {
+                    $class: 'org.accordproject.protocol@1.0.0.TriggerRequest',
+                    payload: JSON.stringify({
+                        $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
+                        forceMajeure: false,
+                        agreedDelivery: '2024-01-01T00:00:00Z',
+                        goodsValue: 1000,
+                    }),
+                },
+            }, operationId);
+
+            expect(validation.valid).toBe(false);
+            expect(validation.errors).toEqual(expect.arrayContaining([
+                expect.objectContaining({ instancePath: '/requestBody/$class', keyword: 'pattern' }),
+            ]));
+        });
+
+
         it('should handle malformed JSON gracefully', async () => {
             // Express will handle malformed JSON and return 400 before reaching our handler
             const response = await request(app)
@@ -558,6 +620,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
 describe('POST / - Agreement Creation with External Template', () => {
         let realApTemplate: ApTemplate;
         let templateBuffer: Buffer;
+        let originalFetch: any;
 
         beforeEach(async () => {
             realApTemplate = await createLateDeliveryTemplate();
@@ -565,7 +628,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             templateBuffer = await realApTemplate.toArchive('typescript');
 
             // Save a reference to the real Node.js fetch
-            const originalFetch = (global as any).fetch;
+            originalFetch = (global as any).fetch;
 
             (global as any).fetch = jest.fn(async (url: any, options: any) => {
                 const urlString = url.toString();
@@ -579,6 +642,15 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         afterEach(() => {
+            (global as any).fetch = originalFetch;
+            const valModule = require('./concertovalidation');
+            const actualValidation = jest.requireActual('./concertovalidation') as any;
+            valModule.concertoValidation.mockReset();
+            valModule.concertoValidation.mockImplementation(actualValidation.concertoValidation);
+            if (valModule.default?.mockReset) {
+                valModule.default.mockReset();
+                valModule.default.mockImplementation(actualValidation.default || actualValidation.concertoValidation);
+            }
             jest.restoreAllMocks();
         });
 
@@ -994,6 +1066,66 @@ describe('POST / - Agreement Creation with External Template', () => {
 
             expect(response.status).toBe(500);
         });
+
+        it('returns 400 INVALID_PAYLOAD when the fetched remote archive is invalid', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            const valModule = require('./concertovalidation');
+            if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
+                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+            }
+
+            const prevFetch = (global as any).fetch;
+            (global as any).fetch = jest.fn(async () => new Response(Buffer.from('not a zip'), { status: 200 }));
+            try {
+                const response = await request(app)
+                    .post('/agreements/')
+                    .send({
+                        template: 'https://templates.accordproject.org/corrupt.cta',
+                        data: { $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel', clauseId: 'c1' },
+                    });
+
+                expect(response.status).toBe(400);
+                expect(response.body.error.code).toBe('INVALID_PAYLOAD');
+            } finally {
+                (global as any).fetch = prevFetch;
+            }
+        });
+
+        it('returns 422 TEMPLATE_CICERO_VERSION_MISMATCH when the remote archive targets an unsupported cicero version', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            const valModule = require('./concertovalidation');
+            if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
+                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+            }
+
+            const incompatibleZip = new AdmZip();
+            incompatibleZip.addFile(
+                'package.json',
+                Buffer.from(JSON.stringify({
+                    name: 'future-template',
+                    version: '1.0.0',
+                    accordproject: { template: 'clause', cicero: '^99.0.0' },
+                })),
+            );
+            incompatibleZip.addFile('text/grammar.tem.md', Buffer.from('Hello'));
+            const incompatibleBuffer = incompatibleZip.toBuffer();
+
+            const prevFetch = (global as any).fetch;
+            (global as any).fetch = jest.fn(async () => new Response(incompatibleBuffer, { status: 200 }));
+            try {
+                const response = await request(app)
+                    .post('/agreements/')
+                    .send({
+                        template: 'https://templates.accordproject.org/future.cta',
+                        data: { $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel', clauseId: 'c1' },
+                    });
+
+                expect(response.status).toBe(422);
+                expect(response.body.error.code).toBe('TEMPLATE_CICERO_VERSION_MISMATCH');
+            } finally {
+                (global as any).fetch = prevFetch;
+            }
+        });
     });
 
     describe('POST / - bare template URIs are stored as Concerto relationships', () => {
@@ -1186,6 +1318,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                 data,
             }));
             const valModule = require('./concertovalidation');
+            valModule.concertoValidation.mockReset();
             valModule.concertoValidation.mockImplementation((_type: any, body: any) =>
                 Promise.resolve({ success: true, data: body }),
             );

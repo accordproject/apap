@@ -1,4 +1,5 @@
 import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
+import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
@@ -312,18 +313,7 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
 // A missing template throws TemplateNotFoundError (typed 404,
 // TEMPLATE_NOT_FOUND). Applies to both convert and trigger REST routes
 // so the two paths stay consistent.
-async function resolveAgreementRuntime(context: PolicyContext, agreementId: number) {
-    const { db } = context;
-    const agreementRows = await db
-        .select()
-        .from(Agreement)
-        .where(eq(Agreement.id, agreementId))
-        .limit(1);
-    if (agreementRows.length === 0) {
-        throw new AgreementNotFoundError(String(agreementId));
-    }
-    const agreement = agreementRows[0];
-
+async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agreement.$inferSelect) {
     // Cached agreements resolve by templateHash, others by template URI.
     // Either lookup throws TemplateNotFoundError when no template matches.
     let templateRow;
@@ -351,7 +341,51 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     }
 
     const apTemplate = await templateFromDatabase(templateRow);
-    return { agreement, template: templateRow, apTemplate };
+    return { template: templateRow, apTemplate };
+}
+
+async function resolveAgreementRuntime(context: PolicyContext, agreementId: number) {
+    const { db } = context;
+    const agreementRows = await db
+        .select()
+        .from(Agreement)
+        .where(eq(Agreement.id, agreementId))
+        .limit(1);
+    if (agreementRows.length === 0) {
+        throw new AgreementNotFoundError(String(agreementId));
+    }
+    const agreement = agreementRows[0];
+    const { template, apTemplate } = await resolveTemplateForAgreement(db, agreement);
+    return { agreement, template, apTemplate };
+}
+
+async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<void> {
+    if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
+        throw new InvalidPayloadError('Request payload must include a $class discriminator', {
+            agreementId,
+        });
+    }
+
+    const requestTypes = apTemplate.getRequestTypes();
+    const matched = requestTypes.find((rt: any) => rt === requestBody.$class);
+    if (!matched) {
+        throw new InvalidPayloadError(
+            `Invalid request type: ${requestBody.$class}. Expected one of: ${requestTypes.join(', ')}`,
+            { agreementId, expectedTypes: requestTypes },
+        );
+    }
+
+    const { success, error } = await concertoValidation(
+        requestBody.$class,
+        requestBody,
+        apTemplate.getModelManager(),
+    );
+    if (!success) {
+        throw new ValidationError('Trigger request validation failed', {
+            agreementId,
+            errors: error?.errors ?? [],
+        });
+    }
 }
 
 export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
@@ -407,46 +441,19 @@ export async function triggerAgreement(
 ): Promise<any> {
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
-    const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
-    const processor = new TemplateArchiveProcessor(apTemplate);
-
-    if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
-        throw new InvalidPayloadError('Request payload must include a $class discriminator', {
-            agreementId,
-        });
-    }
-
-    const requestTypes = apTemplate.getRequestTypes();
-    const matched = requestTypes.find((rt: any) => rt === requestBody.$class);
-    if (!matched) {
-        throw new InvalidPayloadError(
-            `Invalid request type: ${requestBody.$class}. Expected one of: ${requestTypes.join(', ')}`,
-            { agreementId, expectedTypes: requestTypes },
-        );
-    }
-
-    const { success, error } = await concertoValidation(
-        requestBody.$class,
-        requestBody,
-        apTemplate.getModelManager(),
-    );
-    if (!success) {
-        throw new ValidationError('Trigger request validation failed', {
-            agreementId,
-            errors: error?.errors ?? [],
-        });
-    }
+    const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
+    await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
+    let processor = new TemplateArchiveProcessor(initialApTemplate);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
     // state until this transaction commits, so two racing first-triggers can no
     // longer both see state == null and both call processor.init().
     //
-    // Template resolution stays outside the transaction because templates are
-    // immutable once created — no row-level serialisation needed there.
-    //
-    // TODO (existing, not slice 2b): allow state to be passed in as a parameter.
-    return db.transaction(async (tx: any) => {
+    // If a concurrent update changed the DRAFT agreement's template binding
+    // before we acquired the lock, re-resolve and re-validate against the
+    // locked row's template so we never execute stale logic against new data.
+    return db.transaction(async (tx) => {
         const lockedRows = await tx
             .select()
             .from(Agreement)
@@ -457,6 +464,15 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+
+        if (
+            templateUriFromReference(lockedAgreement.template) !== templateUriFromReference(agreement.template) ||
+            lockedAgreement.templateHash !== agreement.templateHash
+        ) {
+            const { apTemplate: refreshedTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement);
+            await validateTriggerRequest(refreshedTemplate, agreementId, requestBody);
+            processor = new TemplateArchiveProcessor(refreshedTemplate);
+        }
 
         let triggerResult;
         try {

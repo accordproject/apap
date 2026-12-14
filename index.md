@@ -10465,8 +10465,11 @@ Accept: application/json
 
 ```javascript
 const inputBody = '{
-  "$class": "org.accordproject.protocol@1.0.0.TriggerRequest",
-  "payload": "string"
+  "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+  "forceMajeure": false,
+  "agreedDelivery": "2017-12-01T03:24:00Z",
+  "deliveredAt": "2017-12-20T03:24:00Z",
+  "goodsValue": 200
 }';
 const headers = {
   'Content-Type':'application/json',
@@ -10596,14 +10599,17 @@ func main() {
 
 *Trigger an agreement*
 
-Sends data to an existing agreement.
+Sends a template-defined request to an existing agreement.
 
 > Body parameter
 
 ```json
 {
-  "$class": "org.accordproject.protocol@1.0.0.TriggerRequest",
-  "payload": "string"
+  "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+  "forceMajeure": false,
+  "agreedDelivery": "2017-12-01T03:24:00Z",
+  "deliveredAt": "2017-12-20T03:24:00Z",
+  "goodsValue": 200
 }
 ```
 
@@ -10611,20 +10617,43 @@ Sends data to an existing agreement.
 
 |Name|In|Type|Required|Description|
 |---|---|---|---|---|
-|body|body|[org.accordproject.protocol@1.0.0.TriggerRequest](#schemaorg.accordproject.protocol@1.0.0.triggerrequest)|true|Incoming data — a JSON serialized Concerto type|
-|agreementId|path|string|true|A unique identifier for a `Agreement`.|
+|body|body|object|true|A Concerto transaction defined by the agreement's template.|
+|» $class|body|string|true|Fully qualified name of the template's request type.|
+|agreementId|path|string|true|The ID of the agreement.|
 
 > Example responses
 
-> 200 Response
+> The template's trigger output or an application error.
 
 ```json
 {
-  "$class": "org.accordproject.protocol@1.0.0.TriggerResponse",
-  "result": "string",
+  "result": {
+    "penalty": 4,
+    "buyerMayTerminate": true,
+    "$timestamp": "2026-12-02T15:58:47.154Z",
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse"
+  },
+  "events": [
+    {
+      "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyEvent",
+      "$timestamp": "2026-12-02T15:58:47.154Z",
+      "penaltyCalculated": true
+    }
+  ],
+  "state": {
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyState",
+    "count": 1,
+    "lateDeliveryProcessed": true,
+    "totalPenalties": 4
+  }
+}
+```
+
+```json
+{
   "isError": true,
-  "errorMessage": "string",
-  "errorDetails": "string"
+  "errorMessage": "Trigger request validation failed",
+  "errorDetails": "Expected value at path `$.forceMajeure` to be of type `Boolean`"
 }
 ```
 
@@ -10632,7 +10661,15 @@ Sends data to an existing agreement.
 
 |Status|Meaning|Description|Schema|
 |---|---|---|---|
-|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns the result of calling a function.|[org.accordproject.protocol@1.0.0.TriggerResponse](#schemaorg.accordproject.protocol@1.0.0.triggerresponse)|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|The template's trigger output or an application error.|Inline|
+
+<h3 id="triggeragreement-responseschema">Response Schema</h3>
+
+#### Enumerated Values
+
+|Property|Value|
+|---|---|
+|isError|true|
 
 <aside class="success">
 This operation does not require authentication

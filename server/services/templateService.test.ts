@@ -73,6 +73,17 @@ function buildOversizedArchive(): Buffer {
     return zip.toBuffer();
 }
 
+// Simulates a spoofed zip bomb: compresses 51 MiB of zeros (~50 KiB compressed)
+// and rewrites the central directory's `header.size` to 10 bytes so metadata-only
+// checks would pass before decompression.
+function buildSpoofedZipBomb(): Buffer {
+    const zip = new AdmZip();
+    zip.addFile('bomb.txt', Buffer.alloc(51 * 1024 * 1024, 0));
+    const reParsed = new AdmZip(zip.toBuffer());
+    reParsed.getEntries()[0].header.size = 10;
+    return reParsed.toBuffer();
+}
+
 // Minimal Template fixtures. The service only touches `uri` and `id`, but
 // TemplateInsert requires the not-null json fields (metadata, templateModel,
 // text) so include placeholder shapes for those.
@@ -383,6 +394,16 @@ describe('templateService', () => {
             ).rejects.toThrow(InvalidPayloadError);
 
             // Rejected before cicero-core ever gets to decompress anything.
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it('throws InvalidPayloadError when actual decompressed bytes exceed the ceiling despite small header.size', async () => {
+            const archive = buildSpoofedZipBomb();
+
+            await expect(
+                createTemplateFromArchive(context(db), archive),
+            ).rejects.toThrow(InvalidPayloadError);
+
             expect(db.select).not.toHaveBeenCalled();
         });
 

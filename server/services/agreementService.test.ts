@@ -6,6 +6,7 @@ import {
     getAgreementByUri,
     convertAgreement,
     parseConversionFormat,
+    triggerAgreement,
     assertAgreementRecordMutable,
     templateUriFromReference,
     normalizeAgreementTemplateReference,
@@ -18,6 +19,9 @@ import {
     InvalidPayloadError,
     TemplateNotFoundError,
 } from './errors';
+import { TemplateArchiveProcessor } from '@accordproject/template-engine';
+import { templateFromDatabase } from '../handlers/templatebuilder';
+import * as concertoValidationModule from '../handlers/concertovalidation';
 import { DevelopmentPrincipal } from '../auth/types';
 import { createPolicyContext } from './policy';
 
@@ -671,6 +675,117 @@ describe('agreementService', () => {
             db._setReturn([{ count: 42 }]);
             const result = await listAgreementsPaged(context(db), { limit: 10, offset: 0 });
             expect(result.total).toBe(42);
+        });
+    });
+
+    describe('triggerAgreement TOCTOU template re-resolution', () => {
+        const templateA = { id: 10, uri: 'ap://template-a@1.0.0#aaa', hash: 'aaa' };
+        const templateB = { id: 20, uri: 'ap://template-b@1.0.0#bbb', hash: 'bbb' };
+        const requestBody = { $class: 'org.example.ReqB', value: 1 };
+
+        beforeEach(() => {
+            (templateFromDatabase as jest.Mock).mockReset();
+            (TemplateArchiveProcessor as jest.Mock).mockReset();
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('re-resolves template and re-validates when locked agreement template changed after initial read', async () => {
+            const unlockedAgreement = agreementRow(1, {
+                template: templateA.uri,
+                templateHash: null,
+                data: { $class: 'org.example.ModelA' },
+                state: null,
+            });
+            const lockedAgreement = agreementRow(1, {
+                template: templateB.uri,
+                templateHash: null,
+                data: { $class: 'org.example.ModelB' },
+                state: { $class: 'org.example.StateB' },
+            });
+
+            const apTemplateA = {
+                getRequestTypes: () => ['org.example.ReqB'],
+                getModelManager: () => ({ id: 'mmA' }),
+            };
+            const apTemplateB = {
+                getRequestTypes: () => ['org.example.ReqB'],
+                getModelManager: () => ({ id: 'mmB' }),
+            };
+
+            const processorA = {
+                init: jest.fn(),
+                trigger: jest.fn(),
+            };
+            const processorB = {
+                init: jest.fn(),
+                trigger: jest.fn<any>().mockResolvedValue({ response: 'fromB', state: { $class: 'org.example.StateB', n: 2 } }),
+            };
+
+            (templateFromDatabase as jest.Mock<any>)
+                .mockResolvedValueOnce(apTemplateA)
+                .mockResolvedValueOnce(apTemplateB);
+            (TemplateArchiveProcessor as jest.Mock<any>)
+                .mockImplementationOnce(() => processorA)
+                .mockImplementationOnce(() => processorB);
+
+            const valSpy = jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            // 1. unlocked agreement, 2. templateA, 3. lockedAgreement (FOR UPDATE), 4. templateB
+            const selectQueue = [[unlockedAgreement], [templateA], [lockedAgreement], [templateB]];
+            const txDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
+
+            const result = await triggerAgreement(context(txDb), 1, requestBody);
+
+            expect(result).toEqual({ response: 'fromB', state: { $class: 'org.example.StateB', n: 2 } });
+            expect(templateFromDatabase).toHaveBeenCalledTimes(2);
+            expect(valSpy).toHaveBeenCalledTimes(2);
+            expect(valSpy).toHaveBeenLastCalledWith('org.example.ReqB', requestBody, { id: 'mmB' });
+            expect(processorA.trigger).not.toHaveBeenCalled();
+            expect(processorB.trigger).toHaveBeenCalledWith(lockedAgreement.data, requestBody, lockedAgreement.state);
+        });
+
+        it('rejects if the locked template no longer accepts the request type', async () => {
+            const unlockedAgreement = agreementRow(1, { template: templateA.uri, templateHash: null });
+            const lockedAgreement = agreementRow(1, { template: templateB.uri, templateHash: null });
+
+            const apTemplateA = { getRequestTypes: () => ['org.example.ReqB'], getModelManager: () => ({}) };
+            const apTemplateB = { getRequestTypes: () => ['org.example.OtherReq'], getModelManager: () => ({}) };
+
+            (templateFromDatabase as jest.Mock<any>)
+                .mockResolvedValueOnce(apTemplateA)
+                .mockResolvedValueOnce(apTemplateB);
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => ({ init: jest.fn(), trigger: jest.fn() }));
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const selectQueue = [[unlockedAgreement], [templateA], [lockedAgreement], [templateB]];
+            const txDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
+
+            await expect(triggerAgreement(context(txDb), 1, requestBody)).rejects.toThrow(InvalidPayloadError);
         });
     });
 });
