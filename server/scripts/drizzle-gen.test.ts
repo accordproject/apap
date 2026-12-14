@@ -112,6 +112,22 @@ describe('scripts/drizzle-gen', () => {
         expect(generated).not.toContain('templateHash:');
     });
 
+    it('generates PostgreSQL double precision columns for Concerto Double fields', async () => {
+        const generated = await generateDrizzleSchema([
+            'namespace org.example.measurement@1.0.0',
+            '@resource',
+            'concept Measurement identified by uri {',
+            '    o String uri',
+            '    o Double value optional',
+            '    o Double[] readings',
+            '}',
+        ].join('\n'), { updateExternalModels: false });
+
+        expect(generated).toContain('    doublePrecision,\n');
+        expect(generated).toContain('   value: doublePrecision(),\n');
+        expect(generated).toContain('   readings: doublePrecision().array().notNull(),\n');
+    });
+
     it('matches committed server/db/schema.ts byte-for-byte (drift guard)', async () => {
         const updateExternalSpy = jest
             .spyOn(ModelManager.prototype, 'updateExternalModels')
