@@ -193,6 +193,21 @@ export function serviceErrorToResourceError(error: ServiceError): ProtocolError 
 }
 
 /**
+ * Translates any `ServiceError` thrown inside an MCP resource callback into a
+ * `ProtocolError` while letting protocol and unexpected errors pass through.
+ */
+async function withResourceError<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+        return await fn();
+    } catch (err) {
+        if (err instanceof ServiceError) {
+            throw serviceErrorToResourceError(err);
+        }
+        throw err;
+    }
+}
+
+/**
  * @param uri The MCP resource URI being resolved.
  * @param variables Object containing the agreementId extracted from the resource template variables.
  * @return A MCP resource payload containing the requested agreement as JSON content.
@@ -207,7 +222,7 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
     if (id === undefined) {
         throw serviceErrorToResourceError(new InvalidIdentifierError('Agreement', agreementId));
     }
-    try {
+    return withResourceError(async () => {
         const agreement = await getAgreementById(context, id);
         console.log({ type: 'fetched_agreement_success', agreementId });
         return {
@@ -218,12 +233,7 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
                 ...CACHE_HINTS.agreementItem,
             }]
         };
-    } catch (err) {
-        if (err instanceof ServiceError) {
-            throw serviceErrorToResourceError(err);
-        }
-        throw err;
-    }
+    });
 }
 
 /**
@@ -252,20 +262,22 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
 // extra row's bytes per read. Deferred here to match Satvik's "no extra query"
 // scoping in #244; upgrade if the boundary case surfaces in real traffic.
 async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
-    console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
-    const templates = await listTemplates(context, opts);
-    const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const hasMore = templates.length === effectiveLimit;
-    console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
-    return {
-        _meta: { hasMore },
-        contents: templates.map((t) => ({
-            uri: `apap://templates/${t.id}`,
-            mimeType: "application/json",
-            text: JSON.stringify(templateToConcerto(t)),
-            ...CACHE_HINTS.templateList,
-        })),
-    };
+    return withResourceError(async () => {
+        console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
+        const templates = await listTemplates(context, opts);
+        const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
+        const hasMore = templates.length === effectiveLimit;
+        console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
+        return {
+            _meta: { hasMore },
+            contents: templates.map((t) => ({
+                uri: `apap://templates/${t.id}`,
+                mimeType: "application/json",
+                text: JSON.stringify(templateToConcerto(t)),
+                ...CACHE_HINTS.templateList,
+            })),
+        };
+    });
 }
 
 /**
@@ -275,33 +287,35 @@ async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: nu
  * each item into the MCP resource format expected by agreement resources.
  */
 async function getAgreements(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
-    console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
-    const agreements = await listAgreements(context, opts);
-    // `_meta.hasMore` closes #244; see getTemplates above for the heuristic
-    // and its upgrade path.
-    const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const hasMore = agreements.length === effectiveLimit;
-    console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
-    return {
-        _meta: { hasMore },
-        // FIX for issue #128: The previous version spread the full agreement object
-        // (...a) after setting the uri field. Because the Agreement row from the
-        // database carries its own `uri` property (e.g. "resource:org.accordproject..."),
-        // the spread overwrote the MCP resource URI ("apap://agreements/{id}") with the
-        // agreement's data URI. MCP clients then failed to resolve the resource because
-        // they tried to use the wrong URI scheme.
-        //
-        // The ReadResourceResult `contents` array only needs { uri, mimeType, text },
-        // so spreading the entire row object onto it was also polluting the content
-        // with unrelated database fields. The agreement payload is already serialized
-        // inside the `text` property as JSON, which is where MCP clients read it from.
-        contents: agreements.map((a) => ({
-            mimeType: "application/json",
-            text: JSON.stringify(agreementToConcerto(a)),
-            uri: `apap://agreements/${a.id}`,
-            ...CACHE_HINTS.agreementList,
-        })),
-    };
+    return withResourceError(async () => {
+        console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
+        const agreements = await listAgreements(context, opts);
+        // `_meta.hasMore` closes #244; see getTemplates above for the heuristic
+        // and its upgrade path.
+        const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
+        const hasMore = agreements.length === effectiveLimit;
+        console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
+        return {
+            _meta: { hasMore },
+            // FIX for issue #128: The previous version spread the full agreement object
+            // (...a) after setting the uri field. Because the Agreement row from the
+            // database carries its own `uri` property (e.g. "resource:org.accordproject..."),
+            // the spread overwrote the MCP resource URI ("apap://agreements/{id}") with the
+            // agreement's data URI. MCP clients then failed to resolve the resource because
+            // they tried to use the wrong URI scheme.
+            //
+            // The ReadResourceResult `contents` array only needs { uri, mimeType, text },
+            // so spreading the entire row object onto it was also polluting the content
+            // with unrelated database fields. The agreement payload is already serialized
+            // inside the `text` property as JSON, which is where MCP clients read it from.
+            contents: agreements.map((a) => ({
+                mimeType: "application/json",
+                text: JSON.stringify(agreementToConcerto(a)),
+                uri: `apap://agreements/${a.id}`,
+                ...CACHE_HINTS.agreementList,
+            })),
+        };
+    });
 }
 
 const DISCOVERY_METADATA = { mimeType: 'application/json' };
@@ -329,54 +343,56 @@ function parseDiscoveryCursor(cursor: string | undefined) {
 }
 
 async function listResourcesForDiscovery(context: PolicyContext, cursor: string | undefined) {
-    const { agreementId, templateId } = parseDiscoveryCursor(cursor);
-    const resources: Resource[] = cursor === undefined
-        ? [SCHEMA_RESOURCE, TEMPLATES_RESOURCE, AGREEMENTS_RESOURCE]
-        : [];
+    return withResourceError(async () => {
+        const { agreementId, templateId } = parseDiscoveryCursor(cursor);
+        const resources: Resource[] = cursor === undefined
+            ? [SCHEMA_RESOURCE, TEMPLATES_RESOURCE, AGREEMENTS_RESOURCE]
+            : [];
 
-    // Preserve both collection authorization checks on every request, even
-    // when the cursor lets us skip querying an exhausted collection.
-    let nextAgreementId: number | undefined;
-    if (agreementId === null) {
-        await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    } else {
-        const agreements = await listAgreementsForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, agreementId);
-        for (const agreement of agreements.slice(0, DISCOVERY_PAGE_SIZE)) {
-            resources.push({
-                name: `agreement-${agreement.id}`,
-                uri: `apap://agreements/${agreement.id}`,
-                mimeType: DISCOVERY_METADATA.mimeType,
-            });
+        // Preserve both collection authorization checks on every request, even
+        // when the cursor lets us skip querying an exhausted collection.
+        let nextAgreementId: number | undefined;
+        if (agreementId === null) {
+            await authorize(context, 'agreements:list', { type: 'agreement-collection' });
+        } else {
+            const agreements = await listAgreementsForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, agreementId);
+            for (const agreement of agreements.slice(0, DISCOVERY_PAGE_SIZE)) {
+                resources.push({
+                    name: `agreement-${agreement.id}`,
+                    uri: `apap://agreements/${agreement.id}`,
+                    mimeType: DISCOVERY_METADATA.mimeType,
+                });
+            }
+            if (agreements.length > DISCOVERY_PAGE_SIZE) {
+                nextAgreementId = agreements[DISCOVERY_PAGE_SIZE - 1].id;
+            }
         }
-        if (agreements.length > DISCOVERY_PAGE_SIZE) {
-            nextAgreementId = agreements[DISCOVERY_PAGE_SIZE - 1].id;
-        }
-    }
 
-    // Keyset pagination reads live data. Deleting earlier rows cannot shift
-    // later rows. A fresh walk picks up inserts behind a cursor or in an
-    // exhausted collection.
-    let nextTemplateId: number | undefined;
-    if (templateId === null) {
-        await authorize(context, 'templates:list', { type: 'template-collection' });
-    } else {
-        const templates = await listTemplatesForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, templateId);
-        for (const template of templates.slice(0, DISCOVERY_PAGE_SIZE)) {
-            resources.push({
-                name: `template-${template.id}`,
-                uri: `apap://templates/${template.id}`,
-                mimeType: DISCOVERY_METADATA.mimeType,
-                ...(template.description == null ? {} : { description: template.description }),
-            });
+        // Keyset pagination reads live data. Deleting earlier rows cannot shift
+        // later rows. A fresh walk picks up inserts behind a cursor or in an
+        // exhausted collection.
+        let nextTemplateId: number | undefined;
+        if (templateId === null) {
+            await authorize(context, 'templates:list', { type: 'template-collection' });
+        } else {
+            const templates = await listTemplatesForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, templateId);
+            for (const template of templates.slice(0, DISCOVERY_PAGE_SIZE)) {
+                resources.push({
+                    name: `template-${template.id}`,
+                    uri: `apap://templates/${template.id}`,
+                    mimeType: DISCOVERY_METADATA.mimeType,
+                    ...(template.description == null ? {} : { description: template.description }),
+                });
+            }
+            if (templates.length > DISCOVERY_PAGE_SIZE) {
+                nextTemplateId = templates[DISCOVERY_PAGE_SIZE - 1].id;
+            }
         }
-        if (templates.length > DISCOVERY_PAGE_SIZE) {
-            nextTemplateId = templates[DISCOVERY_PAGE_SIZE - 1].id;
+        if (nextAgreementId !== undefined || nextTemplateId !== undefined) {
+            return { resources, nextCursor: `v1:${nextAgreementId ?? '-'}:${nextTemplateId ?? '-'}` };
         }
-    }
-    if (nextAgreementId !== undefined || nextTemplateId !== undefined) {
-        return { resources, nextCursor: `v1:${nextAgreementId ?? '-'}:${nextTemplateId ?? '-'}` };
-    }
-    return { resources };
+        return { resources };
+    });
 }
 
 /**
@@ -484,7 +500,7 @@ export const getServer = (context: PolicyContext) => {
             if (id === undefined) {
                 throw serviceErrorToResourceError(new InvalidIdentifierError('Template', templateId));
             }
-            try {
+            return withResourceError(async () => {
                 const template = await getTemplateById(context, id);
                 return {
                     contents: [{
@@ -494,12 +510,7 @@ export const getServer = (context: PolicyContext) => {
                         ...CACHE_HINTS.templateItem,
                     }]
                 };
-            } catch (err) {
-                if (err instanceof ServiceError) {
-                    throw serviceErrorToResourceError(err);
-                }
-                throw err;
-            }
+            });
         }
     );
 
