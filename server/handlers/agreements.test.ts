@@ -620,6 +620,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
 describe('POST / - Agreement Creation with External Template', () => {
         let realApTemplate: ApTemplate;
         let templateBuffer: Buffer;
+        let originalFetch: any;
 
         beforeEach(async () => {
             realApTemplate = await createLateDeliveryTemplate();
@@ -627,7 +628,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             templateBuffer = await realApTemplate.toArchive('typescript');
 
             // Save a reference to the real Node.js fetch
-            const originalFetch = (global as any).fetch;
+            originalFetch = (global as any).fetch;
 
             (global as any).fetch = jest.fn(async (url: any, options: any) => {
                 const urlString = url.toString();
@@ -641,6 +642,15 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         afterEach(() => {
+            (global as any).fetch = originalFetch;
+            const valModule = require('./concertovalidation');
+            const actualValidation = jest.requireActual('./concertovalidation') as any;
+            valModule.concertoValidation.mockReset();
+            valModule.concertoValidation.mockImplementation(actualValidation.concertoValidation);
+            if (valModule.default?.mockReset) {
+                valModule.default.mockReset();
+                valModule.default.mockImplementation(actualValidation.default || actualValidation.concertoValidation);
+            }
             jest.restoreAllMocks();
         });
 
@@ -1056,6 +1066,66 @@ describe('POST / - Agreement Creation with External Template', () => {
 
             expect(response.status).toBe(500);
         });
+
+        it('returns 400 INVALID_PAYLOAD when the fetched remote archive is invalid', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            const valModule = require('./concertovalidation');
+            if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
+                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+            }
+
+            const prevFetch = (global as any).fetch;
+            (global as any).fetch = jest.fn(async () => new Response(Buffer.from('not a zip'), { status: 200 }));
+            try {
+                const response = await request(app)
+                    .post('/agreements/')
+                    .send({
+                        template: 'https://templates.accordproject.org/corrupt.cta',
+                        data: { $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel', clauseId: 'c1' },
+                    });
+
+                expect(response.status).toBe(400);
+                expect(response.body.error.code).toBe('INVALID_PAYLOAD');
+            } finally {
+                (global as any).fetch = prevFetch;
+            }
+        });
+
+        it('returns 422 TEMPLATE_CICERO_VERSION_MISMATCH when the remote archive targets an unsupported cicero version', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            const valModule = require('./concertovalidation');
+            if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
+                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+            }
+
+            const incompatibleZip = new AdmZip();
+            incompatibleZip.addFile(
+                'package.json',
+                Buffer.from(JSON.stringify({
+                    name: 'future-template',
+                    version: '1.0.0',
+                    accordproject: { template: 'clause', cicero: '^99.0.0' },
+                })),
+            );
+            incompatibleZip.addFile('text/grammar.tem.md', Buffer.from('Hello'));
+            const incompatibleBuffer = incompatibleZip.toBuffer();
+
+            const prevFetch = (global as any).fetch;
+            (global as any).fetch = jest.fn(async () => new Response(incompatibleBuffer, { status: 200 }));
+            try {
+                const response = await request(app)
+                    .post('/agreements/')
+                    .send({
+                        template: 'https://templates.accordproject.org/future.cta',
+                        data: { $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel', clauseId: 'c1' },
+                    });
+
+                expect(response.status).toBe(422);
+                expect(response.body.error.code).toBe('TEMPLATE_CICERO_VERSION_MISMATCH');
+            } finally {
+                (global as any).fetch = prevFetch;
+            }
+        });
     });
 
     describe('POST / - bare template URIs are stored as Concerto relationships', () => {
@@ -1248,6 +1318,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                 data,
             }));
             const valModule = require('./concertovalidation');
+            valModule.concertoValidation.mockReset();
             valModule.concertoValidation.mockImplementation((_type: any, body: any) =>
                 Promise.resolve({ success: true, data: body }),
             );

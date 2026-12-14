@@ -1,8 +1,9 @@
 import { eq, or, asc, gt, SQL, SQLWrapper, count, inArray } from 'drizzle-orm';
+import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
 import { Agreement, Template } from '../db/schema';
-import type { Database } from '../db/client';
+import type { DbExecutor } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
 import { extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
@@ -33,10 +34,10 @@ const CICERO_VERSION_ERROR_RX = /cicero version/i;
 const CICERO_VERSION_RANGE_RX = /targets Cicero(?: version)? \(?([^\s)]+)\)?/i;
 
 // express.raw's upload limit only caps compressed bytes on the wire; a small
-// zip can still declare a huge uncompressed size in its central directory
-// and OOM the process when cicero-core inflates it. Reject anything whose
-// declared (not yet inflated) total uncompressed size exceeds this ceiling
-// before cicero-core ever decompresses a byte.
+// zip can still declare a huge uncompressed size in its central directory or
+// lie in its central directory while inflating past the ceiling. Enforce the
+// limit against both declared metadata and actual inflated bytes before
+// cicero-core loads the archive.
 const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 
 // Each function takes PolicyContext first so every caller of these shared
@@ -148,6 +149,115 @@ export async function assertTemplateRowIsValid(data: TemplateInsert): Promise<vo
     }
 }
 
+function archiveTooLargeError(totalUncompressed: number): InvalidPayloadError {
+    return new InvalidPayloadError('Archive exceeds the maximum allowed uncompressed size', {
+        totalUncompressed,
+        maxAllowed: MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+    });
+}
+
+function measureInflatedBytes(compressed: Buffer, totalBeforeEntry: number, remaining: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+        let bytes = 0;
+        let settled = false;
+        const inflater = zlib.createInflateRaw();
+
+        inflater.on('data', (chunk: Buffer) => {
+            if (settled) return;
+            bytes += chunk.length;
+            if (bytes > remaining) {
+                settled = true;
+                inflater.destroy();
+                reject(archiveTooLargeError(totalBeforeEntry + bytes));
+            }
+        });
+        inflater.on('end', () => {
+            if (!settled) {
+                settled = true;
+                resolve(bytes);
+            }
+        });
+        inflater.on('error', (err: Error) => {
+            if (!settled) {
+                settled = true;
+                reject(new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                    reason: err?.message ?? 'Unknown error',
+                }));
+            }
+        });
+
+        inflater.end(compressed);
+    });
+}
+
+async function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): Promise<void> {
+    const totalDeclared = entries.reduce((sum, entry) => sum + entry.header.size, 0);
+    if (totalDeclared > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+        throw archiveTooLargeError(totalDeclared);
+    }
+
+    let totalInflated = 0;
+    for (const entry of entries) {
+        if ((entry.header.flags & 0x1) !== 0) {
+            throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                reason: 'Encrypted template archives are not supported',
+            });
+        }
+
+        const compressed = entry.getCompressedData();
+        if (entry.isDirectory && compressed.length === 0) continue;
+
+        const remaining = MAX_ARCHIVE_UNCOMPRESSED_BYTES - totalInflated;
+        const method = entry.header.method;
+
+        if (method === 0) {
+            totalInflated += compressed.length;
+        } else if (method === 8) {
+            totalInflated += await measureInflatedBytes(compressed, totalInflated, remaining);
+        } else {
+            throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                reason: `Unsupported ZIP compression method: ${method}`,
+            });
+        }
+
+        if (totalInflated > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+            throw archiveTooLargeError(totalInflated);
+        }
+    }
+}
+
+/**
+ * Validates and loads a `.cta` archive buffer, enforcing the uncompressed size
+ * ceiling (via both ZIP metadata and bounded streaming decompression) before
+ * `cicero-core` loads entries, and mapping version/format failures to typed
+ * ServiceErrors.
+ */
+export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApTemplate> {
+    let entries;
+    try {
+        entries = new AdmZip(archive).getEntries();
+    } catch (err: any) {
+        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+            reason: err?.message ?? 'Unknown error',
+        });
+    }
+
+    await assertArchiveUncompressedSize(entries);
+
+    try {
+        return await ApTemplate.fromArchive(archive);
+    } catch (err: any) {
+        const message: string = err?.message ?? 'Unknown error';
+        if (CICERO_VERSION_ERROR_RX.test(message)) {
+            const declaredRange = message.match(CICERO_VERSION_RANGE_RX)?.[1];
+            throw new TemplateCiceroVersionMismatchError(declaredRange, SERVER_CICERO_VERSION, message);
+        }
+        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+            reason: message,
+        });
+    }
+}
+
 /**
  * Creates a Template from raw `.cta` archive bytes (as opposed to the
  * already-exploded JSON shape `createTemplate` expects). Parses the archive
@@ -162,36 +272,7 @@ export async function createTemplateFromArchive(
 ): Promise<TemplateRow> {
     await authorize(context, 'templates:create', { type: 'template-collection' });
     const { db } = context;
-    let entries;
-    try {
-        entries = new AdmZip(archive).getEntries();
-    } catch (err: any) {
-        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
-            reason: err?.message ?? 'Unknown error',
-        });
-    }
-
-    const totalUncompressed = entries.reduce((sum, entry) => sum + entry.header.size, 0);
-    if (totalUncompressed > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
-        throw new InvalidPayloadError('Archive exceeds the maximum allowed uncompressed size', {
-            totalUncompressed,
-            maxAllowed: MAX_ARCHIVE_UNCOMPRESSED_BYTES,
-        });
-    }
-
-    let apTemplate: ApTemplate;
-    try {
-        apTemplate = await ApTemplate.fromArchive(archive);
-    } catch (err: any) {
-        const message: string = err?.message ?? 'Unknown error';
-        if (CICERO_VERSION_ERROR_RX.test(message)) {
-            const declaredRange = message.match(CICERO_VERSION_RANGE_RX)?.[1];
-            throw new TemplateCiceroVersionMismatchError(declaredRange, SERVER_CICERO_VERSION, message);
-        }
-        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
-            reason: message,
-        });
-    }
+    const apTemplate = await loadValidatedTemplateArchive(archive);
 
     const packageJson: Record<string, any> = apTemplate.getMetadata().getPackageJson();
     const hash = apTemplate.getHash();
@@ -327,7 +408,7 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
  *   OR Agreement.template = Template.uri, bare or as the
  *      `resource:...Template#<uri>` relationship (plain or percent-encoded)
  */
-export async function assertTemplateNotInUse(existing: TemplateRow, db: Database): Promise<void> {
+export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecutor): Promise<void> {
     const relationship = 'resource:org.accordproject.protocol@1.0.0.Template#';
     const uriCondition = inArray(Agreement.template, [
         existing.uri,

@@ -5,7 +5,6 @@ import { extractTemplateForDatabase } from './templatebuilder';
 import { eq, or } from 'drizzle-orm';
 import { isUniqueViolation } from '../db/errors';
 import { HttpTemplateRetriever } from './retrievers/HttpTemplateRetriever';
-import { Template as CiceroTemplate } from '@accordproject/cicero-core';
 import {
     AgreementTriggerError,
     DuplicateResourceError,
@@ -24,7 +23,7 @@ import {
     validateAgreementBody,
 } from '../services/agreementService';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
-import { assertTemplateRowIsValid } from '../services/templateService';
+import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
 import { agreementToConcerto } from './concertoSerialization';
@@ -70,7 +69,7 @@ router.post('/', asyncHandler(async (req, res) => {
             if (matchingRetriever) {
                 const buffer = await matchingRetriever.fetch(templateUri);
                 
-                const apTemplate = await CiceroTemplate.fromArchive(buffer);
+                const apTemplate = await loadValidatedTemplateArchive(buffer);
                 currentHash = apTemplate.getHash();
 
                 // Note on OR-lookup nondeterminism (LOW): If hash H matches row R1 and URI U matches row R2
