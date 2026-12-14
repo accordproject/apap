@@ -74,3 +74,19 @@ describe('loadA2AConfig', () => {
         })).toThrow(/at least 32 characters/);
     });
 });
+
+describe('derived A2A public URL', () => {
+    it.each([
+        ['::1', '9100', 'http://[::1]:9100'],
+        ['127.0.0.1', '9100', 'http://127.0.0.1:9100'],
+        ['', '', 'http://localhost:9000'],
+    ])('builds a valid URL from HOST=%s and PORT=%s', (host, port, expected) => {
+        const config = loadA2AConfig({
+            NODE_ENV: 'development',
+            AUTH_ADAPTER: 'none',
+            HOST: host,
+            PORT: port,
+        });
+        expect(config.publicBaseUrl).toBe(expected);
+    });
+});

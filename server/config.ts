@@ -1,3 +1,4 @@
+import { isIPv6 } from 'net';
 import { z } from 'zod';
 
 export interface A2AHs256Config {
@@ -65,6 +66,13 @@ function positiveInt(name: string, raw: string | undefined, fallback: number): n
     return value;
 }
 
+/** Builds the default local HTTP origin for the server's bind address. */
+export function localHttpOrigin(host = 'localhost', port: string | number = 9000): string {
+    const bindHost = host || 'localhost';
+    const address = isIPv6(bindHost) ? `[${bindHost}]` : bindHost;
+    return `http://${address}:${port === '' ? 9000 : port}`;
+}
+
 function missingJwtVariables(env: z.infer<typeof envSchema>): string[] {
     const missing: string[] = [];
     if (!env.A2A_JWT_SECRET) missing.push('A2A_JWT_SECRET');
@@ -104,7 +112,7 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         throw new Error('A2A configuration error: PUBLIC_BASE_URL is required in production.');
     }
 
-    const publicBaseUrl = (env.PUBLIC_BASE_URL ?? `http://${env.HOST ?? 'localhost'}:${env.PORT ?? '9000'}`)
+    const publicBaseUrl = (env.PUBLIC_BASE_URL ?? localHttpOrigin(env.HOST, env.PORT))
         .replace(/\/+$/, '');
     if (isProduction && new URL(publicBaseUrl).protocol !== 'https:') {
         throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
