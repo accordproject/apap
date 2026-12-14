@@ -19,6 +19,7 @@ import {
     assertAgreementRecordDeletable,
     convertAgreement,
     listAgreementsPaged,
+    parseConversionFormat,
     triggerAgreement,
     templateUriFromReference,
     validateAgreementBody,
@@ -168,9 +169,10 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
     if (id === undefined) {
         throw new InvalidIdentifierError('Agreement', req.params.id);
     }
+    const format = parseConversionFormat(req.params.format);
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
-    const draftResult = await convertAgreement(context, id, req.params.format);
-    res.setHeader("Content-Type", `text/${req.params.format}`);
+    const draftResult = await convertAgreement(context, id, format);
+    res.setHeader("Content-Type", `text/${format}`);
     res.send(draftResult);
 }));
 

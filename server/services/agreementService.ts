@@ -354,6 +354,24 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     return { agreement, template: templateRow, apTemplate };
 }
 
+export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
+export type ConversionFormat = (typeof SUPPORTED_CONVERSION_FORMATS)[number];
+const SUPPORTED_CONVERSION_FORMAT_SET: ReadonlySet<string> = new Set(SUPPORTED_CONVERSION_FORMATS);
+
+/**
+ * Validates an agreement conversion output format against the supported set
+ * (`html`, `markdown`), rejecting anything else as a client payload error.
+ */
+export function parseConversionFormat(format: string): ConversionFormat {
+    if (!SUPPORTED_CONVERSION_FORMAT_SET.has(format)) {
+        throw new InvalidPayloadError(
+            `Unsupported conversion format "${format}". Expected one of: ${SUPPORTED_CONVERSION_FORMATS.join(', ')}`,
+            { format, supportedFormats: [...SUPPORTED_CONVERSION_FORMATS] },
+        );
+    }
+    return format as ConversionFormat;
+}
+
 /**
  * Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/convert/${format}`)
  *
@@ -369,14 +387,15 @@ export async function convertAgreement(
     format: string,
     currentTime?: string,
 ): Promise<string> {
+    const validatedFormat = parseConversionFormat(format);
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
     const processor = new TemplateArchiveProcessor(apTemplate);
     try {
-        return await processor.draft(agreement.data, format, {}, currentTime);
+        return await processor.draft(agreement.data, validatedFormat, {}, currentTime);
     } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        throw new AgreementConversionError(agreementId, format, reason);
+        throw new AgreementConversionError(agreementId, validatedFormat, reason);
     }
 }
 
