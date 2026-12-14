@@ -190,6 +190,23 @@ describe('GET /agreements/:id Link headers', () => {
 
         expect(res.headers['link']).toBeUndefined();
     });
+
+    it('uses req.baseUrl so mounted sub-paths emit accurate Link targets', async () => {
+        const customApp = express();
+        customApp.use(express.json());
+        customApp.use((_req, res, next) => {
+            res.locals.db = crudMockDb([{ id: 1, uri: 'apap://agreements/1' }]);
+            next();
+        });
+        customApp.use('/v1/agreements', agreementsRouter);
+
+        const res = await request(customApp).get('/v1/agreements/1');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['link']).toBe(
+            '</v1/agreements/1/legal-context>; rel="legal-context", </v1/agreements/1/terms>; rel="terms-of-service"',
+        );
+    });
 });
 
 describe('GET /agreements/:id/convert/:format', () => {

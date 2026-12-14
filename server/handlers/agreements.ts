@@ -301,8 +301,8 @@ router.use((req, res, next) => {
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `</agreements/${id}/legal-context>; rel="legal-context"`,
-                    `</agreements/${id}/terms>; rel="terms-of-service"`,
+                    `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
+                    `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);
