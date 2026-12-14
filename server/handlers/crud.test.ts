@@ -518,6 +518,26 @@ describe('Route :id identifier validation (#162, #309)', () => {
         expect(dbMock.delete).not.toHaveBeenCalled();
     });
 
+    it('DELETE /:id rejects partial-numeric id 1abc when param middleware is bypassed', async () => {
+        const customRouter = buildCrudRouter({
+            table: require('../db/schema').Template,
+            typeName: 'Template',
+        });
+        (customRouter as any).params = {};
+        const directApp = express();
+        directApp.use((_req, res, next) => {
+            res.locals.db = dbMock;
+            next();
+        });
+        directApp.use('/direct', customRouter);
+        directApp.use(globalErrorHandler);
+
+        const res = await request(directApp).delete('/direct/1abc');
+
+        expectInvalidIdentifier(res, '1abc');
+        expect(dbMock.delete).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['decimal', '1.5'],
         ['negative', '-1'],
