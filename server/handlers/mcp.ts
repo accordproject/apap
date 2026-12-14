@@ -7,6 +7,7 @@ import {
     ProtocolError,
     INTERNAL_ERROR,
     INVALID_PARAMS,
+    INVALID_REQUEST,
     type CallToolResult,
     type Resource,
     type ReadResourceResult,
@@ -172,13 +173,22 @@ export function serviceErrorToCallToolResult(error: ServiceError): CallToolResul
  * @details Resource handlers do not have a `CallToolResult { isError }` channel, but the
  * SDK ships `ProtocolError` with a numeric JSON-RPC error code and a structured `data` field.
  * Under SDK 2.0 the old `McpError` / `ErrorCode` monolith was split into a `ProtocolError`
- * class hierarchy plus numeric code constants (`INVALID_PARAMS`, `INTERNAL_ERROR`, ...);
- * `ProtocolError`'s `(code, message, data)` constructor is the direct replacement for the
- * removed `new McpError(code, message, data)` shape. Not-found-style cases still map to
- * `InvalidParams` so the client sees an actionable code without us inventing an SDK string.
+ * class hierarchy plus numeric code constants (`INVALID_PARAMS`, `INVALID_REQUEST`,
+ * `INTERNAL_ERROR`, ...); `ProtocolError`'s `(code, message, data)` constructor is the direct
+ * replacement for the removed `new McpError(code, message, data)` shape. Validation and
+ * not-found errors (`400`/`404`) map to `INVALID_PARAMS`, other `4xx` client/authorization
+ * errors (such as `403` `INSUFFICIENT_SCOPE`) map to `INVALID_REQUEST`, and `5xx` faults map
+ * to `INTERNAL_ERROR`.
  */
 export function serviceErrorToResourceError(error: ServiceError): ProtocolError {
-    const code = error.statusCode === 400 || error.statusCode === 404 ? INVALID_PARAMS : INTERNAL_ERROR;
+    let code: number;
+    if (error.statusCode === 400 || error.statusCode === 404) {
+        code = INVALID_PARAMS;
+    } else if (error.statusCode >= 400 && error.statusCode < 500) {
+        code = INVALID_REQUEST;
+    } else {
+        code = INTERNAL_ERROR;
+    }
     return new ProtocolError(code, error.message, error.toJSON());
 }
 
