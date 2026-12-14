@@ -390,7 +390,7 @@ describe('lcpService', () => {
     describe('buildServerLegalContext', () => {
         it('returns undefined when neither LCP_TERMS_URL nor LCP_ROOT_AGREEMENT_ID is set', async () => {
             const db = createMockDb();
-            const doc = await buildServerLegalContext(db, 'https://apap.example');
+            const doc = await buildServerLegalContext(db);
             expect(doc).toBeUndefined();
         });
 
@@ -399,7 +399,7 @@ describe('lcpService', () => {
             process.env.LCP_TERMS_HASH = sha256AtrHash('irrelevant');
             const db = createMockDb();
 
-            const doc = await buildServerLegalContext(db, 'https://apap.example');
+            const doc = await buildServerLegalContext(db);
 
             expect(doc?.terms).toBe('https://terms.example/agreement.md');
             expect(doc?.atrHash).toBe(process.env.LCP_TERMS_HASH);
@@ -408,33 +408,35 @@ describe('lcpService', () => {
         it('never fills atrHash from the local sample when LCP_TERMS_HASH is absent for an external URL', async () => {
             process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
             const db = createMockDb();
-            const doc = await buildServerLegalContext(db, 'https://apap.example');
+            const doc = await buildServerLegalContext(db);
             expect(doc?.atrHash).toBeUndefined();
         });
 
         it('rejects a non-https LCP_TERMS_URL', async () => {
             process.env.LCP_TERMS_URL = 'http://terms.example/agreement.md';
             const db = createMockDb();
-            await expect(buildServerLegalContext(db, 'https://apap.example')).rejects.toThrow(/https/);
+            await expect(buildServerLegalContext(db)).rejects.toThrow(/https/);
         });
 
         it('mirrors an agreement when LCP_ROOT_AGREEMENT_ID is set', async () => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
             process.env.LCP_ROOT_AGREEMENT_ID = '3';
             const db = createMockDb();
             db._setReturn([{ id: 3, agreementStatus: 'DRAFT', metadata: null }]);
 
-            const doc = await buildServerLegalContext(db, 'https://apap.example');
+            const doc = await buildServerLegalContext(db);
 
             expect(doc?.terms).toBe('https://apap.example/agreements/3/terms');
         });
 
         it('mirrors the frozen agreement atrHash through the root document too', async () => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
             process.env.LCP_ROOT_AGREEMENT_ID = '3';
             mockedConvertAgreement.mockResolvedValue('root terms');
             const db = createMockDb();
             db._setReturn([{ id: 3, agreementStatus: 'COMPLETED', metadata: null }]);
 
-            const doc = await buildServerLegalContext(db, 'https://apap.example');
+            const doc = await buildServerLegalContext(db);
 
             expect(doc?.atrHash).toBe(sha256AtrHash('root terms'));
         });
@@ -442,14 +444,14 @@ describe('lcpService', () => {
         it('rejects a non-numeric LCP_ROOT_AGREEMENT_ID', async () => {
             process.env.LCP_ROOT_AGREEMENT_ID = 'not-a-number';
             const db = createMockDb();
-            await expect(buildServerLegalContext(db, 'https://apap.example')).rejects.toThrow(/non-negative integer/);
+            await expect(buildServerLegalContext(db)).rejects.toThrow(/non-negative integer/);
         });
 
         it('rejects a decimal or negative LCP_ROOT_AGREEMENT_ID (agreement ids are non-negative integers)', async () => {
             const db = createMockDb();
             for (const invalid of ['1.5', '-1', '1e3']) {
                 process.env.LCP_ROOT_AGREEMENT_ID = invalid;
-                await expect(buildServerLegalContext(db, 'https://apap.example')).rejects.toThrow(/non-negative integer/);
+                await expect(buildServerLegalContext(db)).rejects.toThrow(/non-negative integer/);
             }
         });
 
@@ -458,7 +460,7 @@ describe('lcpService', () => {
             process.env.LCP_ROOT_AGREEMENT_ID = '3';
             const db = createMockDb();
 
-            const doc = await buildServerLegalContext(db, 'https://apap.example');
+            const doc = await buildServerLegalContext(db);
 
             expect(doc?.terms).toBe('https://terms.example/agreement.md');
         });
@@ -469,7 +471,7 @@ describe('lcpService', () => {
             process.env.LCP_CONTACT_LEGAL = 'legal@apap.example';
             const db = createMockDb();
 
-            const doc = await buildServerLegalContext(db, 'https://apap.example');
+            const doc = await buildServerLegalContext(db);
 
             expect(doc?.$class).toBe('org.accordproject.protocol@1.0.0.LegalContext');
             expect(doc?.disputeResolution?.$class).toBe('org.accordproject.protocol@1.0.0.DisputeResolution');
