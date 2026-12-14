@@ -397,6 +397,38 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
  * behaviour of rendering against the live clock, which is correct for a
  * one-off conversion but makes any template that renders `now` non-deterministic.
  */
+export type AgreementDrafter = (format: string, currentTime?: string) => Promise<string>;
+
+async function draftWithProcessor(
+    processor: TemplateArchiveProcessor,
+    agreement: AgreementRow,
+    format: string,
+    currentTime?: string,
+): Promise<string> {
+    try {
+        return await processor.draft(agreement.data, format, {}, currentTime);
+    } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        throw new AgreementConversionError(agreement.id, format, reason);
+    }
+}
+
+/**
+ * Resolves and compiles an agreement's template once so callers that render
+ * multiple variants (such as LCP reproducibility probes) can reuse one
+ * `TemplateArchiveProcessor` across `draft` calls.
+ */
+export async function createAgreementDrafter(
+    context: PolicyContext,
+    agreement: AgreementRow,
+): Promise<AgreementDrafter> {
+    await authorize(context, 'agreements:convert', { type: 'agreement', id: agreement.id });
+    const { apTemplate } = await resolveTemplateForAgreement(context.db, agreement);
+    const processor = new TemplateArchiveProcessor(apTemplate);
+    return (format: string, currentTime?: string) =>
+        draftWithProcessor(processor, agreement, format, currentTime);
+}
+
 export async function convertAgreement(
     context: PolicyContext,
     agreementId: number,
@@ -405,13 +437,7 @@ export async function convertAgreement(
 ): Promise<string> {
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
-    const processor = new TemplateArchiveProcessor(apTemplate);
-    try {
-        return await processor.draft(agreement.data, format, {}, currentTime);
-    } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        throw new AgreementConversionError(agreementId, format, reason);
-    }
+    return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */

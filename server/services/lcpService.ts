@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Database } from '../db/client';
 import { Agreement } from '../db/schema';
 import { AgreementNotFoundError } from './errors';
-import { convertAgreement } from './agreementService';
+import { convertAgreement, createAgreementDrafter } from './agreementService';
 import { createPublicPolicyContext } from './policy';
 
 // Statuses under which `Agreement.data` — what /agreements/:id/terms
@@ -203,17 +203,21 @@ export async function getAgreementTerms(
  * See TERMS_REPRODUCIBILITY_PROBE_TIMES for why the Agreement row cannot
  * supply a persisted render timestamp instead.
  */
-async function reproducibleTermsDigest(db: Database, agreementId: number): Promise<string | undefined> {
-    const [first, second] = await Promise.all(
+async function reproducibleTermsDigest(
+    db: Database,
+    agreement: typeof Agreement.$inferSelect,
+): Promise<string | undefined> {
+    const draft = await createAgreementDrafter(createPublicPolicyContext(db), agreement);
+    const [firstBody, secondBody] = await Promise.all(
         TERMS_REPRODUCIBILITY_PROBE_TIMES.map((currentTime) =>
-            getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT, currentTime),
+            draft(DEFAULT_TERMS_FORMAT, currentTime),
         ),
     );
-    if (first.body !== second.body) {
+    if (firstBody !== secondBody) {
         return undefined;
     }
-    const live = await getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT);
-    return live.body === first.body ? live.atrHash : undefined;
+    const liveBody = await draft(DEFAULT_TERMS_FORMAT);
+    return liveBody === firstBody ? sha256AtrHash(liveBody) : undefined;
 }
 
 // Reserved Agreement.metadata key convention for the LCP fields that are
@@ -317,7 +321,7 @@ export async function buildAgreementLegalContext(
     const advisory = advisoryLegalContextFromMetadata(agreement.metadata);
 
     const atrHash = agreement.agreementStatus !== DRAFT_STATUS
-        ? await reproducibleTermsDigest(db, agreementId)
+        ? await reproducibleTermsDigest(db, agreement)
         : undefined;
 
     return {
