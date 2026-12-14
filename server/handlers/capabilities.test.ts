@@ -68,4 +68,13 @@ describe('GET /capabilities', () => {
             expect(VALID_FEATURE_TYPES.has(feature)).toBe(true);
         });
     });
+
+    it('advertises support for executing TypeScript template logic', async () => {
+        const res = await request(buildApp()).get('/capabilities').expect(200);
+
+        expect(res.body.features).toEqual(expect.arrayContaining([
+            'TEMPLATE_LOGIC',
+            'LOGIC_TYPESCRIPT',
+        ]));
+    });
 });

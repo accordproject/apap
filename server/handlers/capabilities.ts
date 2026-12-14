@@ -9,6 +9,8 @@ export const SERVER_CAPABILITIES = {
     $class: 'org.accordproject.protocol@1.0.0.Capabilities',
     features: [
         'TEMPLATE_MANAGE',
+        'TEMPLATE_LOGIC',
+        'LOGIC_TYPESCRIPT',
         'SHARED_MODEL_MANAGE',
         'AGREEMENT_MANAGE',
         'AGREEMENT_CONVERT_HTML',
