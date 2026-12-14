@@ -833,6 +833,8 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             ['/agreements', 'id=%3E%3D2147483648'],
             ['/agreements', 'id=%3E%3Dabc'],
             ['/agreements', 'id=%3C1.5'],
+            ['/agreements', 'id='],
+            ['/agreements', 'id=%20'],
         ])('GET %s?%s returns a typed 400 before building SQL', async (path, query) => {
             const res = await request(app).get(`${path}?${query}`);
 
