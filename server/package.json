@@ -15,7 +15,7 @@
     "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
     "db:migrateprod": "drizzle-kit migrate --config drizzle.config.ts",
     "postinstall": "npm run build",
-    "drizzle-gen": "tsc --target es2021 --module commonjs --esModuleInterop --skipLibCheck --types node ./scripts/drizzle-gen.ts && node ./scripts/drizzle-gen.js",
+    "drizzle-gen": "tsc --target es2021 --module commonjs --esModuleInterop --skipLibCheck --types node --rootDir . --outDir dist ./scripts/drizzle-gen.ts && node ./dist/scripts/drizzle-gen.js",
     "build": "tsc -p .",
     "a2a:dev": "./scripts/start-a2a-dev.sh",
     "watch-build": "tsc -w",

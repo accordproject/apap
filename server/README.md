@@ -1093,3 +1093,7 @@ the Postgres database.
 npm run drizzle-gen
 npx drizzle-kit push
 ```
+
+The generator compiles to `dist/scripts/drizzle-gen.js`. If an earlier run left
+a generated `scripts/drizzle-gen.js` beside the TypeScript source, delete that
+generated file so Jest loads the current TypeScript generator.
