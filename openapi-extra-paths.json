@@ -1,5 +1,48 @@
 {
   "paths": {
+    "/agreements": {
+      "post": {
+        "operationId": "createAgreement",
+        "summary": "Create an agreement",
+        "description": "Creates an agreement from a template and its data.",
+        "tags": ["agreements"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/AgreementCreateRequest"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The created agreement in Concerto form.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/AgreementCreateResult"},
+                "example": {
+                  "$class": "org.accordproject.protocol@1.0.0.Agreement",
+                  "$identifier": "apap://agreements/example",
+                  "uri": "apap://agreements/example",
+                  "data": "{\"$class\":\"org.example.contract@1.0.0.Terms\",\"amount\":100}",
+                  "template": "resource:org.accordproject.protocol@1.0.0.Template#ap%3A%2F%2Fexample",
+                  "agreementStatus": "DRAFT"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The agreement failed request validation.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/AgreementCreateError"},
+                "example": {"error": "Invalid request body", "details": [{"path": ["data"], "message": "data must be valid JSON"}]}
+              }
+            }
+          }
+        }
+      }
+    },
     "/agreements/{agreementId}/convert/{format}": {
       "summary": "Path used to convert an agreement to a specific format.",
       "description": "The REST endpoint/path used to convert or render an `agreement` draft into an output format (HTML or Markdown).",
@@ -236,6 +279,103 @@
         "summary": "Get server capabilities",
         "description": "Retrieve the supported features of the server.",
         "tags": ["capabilities"]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AgreementCreateRequest": {
+        "type": "object",
+        "description": "Template data and agreement properties.",
+        "required": ["uri", "data", "template", "agreementStatus"],
+        "properties": {
+          "$class": {"type": "string", "example": "org.accordproject.protocol@1.0.0.Agreement", "pattern": "^org\\.accordproject\\.protocol@1\\.0\\.0\\.Agreement$"},
+          "uri": {"type": "string"},
+          "data": {
+            "description": "Use a template-model object for execution and conversion, either directly or as JSON text. A successful create with legacy direct data does not guarantee that the agreement can be triggered or converted.",
+            "example": {"$class": "org.example.contract@1.0.0.Terms", "amount": 100},
+            "oneOf": [
+              {"type": "object", "additionalProperties": true},
+              {
+                "type": "string",
+                "description": "JSON text that decodes exactly once to a non-null object. Malformed text, arrays, scalars and nested JSON strings are rejected."
+              },
+              {"type": "array", "items": {}, "description": "Legacy direct array."},
+              {"type": "number", "not": {"enum": [0]}, "description": "Legacy direct nonzero number."},
+              {"type": "boolean", "enum": [true], "description": "Legacy direct true value."}
+            ]
+          },
+          "template": {"type": "string", "description": "Template URI or Concerto relationship."},
+          "state": {"description": "Optional runtime state or null."},
+          "agreementStatus": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementStatusType"},
+          "agreementParties": {"type": "array", "nullable": true, "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementParty"}},
+          "signatures": {"type": "array", "nullable": true, "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Signature"}},
+          "historyEntries": {"type": "array", "nullable": true, "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.HistoryEntry"}},
+          "attachments": {"type": "array", "nullable": true, "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Blob"}},
+          "references": {"type": "array", "nullable": true, "items": {"type": "string"}},
+          "metadata": {"anyOf": [{"$ref": "#/components/schemas/AgreementCreateMetadata"}, {"type": "object", "nullable": true, "enum": [null]}]}
+        }
+      },
+      "AgreementCreateResult": {
+        "type": "object",
+        "description": "The Concerto Agreement returned after creation. Optional fields with null or absent values are omitted.",
+        "additionalProperties": false,
+        "required": ["$class", "$identifier", "uri", "data", "template", "agreementStatus"],
+        "properties": {
+          "$class": {"type": "string", "enum": ["org.accordproject.protocol@1.0.0.Agreement"]},
+          "$identifier": {"type": "string", "description": "The agreement URI used as its Concerto identifier."},
+          "uri": {"type": "string"},
+          "data": {"type": "string", "description": "Agreement data encoded as a Concerto JSON string scalar."},
+          "template": {"type": "string"},
+          "state": {"type": "string", "description": "Runtime state encoded as a Concerto JSON string scalar, when present."},
+          "agreementStatus": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementStatusType"},
+          "agreementParties": {"type": "array", "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementParty"}},
+          "signatures": {"type": "array", "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Signature"}},
+          "historyEntries": {"type": "array", "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.HistoryEntry"}},
+          "attachments": {"type": "array", "items": {"$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Blob"}},
+          "references": {"type": "array", "items": {"type": "string"}},
+          "metadata": {"$ref": "#/components/schemas/AgreementCreateMetadata"}
+        }
+      },
+      "AgreementCreateError": {
+        "type": "object",
+        "description": "Body parser or agreement validation error.",
+        "required": ["error"],
+        "properties": {
+          "error": {"type": "string"},
+          "details": {
+            "type": "array",
+            "description": "Validation issues, when available.",
+            "items": {
+              "type": "object",
+              "required": ["message"],
+              "properties": {
+                "message": {"type": "string"},
+                "path": {"type": "array", "items": {"oneOf": [{"type": "string"}, {"type": "integer"}]}}
+              }
+            }
+          }
+        }
+      },
+      "AgreementCreateMetadata": {
+        "type": "object",
+        "description": "Optional agreement metadata, with inferred or explicit Concerto class tags.",
+        "required": ["values"],
+        "properties": {
+          "$class": {"type": "string", "pattern": "^org\\.accordproject\\.protocol@1\\.0\\.0\\.Metadata$"},
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["key", "value"],
+              "properties": {
+                "$class": {"type": "string", "pattern": "^org\\.accordproject\\.protocol@1\\.0\\.0\\.KeyValue$"},
+                "key": {"type": "string"},
+                "value": {"type": "string"}
+              }
+            }
+          }
+        }
       }
     }
   }
