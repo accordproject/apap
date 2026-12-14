@@ -306,14 +306,23 @@ describe('templateService', () => {
             db.values = jest.fn((v: any) => { insertedValues = v; return db; });
             db.returning = jest.fn(() => Promise.resolve([{ id: 99, ...insertedValues }]));
 
-            const archive = buildArchive();
-            const result = await createTemplateFromArchive(context(db), archive);
+            const request = {
+                $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
+                forceMajeure: false,
+                agreedDelivery: '2017-12-01T03:24:00Z',
+                deliveredAt: '2017-12-20T03:24:00Z',
+                goodsValue: 200,
+            };
+            const archive = new AdmZip(buildArchive());
+            archive.addFile('request.json', Buffer.from(JSON.stringify(request)));
+            const result = await createTemplateFromArchive(context(db), archive.toBuffer());
 
             expect(db.insert).toHaveBeenCalled();
             expect(result.hash).toBeTruthy();
             // Accord Project template URI: ap://<name>@<version>#<content hash>
             expect(result.uri).toMatch(/^ap:\/\/latedeliveryandpenalty-typescript@0\.0\.1#[0-9a-f]{64}$/);
             expect(result.metadata).toMatchObject({ cicero: '^2.0.0' });
+            expect(result.sampleRequest).toBe(JSON.stringify(request));
 
             // The row the archive path stores must satisfy the published
             // protocol model, not just be shaped like one. TemplateModel.typeName

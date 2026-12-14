@@ -18,6 +18,7 @@ interface ApScript {
 interface ApTemplateInstance {
     getMetadata(): {
         getPackageJson(): Record<string, any>;
+        getRequest(): unknown;
     };
     getTemplate(): string | null;
     getTemplateModel(): {
@@ -168,7 +169,9 @@ function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_
  * const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
  */
 export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
-    const packageJson = apTemplate.getMetadata().getPackageJson();
+    const metadata = apTemplate.getMetadata();
+    const packageJson = metadata.getPackageJson();
+    const request = metadata.getRequest();
     const templateText = apTemplate.getTemplate() || '';
 
     const ctoFiles = apTemplate.getModelManager().getModels().map((file: ApModelFile, index: number) => {
@@ -210,7 +213,11 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         displayName: packageJson.displayName || null,
         keywords: packageJson.keywords || null,
         logo: packageJson.logo || null,
-        sampleRequest: packageJson.sampleRequest || null,
+        // Cicero reads request.json separately from package.json. Concerto's
+        // JSON scalar expects serialized JSON.
+        sampleRequest: request == null
+            ? (packageJson.sampleRequest || null)
+            : JSON.stringify(request),
         metadata: packageJson.accordproject || {},
         templateModel: { 
             // TemplateModel.typeName is required by the protocol model. It was
