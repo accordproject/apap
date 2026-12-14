@@ -116,7 +116,7 @@ const shutdown = async () => {
   console.info('Shutting down server...');
   server.close(() => console.info('HTTP server closed.'));
   try {
-    await queryClient.end({ timeout: 5000 }); // closes pool connections
+    await queryClient.end({ timeout: 5 }); // postgres-js expects seconds
     console.info('Postgres client closed.');
   } catch (err) {
     console.error('Error closing Postgres client', err);
