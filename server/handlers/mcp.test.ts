@@ -388,6 +388,32 @@ describe('mcp typed error helpers', () => {
             expect(data.error.message).toBe('I am a teapot');
             expect(data.error.details).toEqual({ teapot: true });
         });
+
+        it.each([
+            ['UNAUTHORIZED', 401],
+            ['INSUFFICIENT_SCOPE', 403],
+            ['TEMPLATE_DUPLICATE', 409],
+            ['VALIDATION_ERROR', 422],
+        ])('maps %s (%i) to InvalidRequest instead of InternalError', (code, statusCode) => {
+            const err = new ServiceError(code, statusCode, `${code} failure`, { statusCode });
+            const wrapped = serviceErrorToResourceError(err);
+
+            expect(wrapped).toBeInstanceOf(ProtocolError);
+            expect(wrapped.code).toBe(ProtocolErrorCode.InvalidRequest);
+            expect(wrapped.message).toContain(`${code} failure`);
+
+            const data = wrapped.data as { error: { code: string; message: string; details?: unknown } };
+            expect(data.error.code).toBe(code);
+            expect(data.error.details).toEqual({ statusCode });
+        });
+
+        it('maps 502-style upstream errors to InternalError', () => {
+            const err = new ServiceError('UPSTREAM_API_ERROR', 502, 'Bad gateway');
+            const wrapped = serviceErrorToResourceError(err);
+
+            expect(wrapped).toBeInstanceOf(ProtocolError);
+            expect(wrapped.code).toBe(ProtocolErrorCode.InternalError);
+        });
     });
 });
 
@@ -740,6 +766,35 @@ describe('MCP resource discovery pagination', () => {
         restore = deny('agreements:list');
         try {
             await expect(client.listResources({ cursor: second.nextCursor })).rejects.toThrow('List denied');
+        } finally {
+            restore();
+        }
+    });
+
+    it('converts ServiceError from authorization policy on resources/list to InvalidRequest with structured data', async () => {
+        await connect(1, 1);
+        const restore = registerAuthorizationPolicy({
+            authorize(_context, action) {
+                if (action === 'agreements:list') {
+                    throw new ServiceError(
+                        'INSUFFICIENT_SCOPE',
+                        403,
+                        'The authenticated principal is not authorized for this operation.',
+                        { action, requiredScope: 'apap:agreements:read' },
+                    );
+                }
+            },
+        });
+        try {
+            await expect(client.listResources()).rejects.toMatchObject({
+                code: ProtocolErrorCode.InvalidRequest,
+                data: {
+                    error: {
+                        code: 'INSUFFICIENT_SCOPE',
+                        details: { action: 'agreements:list', requiredScope: 'apap:agreements:read' },
+                    },
+                },
+            });
         } finally {
             restore();
         }
@@ -1933,6 +1988,50 @@ describe('MCP Handler', () => {
                     mockDb._setReturn([agreementRow]);
                     const result = await client.readResource({ uri: 'apap://agreements?limit=10&offset=0' });
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                });
+            });
+
+            describe('resource ServiceError conversion', () => {
+                it.each([
+                    ['apap://templates', 'templates:list', 'apap:templates:read'],
+                    ['apap://templates?limit=10&offset=0', 'templates:list', 'apap:templates:read'],
+                    ['apap://templates/1', 'templates:read', 'apap:templates:read'],
+                    ['apap://agreements', 'agreements:list', 'apap:agreements:read'],
+                    ['apap://agreements?limit=10&offset=0', 'agreements:list', 'apap:agreements:read'],
+                    ['apap://agreements/1', 'agreements:read', 'apap:agreements:read'],
+                ])('converts %s authorization ServiceError to InvalidRequest', async (uri, expectedAction, requiredScope) => {
+                    const restore = registerAuthorizationPolicy({
+                        authorize(_context, action) {
+                            if (action === expectedAction) {
+                                throw new ServiceError(
+                                    'INSUFFICIENT_SCOPE',
+                                    403,
+                                    'The authenticated principal is not authorized for this operation.',
+                                    { action, requiredScope },
+                                );
+                            }
+                        },
+                    });
+                    try {
+                        await expect(client.readResource({ uri })).rejects.toMatchObject({
+                            code: ProtocolErrorCode.InvalidRequest,
+                            data: {
+                                error: {
+                                    code: 'INSUFFICIENT_SCOPE',
+                                    details: { action: expectedAction, requiredScope },
+                                },
+                            },
+                        });
+                    } finally {
+                        restore();
+                    }
+                });
+
+                it('does not mask unexpected non-ServiceError failures as 4xx', async () => {
+                    mockDb.offset.mockRejectedValueOnce(new Error('DB connection lost'));
+                    await expect(client.readResource({ uri: 'apap://templates' })).rejects.toMatchObject({
+                        code: ProtocolErrorCode.InternalError,
+                    });
                 });
             });
         });
