@@ -877,6 +877,11 @@ function createRequest(query: Request['query']): Request {
 }
 
 describe('parseQueryParams', () => {
+    it('falls back to page one when a safe page would produce an unsafe offset', () => {
+        const page = String(Math.floor(Number.MAX_SAFE_INTEGER / 100) + 2);
+        expect(parseQueryParams(createRequest({ page, limit: '100' })).page).toBe(1);
+        expect(parseQueryParams(createRequest({ page, limit: '1' })).page).toBe(Number(page));
+    });
     it('falls back to safe defaults for non-numeric pagination params', () => {
         const queryParams = parseQueryParams(createRequest({
             page: 'abc',
