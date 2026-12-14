@@ -5,7 +5,7 @@ import morgan from 'morgan';
 import path from 'path';
 import dotenv from 'dotenv';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
+import { createPostgresClient } from './db/postgresClient';
 import OAuthServer from 'express-oauth-server';
 import * as schema from './db/schema';
 
@@ -28,34 +28,8 @@ import { createAuthAdapter } from './auth/registry';
 const app = Express();
 app.use(morgan('combined'));
 
-// Database middleware
-const requiredPostgresEnvVars = [
-  'POSTGRES_USER',
-  'POSTGRES_PASSWORD',
-  'POSTGRES_HOST',
-  'POSTGRES_PORT',
-  'POSTGRES_DATABASE',
-];
-
-let dbUrl: string;
-
-if (process.env.POSTGRES_URL) {
-  dbUrl = process.env.POSTGRES_URL;
-} else {
-  const missingVars = requiredPostgresEnvVars.filter((name) => !process.env[name]);
-  if (missingVars.length > 0) {
-    throw new Error(
-      `PostgreSQL configuration error: missing required environment variable(s): ${missingVars.join(
-        ', ',
-      )}. Either set POSTGRES_URL, or provide all of: ${requiredPostgresEnvVars.join(', ')}.`,
-    );
-  }
-  dbUrl = `postgres://${process.env.POSTGRES_USER}:${process.env.POSTGRES_PASSWORD}` +
-    `@${process.env.POSTGRES_HOST}:${process.env.POSTGRES_PORT}/${process.env.POSTGRES_DATABASE}`;
-}
-
 // create one shared postgres-js client
-const queryClient = postgres(dbUrl);
+const queryClient = createPostgresClient(process.env);
 const db = drizzle({
   client: queryClient,
   casing: 'snake_case',
