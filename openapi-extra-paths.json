@@ -61,15 +61,35 @@
       ]
     },
     "/agreements/{agreementId}/trigger": {
-      "summary": "Path used to trigger an agreeement.",
-      "description": "The REST endpoint/path used trigger an `agreement`.",
+      "summary": "Trigger an agreement",
+      "description": "Evaluates a template-defined transaction against an existing agreement.",
       "post": {
         "requestBody": {
-          "description": "Incoming data — a JSON serialized Concerto type",
+          "description": "A Concerto transaction defined by the agreement's template.",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.TriggerRequest"
+                "type": "object",
+                "required": ["$class"],
+                "properties": {
+                  "$class": {
+                    "type": "string",
+                    "description": "Fully qualified name of the template's request type.",
+                    "pattern": "^(?!org\\.accordproject\\.protocol@1\\.0\\.0\\.TriggerRequest$).+$"
+                  }
+                },
+                "additionalProperties": true
+              },
+              "examples": {
+                "lateDelivery": {
+                  "value": {
+                    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+                    "forceMajeure": false,
+                    "agreedDelivery": "2017-12-01T03:24:00Z",
+                    "deliveredAt": "2017-12-20T03:24:00Z",
+                    "goodsValue": 200
+                  }
+                }
               }
             }
           },
@@ -80,22 +100,99 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.TriggerResponse"
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "description": "Successful trigger output. The template determines which fields it emits.",
+                      "not": {
+                        "required": ["isError"]
+                      },
+                      "properties": {
+                        "result": {
+                          "type": "object",
+                          "description": "Template-defined response.",
+                          "additionalProperties": true
+                        },
+                        "state": {
+                          "type": "object",
+                          "description": "Updated agreement state, when emitted.",
+                          "additionalProperties": true
+                        },
+                        "events": {
+                          "type": "array",
+                          "description": "Events emitted by the template.",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "Legacy application error.",
+                      "required": ["isError", "errorMessage", "errorDetails"],
+                      "properties": {
+                        "isError": {
+                          "type": "boolean",
+                          "enum": [true]
+                        },
+                        "errorMessage": {
+                          "type": "string"
+                        },
+                        "errorDetails": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "result": {
+                        "penalty": 4,
+                        "buyerMayTerminate": true,
+                        "$timestamp": "2026-12-02T15:58:47.154Z",
+                        "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse"
+                      },
+                      "events": [
+                        {
+                          "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyEvent",
+                          "$timestamp": "2026-12-02T15:58:47.154Z",
+                          "penaltyCalculated": true
+                        }
+                      ],
+                      "state": {
+                        "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyState",
+                        "count": 1,
+                        "lateDeliveryProcessed": true,
+                        "totalPenalties": 4
+                      }
+                    }
+                  },
+                  "validationError": {
+                    "value": {
+                      "isError": true,
+                      "errorMessage": "Trigger request validation failed",
+                      "errorDetails": "Expected value at path `$.forceMajeure` to be of type `Boolean`"
+                    }
+                  }
                 }
               }
             },
-            "description": "Successful response - returns the result of calling a function."
+            "description": "The template's trigger output or an application error."
           }
         },
         "operationId": "triggerAgreement",
         "summary": "Trigger an agreement",
-        "description": "Sends data to an existing agreement.",
+        "description": "Sends a template-defined request to an existing agreement.",
         "tags": ["agreements"]
       },
       "parameters": [
         {
           "name": "agreementId",
-          "description": "A unique identifier for a `Agreement`.",
+          "description": "The ID of the agreement.",
           "schema": {
             "type": "string"
           },
