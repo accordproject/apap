@@ -142,6 +142,52 @@ describe('Template Builder - templateNameFromUri', () => {
     });
 });
 
+describe('Template Builder - templateFromDatabase code encoding', () => {
+    const templateRow = (codes: Array<Record<string, unknown>>) => ({
+        uri: 'ap://encoded-template@1.0.0',
+        metadata: { runtime: 'typescript', cicero: '^2.0.0' },
+        text: { templateText: 'The contract text.' },
+        templateModel: {
+            model: {
+                $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                ctoFiles: [{
+                    filename: 'model.cto',
+                    contents: `
+                        namespace org.test.model@1.0.0
+                        @template
+                        concept ContractData { o String value }
+                    `
+                }]
+            }
+        },
+        logic: { codes }
+    });
+
+    it('decodes BASE64 code values and keeps PLAIN_TEXT code values as UTF-8', async () => {
+        const base64Source = 'export const encoded = true;';
+        const plainSource = 'export const plain = true;';
+        const template = await templateFromDatabase(templateRow([
+            {
+                id: 'logic/encoded.ts',
+                encoding: 'BASE64',
+                value: Buffer.from(base64Source, 'utf8').toString('base64'),
+            },
+            {
+                id: 'logic/plain.ts',
+                encoding: 'PLAIN_TEXT',
+                value: plainSource,
+            },
+        ]) as any);
+
+        const scripts = template.getScriptManager().getScripts();
+        const scriptContents = (id: string) =>
+            scripts.find((script: any) => script.getIdentifier() === id)?.contents;
+
+        expect(scriptContents('logic/encoded.ts')).toBe(base64Source);
+        expect(scriptContents('logic/plain.ts')).toBe(plainSource);
+    });
+});
+
 describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
     const originalFetch = (global as any).fetch;
 
