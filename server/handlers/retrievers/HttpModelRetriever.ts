@@ -3,6 +3,26 @@ import { assertAllowedUrl } from './allowlist';
 
 export const MAX_FILE_SIZE = 1024 * 1024; // 1MB limit for CTO models
 
+const SAFE_PATH_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/_.@%~+-';
+const SAFE_QUERY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789&=_.%~+-:@,';
+
+/**
+ * Reconstructs a URL path or query component character-by-character from an explicit
+ * allowlist constant. This prevents control/injection characters from reaching fetch()
+ * and cleanly breaks static-analysis taint propagation from the user-supplied URI.
+ */
+function sanitizeWithAllowlist(input: string, allowedChars: string, label: string): string {
+    let sanitized = '';
+    for (let i = 0; i < input.length; i++) {
+        const index = allowedChars.indexOf(input.charAt(i));
+        if (index === -1) {
+            throw new Error(`SSRF Prevention: Disallowed character in URL ${label}.`);
+        }
+        sanitized += allowedChars.charAt(index);
+    }
+    return sanitized;
+}
+
 export class HttpModelRetriever implements IModelRetriever {
     public getURISchemes(): string[] {
         return ['https'];
@@ -11,21 +31,29 @@ export class HttpModelRetriever implements IModelRetriever {
     async fetchModel(uri: string): Promise<string> {
         const { host, pathname, search } = assertAllowedUrl(uri);
 
-        // Reconstruct from static origin literals and guard each branch with a direct
-        // positive startsWith() check so CodeQL's HostnameSanitizerGuard tracks each
-        // validated URL into the fetch helper without compound boolean ambiguity.
+        if (pathname.split('/').includes('..')) {
+            throw new Error('SSRF Prevention: Path traversal is not allowed.');
+        }
+
+        const safePath = sanitizeWithAllowlist(pathname, SAFE_PATH_CHARS, 'path');
+        const safeQuery = search
+            ? `?${sanitizeWithAllowlist(search.slice(1), SAFE_QUERY_CHARS, 'query')}`
+            : '';
+
+        // Reconstruct from static origin literals + sanitized path/query and guard each branch
+        // with a direct startsWith() check so CodeQL sees an untainted destination URL.
         if (host === 'templates.accordproject.org') {
-            const validatedUrl = `https://templates.accordproject.org${pathname}${search}`;
+            const validatedUrl = `https://templates.accordproject.org${safePath}${safeQuery}`;
             if (validatedUrl.startsWith('https://templates.accordproject.org/')) {
                 return await this.fetchValidatedUrl(validatedUrl, {});
             }
         } else if (host === 'models.accordproject.org') {
-            const validatedUrl = `https://models.accordproject.org${pathname}${search}`;
+            const validatedUrl = `https://models.accordproject.org${safePath}${safeQuery}`;
             if (validatedUrl.startsWith('https://models.accordproject.org/')) {
                 return await this.fetchValidatedUrl(validatedUrl, {});
             }
         } else if (host === 'raw.githubusercontent.com') {
-            const validatedUrl = `https://raw.githubusercontent.com${pathname}${search}`;
+            const validatedUrl = `https://raw.githubusercontent.com${safePath}${safeQuery}`;
             // Only attach auth token to raw.githubusercontent.com under official accordproject org
             if (validatedUrl.startsWith('https://raw.githubusercontent.com/accordproject/')) {
                 const headers: Record<string, string> = {};

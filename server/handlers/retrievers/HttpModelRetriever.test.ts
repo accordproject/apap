@@ -86,6 +86,38 @@ describe('HttpModelRetriever', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('preserves valid versioned paths and query parameters while rejecting disallowed characters', async () => {
+        const mockBytes = new TextEncoder().encode('namespace org.accordproject.v1');
+        const fetchMock = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-length': String(mockBytes.length) }),
+            body: {
+                getReader() {
+                    let readOnce = false;
+                    return {
+                        read: async () => {
+                            if (!readOnce) {
+                                readOnce = true;
+                                return { done: false, value: mockBytes };
+                            }
+                            return { done: true, value: undefined };
+                        },
+                        cancel: async () => {},
+                    };
+                },
+            },
+        });
+        (globalThis as any).fetch = fetchMock;
+
+        const validUrl = 'https://models.accordproject.org/patron/model@1.0.0.cto?version=1.0&raw=true';
+        await retriever.fetchModel(validUrl);
+        expect(fetchMock).toHaveBeenCalledWith(validUrl, expect.objectContaining({ redirect: 'error' }));
+
+        await expect(retriever.fetchModel('https://models.accordproject.org/model.cto?bad=val$'))
+            .rejects.toThrow('SSRF Prevention: Disallowed character in URL query.');
+    });
+
     it('only attaches Authorization header for official accordproject org on raw.githubusercontent.com', async () => {
         process.env.EXTERNAL_TEMPLATE_TOKEN = 'secret-model-token-456';
         const modelContent = 'namespace org.accordproject.official';
