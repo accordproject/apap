@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { eq } from 'drizzle-orm';
 import type { Database } from '../db/client';
 import { Agreement } from '../db/schema';
-import { AgreementNotFoundError } from './errors';
+import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
 import { convertAgreement } from './agreementService';
 import { createPublicPolicyContext } from './policy';
 
@@ -385,14 +385,18 @@ export async function buildServerLegalContext(
 
     const rootAgreementId = process.env.LCP_ROOT_AGREEMENT_ID;
     if (rootAgreementId) {
-        // Same positive-integer-string format the agreement routes require
-        // (agreements.ts's `/^\d+$/` id check) — Number.isFinite alone would
-        // also accept "1.5" or "-1", which would reach the Drizzle query
-        // below as a non-serial value instead of failing as a config error.
-        if (!/^\d+$/.test(rootAgreementId)) {
-            throw new Error('LCP_ROOT_AGREEMENT_ID must be a non-negative integer agreement id');
+        // Preserve the existing decimal, non-negative identifier format,
+        // but reject values outside PostgreSQL's integer column range.
+        const agreementId = Number(rootAgreementId);
+        const maxAgreementId = 2_147_483_647;
+        if (!/^\d+$/.test(rootAgreementId)
+            || !Number.isSafeInteger(agreementId)
+            || agreementId > maxAgreementId) {
+            throw new InvalidConfigurationError(
+                'LCP_ROOT_AGREEMENT_ID must be a non-negative integer agreement id no greater than 2147483647',
+            );
         }
-        return buildAgreementLegalContext(db, Number(rootAgreementId), resolvePublicBaseUrl());
+        return buildAgreementLegalContext(db, agreementId, resolvePublicBaseUrl());
     }
 
     return undefined;

@@ -46,6 +46,21 @@ describe('GET /.well-known/legal-context.json', () => {
         expect(res.headers['access-control-allow-origin']).toBe('*');
     });
 
+
+    it('returns a server configuration error for an out-of-range root id', async () => {
+        process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
+        process.env.LCP_ROOT_AGREEMENT_ID = '2147483648';
+
+        const res = await request(buildApp())
+            .get('/.well-known/legal-context.json');
+
+        expect(res.status).toBe(500);
+        expect(res.body.error).toMatchObject({
+            code: 'INVALID_CONFIGURATION',
+            message: expect.stringContaining('LCP_ROOT_AGREEMENT_ID'),
+        });
+    });
+
     it('requires a public base URL when mirroring a local agreement', async () => {
         process.env.LCP_ROOT_AGREEMENT_ID = '1';
         const res = await request(buildApp()).get('/.well-known/legal-context.json');
