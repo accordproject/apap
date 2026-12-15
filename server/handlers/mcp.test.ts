@@ -1421,6 +1421,17 @@ describe('MCP Handler', () => {
             }
         });
 
+        it('advertises non-read-only, non-idempotent annotations on trigger-agreement', async () => {
+            const result = await client.listTools();
+            const tool = result.tools.find(t => t.name === 'trigger-agreement');
+            expect(tool?.annotations).toEqual({
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: false,
+            });
+        });
+
         it('lists all registered resources', async () => {
             mockDb._setReturn([]);
             const result = await client.listResources();
@@ -1621,6 +1632,38 @@ describe('MCP Handler', () => {
                 const content = result.content as any[];
                 expect(content[0].type).toBe('text');
                 expect(content[0].text).toContain('Payload must be valid JSON');
+            });
+
+            it('executes trigger-agreement when payload is passed as a JSON object', async () => {
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: JSON.parse(validPayload) }
+                });
+
+                expect(result.isError).toBeFalsy();
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.result.penalty).toBe(20);
+                expect(parsed.state.count).toBe(1);
+            });
+
+            it('returns isError when JSON-parsed payload is not an object', async () => {
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: '[1, 2]' }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                expect(content[0].text).toContain('Payload must be a JSON object');
             });
 
             it('returns isError when request payload is missing $class discriminator', async () => {
