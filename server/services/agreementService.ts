@@ -14,6 +14,7 @@ import {
     ValidationError,
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
+import { CodeGen } from '@accordproject/concerto-codegen';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
@@ -412,6 +413,25 @@ export async function convertAgreement(
         const reason = err instanceof Error ? err.message : String(err);
         throw new AgreementConversionError(agreementId, format, reason);
     }
+}
+
+/**
+ * Returns a JSON Schema for each request type the agreement's trigger accepts,
+ * keyed by fully qualified `$class`. Uses the same template lookup and the same
+ * request-type list as `triggerAgreement`, and never writes.
+ */
+export async function getAgreementTriggerSchema(
+    context: PolicyContext,
+    agreementId: number,
+): Promise<{ agreementId: number; requestTypes: Record<string, unknown> }> {
+    await authorize(context, 'agreements:read', { type: 'agreement', id: agreementId });
+    const { apTemplate } = await resolveAgreementRuntime(context, agreementId);
+    const modelManager = apTemplate.getModelManager();
+    const requestTypes: Record<string, unknown> = {};
+    for (const fqn of apTemplate.getRequestTypes() as string[]) {
+        requestTypes[fqn] = modelManager.accept(new CodeGen.JSONSchemaVisitor(), { rootType: fqn });
+    }
+    return { agreementId, requestTypes };
 }
 
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */

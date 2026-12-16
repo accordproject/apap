@@ -217,6 +217,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agreements/{agreementId}/trigger-schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the agreement. */
+                agreementId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an agreement's trigger request schemas
+         * @description Returns a JSON Schema for each request type the agreement's trigger accepts. Reading the schema does not change the agreement.
+         */
+        get: operations["getAgreementTriggerSchema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/templates/archive": {
         parameters: {
             query?: never;
@@ -2213,6 +2236,52 @@ export interface operations {
                         errorDetails: string;
                     };
                 };
+            };
+        };
+    };
+    getAgreementTriggerSchema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the agreement. */
+                agreementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request types the agreement's trigger accepts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int32 */
+                        agreementId: number;
+                        /** @description JSON Schema (draft-07) for each accepted request, keyed by its fully qualified `$class`. */
+                        requestTypes: {
+                            [key: string]: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The agreement identifier is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No agreement exists with the given id, or its template could not be found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

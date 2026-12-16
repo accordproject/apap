@@ -1026,6 +1026,23 @@ JSON
 url="$base/agreements/$id/trigger"
 ```
 
+To see which requests the agreement accepts before sending one, read its
+trigger schema. It lists each accepted request `$class` with a JSON Schema
+built from the template's model. Reading it does not change the agreement.
+
+```bash
+curl -fsS "$base/agreements/$id/trigger-schema" |
+  jq '.requestTypes["io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest"].required'
+```
+
+```json
+["$class", "forceMajeure", "agreedDelivery", "goodsValue"]
+```
+
+The list matches the types `POST /agreements/:id/trigger` validates against,
+so it also includes the template runtime's generic
+`org.accordproject.runtime@0.2.0.Request`.
+
 Send the template transaction in [request.json](test/archives/latedeliveryandpenalty-typescript/request.json)
 directly as the POST body. Its top-level `$class` identifies the request type.
 
