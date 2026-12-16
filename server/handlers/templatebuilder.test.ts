@@ -341,6 +341,7 @@ describe('Template Builder - archive entry names in templateFromDatabase (#402)'
             ['model', '/model/../package.json', '../package.json'],
             ['model', '/model/..', '..'],
             ['model', '/model/sub\\m.cto', 'sub\\m.cto'],
+            ['model', '/model/..\\text\\grammar.tem.md', '..\\text\\grammar.tem.md'],
             ['logic', 'logic/../text/grammar.tem.md', '../text/grammar.tem.md'],
             ['logic', 'logic/../package.json', 'logic/../package.json'],
         ] as Array<['model' | 'logic', string, string]>)('rejects %s entry %s', (folder, entryPath, name) => {
