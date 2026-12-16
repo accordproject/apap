@@ -359,6 +359,18 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     return { agreement, template, apTemplate };
 }
 
+/**
+ * Drops request types that another accepted type extends, such as the runtime's
+ * generic `Request`. Sending one runs the template logic with none of its inputs.
+ */
+function mostSpecificRequestTypes(apTemplate: any, requestTypes: string[]): string[] {
+    if (requestTypes.length < 2) return requestTypes;
+    const modelManager = apTemplate.getModelManager();
+    const extended = new Set(requestTypes.flatMap((fqn) =>
+        modelManager.getType(fqn).getAllSuperTypeDeclarations().map((d: any) => d.getFullyQualifiedName())));
+    return requestTypes.filter((fqn) => !extended.has(fqn));
+}
+
 async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<void> {
     if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
         throw new InvalidPayloadError('Request payload must include a $class discriminator', {
@@ -366,12 +378,15 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
         });
     }
 
-    const requestTypes = apTemplate.getRequestTypes();
-    const matched = requestTypes.find((rt: any) => rt === requestBody.$class);
-    if (!matched) {
+    const requestTypes: string[] = apTemplate.getRequestTypes();
+    const expectedTypes = mostSpecificRequestTypes(apTemplate, requestTypes);
+    if (!expectedTypes.includes(requestBody.$class)) {
+        const reason = requestTypes.includes(requestBody.$class)
+            ? `${requestBody.$class} is a base request type and carries none of the template's inputs`
+            : `Invalid request type: ${requestBody.$class}`;
         throw new InvalidPayloadError(
-            `Invalid request type: ${requestBody.$class}. Expected one of: ${requestTypes.join(', ')}`,
-            { agreementId, expectedTypes: requestTypes },
+            `${reason}. Expected one of: ${expectedTypes.join(', ')}`,
+            { agreementId, expectedTypes },
         );
     }
 
