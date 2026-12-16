@@ -54,7 +54,8 @@ describe('GET /agreements/:id/trigger-schema', () => {
         expect(res.status).toBe(200);
         expect(res.headers['content-type']).toMatch(/application\/json/);
         expect(res.body.agreementId).toBe(7);
-        expect(res.body.requestTypes[REQUEST].required).toEqual(['$class', 'forceMajeure', 'agreedDelivery', 'goodsValue']);
+        expect(res.body.requestTypes).toEqual([REQUEST]);
+        expect(res.body.schema.definitions[REQUEST].required).toEqual(['$class', 'forceMajeure', 'agreedDelivery', 'goodsValue']);
     }, 60000);
 
     it('returns 404 for an unknown agreement', async () => {
