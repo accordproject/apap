@@ -330,6 +330,21 @@ export function parseIntegerId(raw: string): number | undefined {
     return id >= 1 && id <= MAX_INTEGER_ID ? id : undefined;
 }
 
+function buildIdCondition<T extends PgTable<any> & TableWithId>(
+    table: T,
+    typeName: string,
+    rawId: string,
+) {
+    if (table.id.columnType === 'PgUUID') {
+        return eq(table.id, rawId);
+    }
+    const id = parseIntegerId(rawId);
+    if (id === undefined) {
+        throw new InvalidIdentifierError(typeName, rawId);
+    }
+    return eq(table.id, id);
+}
+
 function getSingleQueryParam(value: unknown): string | undefined {
     if (Array.isArray(value)) {
         return typeof value[0] === 'string' ? value[0] : undefined;
@@ -644,12 +659,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         // authRequiredPermissions('read:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
                 const queryParams = parseQueryParams(req);
-                const whereConditions = [
-                    // Check if table has UUID primary key
-                    table.id.columnType === 'PgUUID' ? 
-                        eq(table.id, req.params.id) :
-                        eq(table.id, parseInt(req.params.id))
-                ].filter(Boolean);
+                const whereConditions = [buildIdCondition(table, typeName, req.params.id)];
 
                 const result = await res.locals.db
                     .select()
@@ -723,11 +733,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 const queryParams = parseQueryParams(req);
-                const whereConditions = [
-                    table.id.columnType === 'PgUUID' ?
-                        eq(table.id, req.params.id) :
-                        eq(table.id, parseInt(req.params.id))
-                ].filter(Boolean);
+                const whereConditions = [buildIdCondition(table, typeName, req.params.id)];
 
                 // Deliberately runs after transformRequest (not before): the guard
                 // must see the exact payload that .set(req.body) below is about to
@@ -797,11 +803,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         // authRequiredPermissions('write:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
                 const queryParams = parseQueryParams(req);
-                const whereConditions = [
-                    table.id.columnType === 'PgUUID' ?
-                        eq(table.id, req.params.id) :
-                        eq(table.id, parseInt(req.params.id))
-                ].filter(Boolean);
+                const whereConditions = [buildIdCondition(table, typeName, req.params.id)];
 
                 // Same TOCTOU rationale as the guarded PUT path above: the guard's
                 // existence-check and the delete share a transaction with a row
