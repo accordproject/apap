@@ -17,7 +17,11 @@ Object.keys(baseJson.paths).forEach(pathKey => {
 });
 
 Object.keys(extraJson.paths).forEach(pathKey => {
-    mergedPaths[pathKey] = extraJson.paths[pathKey];
+    // Keep generated operations unless the fragment defines the same method.
+    mergedPaths[pathKey] = {
+        ...mergedPaths[pathKey],
+        ...extraJson.paths[pathKey]
+    };
 });
 
 const merged = {
