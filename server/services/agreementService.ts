@@ -388,6 +388,27 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
     }
 }
 
+export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
+export type ConversionFormat = (typeof SUPPORTED_CONVERSION_FORMATS)[number];
+
+/**
+ * Validates that a conversion target format is supported by APAP ('html' or 'markdown').
+ * Throws InvalidPayloadError (HTTP 400) before any DB lookup or template execution.
+ */
+export function assertSupportedConversionFormat(
+    format: string,
+): asserts format is ConversionFormat {
+    if (!(SUPPORTED_CONVERSION_FORMATS as readonly string[]).includes(format)) {
+        throw new InvalidPayloadError(
+            `Unsupported conversion format: ${format}. Expected one of: ${SUPPORTED_CONVERSION_FORMATS.join(', ')}`,
+            {
+                format,
+                supportedFormats: SUPPORTED_CONVERSION_FORMATS,
+            },
+        );
+    }
+}
+
 /**
  * Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/convert/${format}`)
  *
@@ -404,6 +425,7 @@ export async function convertAgreement(
     currentTime?: string,
 ): Promise<string> {
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
+    assertSupportedConversionFormat(format);
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
     const processor = new TemplateArchiveProcessor(apTemplate);
     try {

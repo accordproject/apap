@@ -368,6 +368,31 @@ describe('agreementService', () => {
             expect(caught).toBeInstanceOf(AgreementConversionError);
             expect(caught).toMatchObject({ code: 'AGREEMENT_CONVERSION_FAILED' });
         });
+
+        it.each(['pdf', 'plaintext', 'ciceromark', 'HTML', '', 'toString'])(
+            'rejects unsupported format %j with InvalidPayloadError before querying the database',
+            async (format) => {
+                const db = createMockDb();
+
+                let caught: unknown;
+                try {
+                    await convertAgreement(context(db), 1, format);
+                } catch (err) {
+                    caught = err;
+                }
+
+                expect(caught).toBeInstanceOf(InvalidPayloadError);
+                expect(caught).toMatchObject({
+                    code: 'INVALID_PAYLOAD',
+                    statusCode: 400,
+                    details: {
+                        format,
+                        supportedFormats: ['html', 'markdown'],
+                    },
+                });
+                expect(db.select).not.toHaveBeenCalled();
+            },
+        );
     });
 
     describe('assertAgreementRecordMutable', () => {
