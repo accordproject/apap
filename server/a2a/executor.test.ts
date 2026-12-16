@@ -196,3 +196,52 @@ describe('ApapAgentExecutor', () => {
         });
     });
 });
+
+describe('Explicit null skill input', () => {
+    test.each([
+        ['list-templates', 'apap:templates:read', 'listTemplates', 'data'],
+        ['list-templates', 'apap:templates:read', 'listTemplates', 'text'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements', 'data'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements', 'text'],
+    ])('%s rejects null through a %s scope / %s operation / %s part',
+        async (skillId, scope, operationName, partType) => {
+            const operation = jest.fn().mockResolvedValue([]);
+            const publish = jest.fn();
+
+            const invocation: { skillId: string; input: null } = { skillId, input: null };
+            const message = userMessage(invocation);
+
+            if (partType === 'text') {
+                message.parts = [{
+                    content: {
+                        $case: 'text',
+                        value: JSON.stringify(invocation),
+                    },
+                    metadata: undefined,
+                    filename: '',
+                    mediaType: 'text/plain',
+                }];
+            }
+
+            await executorWith({
+                [operationName]: operation,
+            }).execute(
+                context(message, [scope]),
+                { publish } as any,
+            );
+
+            expect(kinds(publish)).toEqual([
+                'task',
+                'statusUpdate',
+            ]);
+
+            expect(lastEvent(publish).data.status.state)
+                .toBe(TaskState.TASK_STATE_REJECTED);
+
+            expect(errorOf(lastEvent(publish)))
+                .toMatchObject({ code: 'INVALID_PAYLOAD' });
+
+            expect(operation).not.toHaveBeenCalled();
+        },
+    );
+});
