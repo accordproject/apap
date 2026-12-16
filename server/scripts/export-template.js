@@ -61,7 +61,7 @@ async function main() {
     if (scripts && scripts.length > 0) {
       const codes = scripts
       .filter(
-        script => !script.identifier.startsWith('logic/generated')
+        script => !script.identifier.startsWith('logic/generated/')
       ).map(script => ({
         $class: 'org.accordproject.protocol@1.0.0.Code',
         id: script.identifier,
