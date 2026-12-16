@@ -1,5 +1,6 @@
 import { isIPv6 } from 'net';
 import { z } from 'zod';
+import type { PostgresTaskStoreOptions } from './a2a/postgresTaskStore';
 
 export interface A2AHs256Config {
     secret: string;
@@ -22,6 +23,8 @@ export interface A2AConfig {
     rateLimit: A2ARateLimitConfig;
     trustProxy: TrustProxySetting;
     isProduction: boolean;
+    taskStore?: 'memory' | 'postgres';
+    taskStoreOptions?: Partial<PostgresTaskStoreOptions>;
 }
 
 const envSchema = z.object({
@@ -36,6 +39,10 @@ const envSchema = z.object({
     A2A_RATE_LIMIT_WINDOW_MS: z.string().optional(),
     A2A_RATE_LIMIT_MAX: z.string().optional(),
     TRUST_PROXY: z.string().optional(),
+    A2A_TASK_STORE: z.enum(['memory', 'postgres']).optional(),
+    A2A_TASK_STORE_MAX_TASKS: z.string().optional(),
+    A2A_TASK_STORE_MAX_PAYLOAD_BYTES: z.string().optional(),
+    A2A_TASK_STORE_RETENTION_MS: z.string().optional(),
 }).passthrough();
 
 /** In-process backstop only; the edge proxy remains the first line of defence. */
@@ -150,7 +157,35 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         max: positiveInt('A2A_RATE_LIMIT_MAX', env.A2A_RATE_LIMIT_MAX, DEFAULT_RATE_LIMIT.max),
     };
 
+    const taskStoreOptions: Partial<PostgresTaskStoreOptions> = {};
+
+    if (env.A2A_TASK_STORE_MAX_TASKS !== undefined) {
+        taskStoreOptions.maxTasks = positiveInt(
+            'A2A_TASK_STORE_MAX_TASKS',
+            env.A2A_TASK_STORE_MAX_TASKS,
+            1000,
+        );
+    }
+
+    if (env.A2A_TASK_STORE_MAX_PAYLOAD_BYTES !== undefined) {
+        taskStoreOptions.maxPayloadBytes = positiveInt(
+            'A2A_TASK_STORE_MAX_PAYLOAD_BYTES',
+            env.A2A_TASK_STORE_MAX_PAYLOAD_BYTES,
+            1024 * 1024,
+        );
+    }
+
+    if (env.A2A_TASK_STORE_RETENTION_MS !== undefined) {
+        taskStoreOptions.retentionMs = positiveInt(
+            'A2A_TASK_STORE_RETENTION_MS',
+            env.A2A_TASK_STORE_RETENTION_MS,
+            24 * 60 * 60 * 1000,
+        );
+    }
+
     return {
+        taskStore: env.A2A_TASK_STORE ?? 'memory',
+        taskStoreOptions,
         authAdapter,
         publicBaseUrl,
         hs256,

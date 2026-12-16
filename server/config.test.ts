@@ -111,3 +111,50 @@ describe('derived A2A public URL', () => {
         expect(config.publicBaseUrl).toBe(expected);
     });
 });
+
+
+describe('A2A TaskStore configuration', () => {
+    const base = { NODE_ENV: 'test', AUTH_ADAPTER: 'none' };
+
+    test('preserves in-memory storage by default', () => {
+        expect(loadA2AConfig(base).taskStore).toBe('memory');
+    });
+
+    test('allows PostgreSQL storage with explicit limits', () => {
+        expect(loadA2AConfig({
+            ...base,
+            A2A_TASK_STORE: 'postgres',
+            A2A_TASK_STORE_MAX_TASKS: '100',
+            A2A_TASK_STORE_MAX_PAYLOAD_BYTES: '4096',
+            A2A_TASK_STORE_RETENTION_MS: '60000',
+        })).toMatchObject({
+            taskStore: 'postgres',
+            taskStoreOptions: {
+                maxTasks: 100,
+                maxPayloadBytes: 4096,
+                retentionMs: 60000,
+            },
+        });
+    });
+
+    test('rejects an unknown backend', () => {
+        expect(() => loadA2AConfig({
+            ...base,
+            A2A_TASK_STORE: 'unknown',
+        })).toThrow(/A2A configuration error/);
+    });
+
+    test.each([
+        'A2A_TASK_STORE_MAX_TASKS',
+        'A2A_TASK_STORE_MAX_PAYLOAD_BYTES',
+        'A2A_TASK_STORE_RETENTION_MS',
+    ])('rejects invalid limits for %s', (name) => {
+        for (const value of ['0', '-1', '1.5', 'invalid', '9007199254740992']) {
+            expect(() => loadA2AConfig({
+                ...base,
+                A2A_TASK_STORE: 'postgres',
+                [name]: value,
+            })).toThrow(name);
+        }
+    });
+});

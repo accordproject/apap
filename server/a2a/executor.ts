@@ -11,6 +11,7 @@ import {
     type AgentExecutor,
     type ExecutionEventBus,
     type RequestContext,
+    type TaskStore,
 } from '@a2a-js/sdk/server';
 import { UnsupportedOperationError } from '@a2a-js/sdk/errors';
 import type { Principal } from '../auth/types';
@@ -204,6 +205,7 @@ export class ApapAgentExecutor implements AgentExecutor {
     constructor(
         private readonly db: Database,
         private readonly service: ApapA2AService,
+        private readonly admissionStore?: TaskStore,
     ) {}
 
     public cancelTask = async (): Promise<void> => {
@@ -226,6 +228,12 @@ export class ApapAgentExecutor implements AgentExecutor {
             history: [userMessage],
             metadata: userMessage.metadata,
         };
+        // Persistent storage must admit the initial task before
+        // execution can produce agreement side effects.
+        if (this.admissionStore && !requestContext.task) {
+            await this.admissionStore.save(task, requestContext.context);
+        }
+
         eventBus.publish(AgentEvent.task(task));
 
         try {
