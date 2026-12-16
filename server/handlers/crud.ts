@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { SQLWrapper, AnyColumn, desc, asc, eq, and, sql} from 'drizzle-orm';
+import { SQLWrapper, AnyColumn, desc, asc, eq, and, sql, getTableColumns } from 'drizzle-orm';
 import { toSnakeCase } from 'drizzle-orm/casing';
 // import { eq, and, asc, desc } from 'drizzle-orm/expressions';
 import { PgTable } from 'drizzle-orm/pg-core';
@@ -30,6 +30,15 @@ const SAFE_IDENTIFIER_RX = /^\w+$/;
  */
 const ALLOWED_OPERATORS = ['>=', '<=', '<>', '!=', '>', '<'] as const;
 
+/** Returns the Drizzle column for `key` on `table`, ignoring prototype and non-column own properties. */
+function getColumn(table: PgTable<any>, key: string): AnyColumn | undefined {
+	const columns = getTableColumns(table);
+	if (!columns || !Object.prototype.hasOwnProperty.call(columns, key)) {
+		return undefined;
+	}
+	return columns[key];
+}
+
 /**
  * @param req The current Express request.
  * @param queryParams Parsed pagination, sorting, and filter parameters.
@@ -40,8 +49,9 @@ const ALLOWED_OPERATORS = ['>=', '<=', '<>', '!=', '>', '<'] as const;
  * accepts inline comparison operators such as `>=`, `<=`, `!=`, `>`, and `<`.
  *
  * Security: When a `table` is provided, filter keys are validated against the
- * table's own properties
- * (preventing prototype-pollution attacks via `toString`, `__proto__`, etc.)
+ * table's Drizzle columns
+ * (preventing prototype-pollution attacks via `toString`, `__proto__`, etc.
+ * and rejecting non-column table properties such as `enableRLS`)
  * and are checked against a safe-identifier regex before being interpolated
  * with `sql.raw()`. Comparison operators are matched against an explicit
  * whitelist.
@@ -62,14 +72,12 @@ function defaultWhereClause<T extends PgTable<any>>(
 	for (const key of Object.keys(filters)) {
 		let value = filters[key];
 
-		// Prototype-pollution guard (fail-closed): use hasOwnProperty against
-		// the passed table, and reject the key outright if no table was
-		// provided. The `in` operator traverses the prototype chain, so
-		// unfiltered keys like "toString" / "constructor" / "__proto__" would
-		// pass through. Previously `if (table && ...)` meant a caller that
-		// omitted `table` silently skipped the guard, so any filter key would
-		// be interpolated. Now: no table -> no filters, ever.
-		if (!table || !Object.prototype.hasOwnProperty.call(table, key)) {
+		// Column-lookup guard (fail-closed): resolve `key` from Drizzle's table
+		// columns (ignoring prototype keys like "toString"/"__proto__" and
+		// non-column own properties like "enableRLS"), and reject outright if
+		// no table was provided.
+		const col = table ? getColumn(table, key) : undefined;
+		if (!col) {
 			continue;
 		}
 
@@ -122,10 +130,9 @@ function defaultWhereClause<T extends PgTable<any>>(
 			// Note: Custom text-like columns (e.g. citext) are not in this list
 			// and will fail-safe by skipping the ~ filter rather than crashing under ILIKE.
 			if (trimmed.startsWith('~')) {
-				const col = table ? (table as Record<string, any>)[key] : undefined;
-				const isTextColumn = col?.columnType === 'PgText' ||
-					col?.columnType === 'PgVarchar' ||
-					col?.columnType === 'PgChar';
+				const isTextColumn = col.columnType === 'PgText' ||
+					col.columnType === 'PgVarchar' ||
+					col.columnType === 'PgChar';
 
 				if (!isTextColumn) {
 					continue;
@@ -148,7 +155,7 @@ function defaultWhereClause<T extends PgTable<any>>(
 
 				const operandRaw = opMatch[2];
 				const operand = parseValue(operandRaw);
-				if (isIntegerColumn(table, key)) {
+				if (isIntegerColumn(col)) {
 					assertInt4(key, operand);
 				}
 				conditions.push(sql`${column} ${sql.raw(operator)} ${operand}`);
@@ -158,7 +165,7 @@ function defaultWhereClause<T extends PgTable<any>>(
 
 		// default equality. On an integer column, a value Postgres cannot
 		// store as an integer is a client error, not a failed query (#340).
-		if (typeof value === 'string' && isIntegerColumn(table, key)) {
+		if (typeof value === 'string' && isIntegerColumn(col)) {
 			const parsed = parseValue(value);
 			assertInt4(key, parsed);
 			conditions.push(sql`${column} = ${parsed}`);
@@ -179,10 +186,9 @@ const INTEGER_COLUMN_TYPES = ['PgSerial', 'PgInteger'];
 const INT4_MIN = -2147483648;
 const INT4_MAX = 2147483647;
 
-/** True when `key` is a 32-bit integer column on `table`. */
-function isIntegerColumn(table: PgTable<any>, key: string): boolean {
-	const columnType = (table as any)[key]?.columnType;
-	return INTEGER_COLUMN_TYPES.includes(columnType);
+/** True when `col` is a 32-bit integer column. */
+function isIntegerColumn(col: AnyColumn): boolean {
+	return INTEGER_COLUMN_TYPES.includes(col.columnType);
 }
 
 /**
@@ -398,8 +404,8 @@ function buildOrderClause<T extends PgTable<any>>(
     sortBy?: string,
     sortOrder: 'asc' | 'desc' = 'asc'
 ): SQLWrapper | null {
-    if (sortBy && Object.prototype.hasOwnProperty.call(table, sortBy)) {
-        const col = table[sortBy as keyof T] as AnyColumn;
+    const col = sortBy ? getColumn(table, sortBy) : undefined;
+    if (col) {
         return sortOrder === 'desc' ? desc(col) : asc(col);
     }
     return null;
