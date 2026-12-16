@@ -86,6 +86,7 @@ import {
     uuid,
     serial,
     integer,
+    doublePrecision,
     pgTable,
     pgEnum,
     varchar,
@@ -273,7 +274,7 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
             case 'String':
                 return 'text()';
             case 'Double':
-                return 'double()';
+                return 'doublePrecision()';
             case 'Long':
                 return 'bigint()';
             case 'Integer':
