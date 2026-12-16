@@ -129,12 +129,8 @@ function defaultWhereClause<T extends PgTable<any>>(
 			//
 			// Note: Custom text-like columns (e.g. citext) are not in this list
 			// and will fail-safe by skipping the ~ filter rather than crashing under ILIKE.
-			if (trimmed.startsWith('~')) {
-				const isTextColumn = col.columnType === 'PgText' ||
-					col.columnType === 'PgVarchar' ||
-					col.columnType === 'PgChar';
-
-				if (!isTextColumn) {
+            	if (trimmed.startsWith('~')) {
+				if (!isTextColumn(col)) {
 					continue;
 				}
 
@@ -153,7 +149,26 @@ function defaultWhereClause<T extends PgTable<any>>(
 					continue;
 				}
 
+				if (isJsonOrArrayColumn(col)) {
+					throw new InvalidQueryParameterError(key, 'null');
+				}
+
 				const operandRaw = opMatch[2];
+				if (isEnumColumn(col)) {
+					if (operator !== '!=' && operator !== '<>') {
+						throw new InvalidQueryParameterError(key, `one of: ${col.enumValues.join(', ')}`);
+					}
+					const enumOperand = operandRaw.trim();
+					assertEnumValue(key, col, enumOperand);
+					conditions.push(sql`${column} ${sql.raw(operator)} ${enumOperand}`);
+					continue;
+				}
+
+				if (isTextColumn(col)) {
+					conditions.push(sql`${column} ${sql.raw(operator)} ${operandRaw}`);
+					continue;
+				}
+
 				const operand = parseValue(operandRaw);
 				if (isIntegerColumn(col)) {
 					assertInt4(key, operand);
@@ -161,6 +176,14 @@ function defaultWhereClause<T extends PgTable<any>>(
 				conditions.push(sql`${column} ${sql.raw(operator)} ${operand}`);
 				continue;
 			}
+		}
+
+		if (isJsonOrArrayColumn(col)) {
+			throw new InvalidQueryParameterError(key, 'null');
+		}
+
+		if (isEnumColumn(col)) {
+			assertEnumValue(key, col, value);
 		}
 
 		// default equality. On an integer column, a value Postgres cannot
@@ -182,9 +205,41 @@ function defaultWhereClause<T extends PgTable<any>>(
 	return sql.join(conditions, sql` AND `);
 }
 
+const TEXT_COLUMN_TYPES = ['PgText', 'PgVarchar', 'PgChar'];
+const JSON_OR_ARRAY_COLUMN_TYPES = ['PgJson', 'PgJsonb', 'PgArray'];
 const INTEGER_COLUMN_TYPES = ['PgSerial', 'PgInteger'];
 const INT4_MIN = -2147483648;
 const INT4_MAX = 2147483647;
+
+/** True when `col` is a character-based column (`text`, `varchar`, `char`). */
+function isTextColumn(col: AnyColumn): boolean {
+	return TEXT_COLUMN_TYPES.includes(col.columnType);
+}
+
+/** True when `col` is a JSON or array column that only supports `IS NULL` scalar filters. */
+function isJsonOrArrayColumn(col: AnyColumn): boolean {
+	return JSON_OR_ARRAY_COLUMN_TYPES.includes(col.columnType);
+}
+
+/** True when `col` is a PostgreSQL enum column exposing `enumValues`. */
+function isEnumColumn(col: AnyColumn): col is AnyColumn & { enumValues: readonly string[] } {
+	return col.columnType === 'PgEnumColumn' && Array.isArray((col as { enumValues?: unknown }).enumValues);
+}
+
+/**
+ * Throws a typed 400 unless `value` is a declared member of `col.enumValues`.
+ * Without this, PostgreSQL rejects unknown enum labels with 22P02 and the
+ * client gets a 500.
+ */
+function assertEnumValue(
+	key: string,
+	col: AnyColumn & { enumValues: readonly string[] },
+	value: unknown,
+): void {
+	if (typeof value !== 'string' || !col.enumValues.includes(value)) {
+		throw new InvalidQueryParameterError(key, `one of: ${col.enumValues.join(', ')}`);
+	}
+}
 
 /** True when `col` is a 32-bit integer column. */
 function isIntegerColumn(col: AnyColumn): boolean {
@@ -197,11 +252,11 @@ function isIntegerColumn(col: AnyColumn): boolean {
  * 500 that echoes the SQL (#340).
  */
 function assertInt4(key: string, operand: unknown): void {
-	const ok = typeof operand === 'number'
+	const valid = typeof operand === 'number'
 		&& Number.isInteger(operand)
 		&& operand >= INT4_MIN
 		&& operand <= INT4_MAX;
-	if (!ok) {
+	if (!valid) {
 		throw new InvalidQueryParameterError(key, 'an integer');
 	}
 }
