@@ -201,6 +201,86 @@
         }
       ]
     },
+    "/agreements/{agreementId}/trigger-schema": {
+      "summary": "Path used to discover the requests an agreement's trigger accepts.",
+      "description": "Lists the template-defined request types that `POST /agreements/{agreementId}/trigger` accepts for this agreement, each with a JSON Schema derived from the bound template's Concerto model.",
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request types the agreement's trigger accepts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["agreementId", "requestTypes"],
+                  "properties": {
+                    "agreementId": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "requestTypes": {
+                      "type": "object",
+                      "description": "JSON Schema (draft-07) for each accepted request, keyed by its fully qualified `$class`.",
+                      "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "lateDelivery": {
+                    "value": {
+                      "agreementId": 1,
+                      "requestTypes": {
+                        "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest": {
+                          "$schema": "http://json-schema.org/draft-07/schema#",
+                          "title": "LateDeliveryAndPenaltyRequest",
+                          "type": "object",
+                          "properties": {
+                            "$class": {
+                              "type": "string",
+                              "default": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest"
+                            },
+                            "forceMajeure": { "type": "boolean" },
+                            "agreedDelivery": { "type": "string", "format": "date-time" },
+                            "deliveredAt": { "type": "string", "format": "date-time" },
+                            "goodsValue": { "type": "number" }
+                          },
+                          "required": ["$class", "forceMajeure", "agreedDelivery", "goodsValue"]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The agreement identifier is invalid."
+          },
+          "404": {
+            "description": "No agreement exists with the given id, or its template could not be found."
+          }
+        },
+        "operationId": "getAgreementTriggerSchema",
+        "summary": "Get an agreement's trigger request schemas",
+        "description": "Returns a JSON Schema for each request type the agreement's trigger accepts. Reading the schema does not change the agreement.",
+        "tags": ["agreements"]
+      },
+      "parameters": [
+        {
+          "name": "agreementId",
+          "description": "The ID of the agreement.",
+          "schema": {
+            "type": "string"
+          },
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
     "/templates/archive": {
       "summary": "Path used to create a template from a .cta archive.",
       "description": "The REST endpoint/path used to create a `Template` by uploading a Cicero Template Archive (`.cta`) file directly, instead of the pre-parsed JSON shape accepted by `POST /templates`.",
