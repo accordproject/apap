@@ -13,6 +13,7 @@ import { AgreementNotFoundError, AgreementConversionError } from '../services/er
 // .cta archive — agreementService.convertAgreement and lcpService are
 // unit-tested directly in their own *.test.ts files.
 jest.mock('../services/agreementService', () => ({
+    ...(jest.requireActual('../services/agreementService') as object),
     convertAgreement: jest.fn(),
     triggerAgreement: jest.fn(),
 }));
@@ -244,4 +245,26 @@ describe('GET /agreements/:id/convert/:format', () => {
         expect(res.status).toBe(500);
         expect(res.body.error.code).toBe('AGREEMENT_CONVERSION_FAILED');
     });
+
+    it.each(['pdf', 'plaintext', 'ciceromark', 'HTML', 'toString'])(
+        'rejects unsupported format %j with 400 INVALID_PAYLOAD before calling convertAgreement',
+        async (format) => {
+            const app = buildApp({});
+
+            const res = await request(app).get(`/agreements/1/convert/${format}`);
+
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({
+                error: {
+                    code: 'INVALID_PAYLOAD',
+                    message: expect.stringContaining(`Unsupported conversion format: ${format}`),
+                    details: {
+                        format,
+                        supportedFormats: ['html', 'markdown'],
+                    },
+                },
+            });
+            expect(mockedConvertAgreement).not.toHaveBeenCalled();
+        },
+    );
 });
