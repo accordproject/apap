@@ -215,6 +215,8 @@ function assertInt4(key: string, operand: unknown): void {
 function parseValue(v: any) {
   const s = String(v).trim();
 
+  if (s === '') return v;
+
   if (s.toLowerCase() === 'true') return true;
   if (s.toLowerCase() === 'false') return false;
   
