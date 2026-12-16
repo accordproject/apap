@@ -229,7 +229,7 @@ export interface paths {
         };
         /**
          * Get an agreement's trigger request schemas
-         * @description Returns a JSON Schema for each request type the agreement's trigger accepts. Reading the schema does not change the agreement.
+         * @description Returns the request types to send to the agreement's trigger with a JSON Schema for each. Reading the schema does not change the agreement.
          */
         get: operations["getAgreementTriggerSchema"];
         put?: never;
@@ -2269,7 +2269,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The request types the agreement's trigger accepts. */
+            /** @description The request types to send to the agreement's trigger, and one JSON Schema document describing them. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2278,10 +2278,15 @@ export interface operations {
                     "application/json": {
                         /** Format: int32 */
                         agreementId: number;
-                        /** @description JSON Schema (draft-07) for each accepted request, keyed by its fully qualified `$class`. */
-                        requestTypes: {
-                            [key: string]: {
-                                [key: string]: unknown;
+                        /** @description Fully qualified `$class` of each request to send. A type that another accepted type extends, such as the template runtime's generic `Request`, is left out. */
+                        requestTypes: string[];
+                        /** @description A self-contained JSON Schema (draft-07) document. `definitions[<$class>]` is the schema for that request, and every `$ref` points into the same `definitions`. */
+                        schema: {
+                            $schema: string;
+                            definitions: {
+                                [key: string]: {
+                                    [key: string]: unknown;
+                                };
                             };
                         };
                     };
@@ -2296,6 +2301,13 @@ export interface operations {
             };
             /** @description No agreement exists with the given id, or its template could not be found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The JSON Schema could not be built from the template's model (error code `AGREEMENT_TRIGGER_SCHEMA_FAILED`). */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

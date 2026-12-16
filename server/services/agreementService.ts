@@ -9,6 +9,7 @@ import {
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    AgreementTriggerSchemaError,
     InvalidPayloadError,
     TemplateNotFoundError,
     ValidationError,
@@ -546,22 +547,31 @@ export async function convertAgreement(
 }
 
 /**
- * Returns a JSON Schema for each request type the agreement's trigger accepts,
- * keyed by fully qualified `$class`. Uses the same template lookup and the same
- * request-type list as `triggerAgreement`, and never writes.
+ * Lists the request types to send to the agreement's trigger, with one JSON
+ * Schema document whose `definitions` hold each type (`definitions[<$class>]`).
+ * Uses the same template lookup as `triggerAgreement` and never writes.
+ *
+ * A type that another accepted type extends (e.g. the runtime's generic
+ * `Request`) is left out: trigger accepts it, but the template logic needs
+ * the subtype's fields.
  */
 export async function getAgreementTriggerSchema(
     context: PolicyContext,
     agreementId: number,
-): Promise<{ agreementId: number; requestTypes: Record<string, unknown> }> {
+): Promise<{ agreementId: number; requestTypes: string[]; schema: Record<string, unknown> }> {
     await authorize(context, 'agreements:read', { type: 'agreement', id: agreementId });
     const { apTemplate } = await resolveAgreementRuntime(context, agreementId);
-    const modelManager = apTemplate.getModelManager();
-    const requestTypes: Record<string, unknown> = {};
-    for (const fqn of apTemplate.getRequestTypes() as string[]) {
-        requestTypes[fqn] = modelManager.accept(new CodeGen.JSONSchemaVisitor(), { rootType: fqn });
+    try {
+        const modelManager = apTemplate.getModelManager();
+        const accepted = apTemplate.getRequestTypes() as string[];
+        const extended = new Set(accepted.flatMap((fqn) =>
+            modelManager.getType(fqn).getAllSuperTypeDeclarations().map((d: any) => d.getFullyQualifiedName())));
+        const requestTypes = accepted.filter((fqn) => !extended.has(fqn));
+        const schema = modelManager.accept(new CodeGen.JSONSchemaVisitor(), {});
+        return { agreementId, requestTypes, schema };
+    } catch (err) {
+        throw new AgreementTriggerSchemaError(agreementId, err instanceof Error ? err.message : String(err));
     }
-    return { agreementId, requestTypes };
 }
 
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */

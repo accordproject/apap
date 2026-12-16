@@ -5,7 +5,8 @@ import { Agreement, Template } from '../db/schema';
 import { extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import { getAgreementTriggerSchema } from './agreementService';
-import { AgreementNotFoundError, ServiceError, TemplateNotFoundError } from './errors';
+import { CodeGen } from '@accordproject/concerto-codegen';
+import { AgreementNotFoundError, AgreementTriggerSchemaError, ServiceError, TemplateNotFoundError } from './errors';
 import { createLegacyPolicyContext, registerAuthorizationPolicy } from './policy';
 
 const FIXTURE = path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript');
@@ -57,20 +58,44 @@ function context(db: any) {
 }
 
 describe('getAgreementTriggerSchema', () => {
-    it('lists the request types trigger accepts, with a schema for each', async () => {
+    it('lists the most specific request types trigger accepts, leaving out the generic Request', async () => {
         const { db } = fakeDb([agreementRow()], [templateRow]);
         const result = await getAgreementTriggerSchema(context(db), 7);
 
         expect(result.agreementId).toBe(7);
-        expect(Object.keys(result.requestTypes)).toEqual(apTemplate.getRequestTypes());
-        expect(Object.keys(result.requestTypes)).toEqual([GENERIC_REQUEST, REQUEST]);
+        expect(apTemplate.getRequestTypes()).toEqual([GENERIC_REQUEST, REQUEST]);
+        expect(result.requestTypes).toEqual([REQUEST]);
+    }, 60000);
+
+    it('keeps the generic Request when it is the only type trigger accepts', async () => {
+        const spy = jest.spyOn(ApTemplate.prototype, 'getRequestTypes').mockReturnValue([GENERIC_REQUEST]);
+        try {
+            const { db } = fakeDb([agreementRow()], [templateRow]);
+            expect((await getAgreementTriggerSchema(context(db), 7)).requestTypes).toEqual([GENERIC_REQUEST]);
+        } finally {
+            spy.mockRestore();
+        }
+    }, 60000);
+
+    it('returns each type definition once, in a single self-contained schema', async () => {
+        const { db } = fakeDb([agreementRow()], [templateRow]);
+        const { schema, requestTypes } = await getAgreementTriggerSchema(context(db), 7) as any;
+
+        expect(schema.$schema).toBe('http://json-schema.org/draft-07/schema#');
+        expect(Object.keys(schema)).toEqual(['$schema', 'definitions']);
+        for (const fqn of requestTypes) expect(schema.definitions[fqn]).toBeDefined();
+        // Every $ref points inside the same document.
+        const refs = JSON.stringify(schema).match(/"\$ref":"[^"]+"/g) ?? [];
+        for (const ref of refs) {
+            const target = ref.slice('"$ref":"#/definitions/'.length, -1);
+            expect(schema.definitions[target]).toBeDefined();
+        }
     }, 60000);
 
     it('describes required and optional request fields, including inherited ones', async () => {
         const { db } = fakeDb([agreementRow()], [templateRow]);
-        const schema: any = (await getAgreementTriggerSchema(context(db), 7)).requestTypes[REQUEST];
+        const schema: any = ((await getAgreementTriggerSchema(context(db), 7)).schema as any).definitions[REQUEST];
 
-        expect(schema.$schema).toBe('http://json-schema.org/draft-07/schema#');
         expect(schema.type).toBe('object');
         expect(schema.properties.$class.default).toBe(REQUEST);
         expect(schema.required).toEqual(['$class', 'forceMajeure', 'agreedDelivery', 'goodsValue']);
@@ -81,7 +106,7 @@ describe('getAgreementTriggerSchema', () => {
 
     it('describes a request built from the schema that passes trigger validation', async () => {
         const { db } = fakeDb([agreementRow()], [templateRow]);
-        const schema: any = (await getAgreementTriggerSchema(context(db), 7)).requestTypes[REQUEST];
+        const schema: any = ((await getAgreementTriggerSchema(context(db), 7)).schema as any).definitions[REQUEST];
 
         const sample: Record<string, unknown> = { $class: schema.properties.$class.default };
         for (const name of schema.required.filter((n: string) => n !== '$class')) {
@@ -99,7 +124,24 @@ describe('getAgreementTriggerSchema', () => {
     it('resolves the template by hash when the agreement has one', async () => {
         const { db } = fakeDb([agreementRow({ templateHash: templateRow.hash, template: 'resource:x#unused' })], [templateRow]);
         const result = await getAgreementTriggerSchema(context(db), 7);
-        expect(Object.keys(result.requestTypes)).toContain(REQUEST);
+        expect(result.requestTypes).toEqual([REQUEST]);
+    }, 60000);
+
+    it('turns a schema generation failure into a typed 500', async () => {
+        const spy = jest.spyOn(CodeGen.JSONSchemaVisitor.prototype as any, 'visitModelManager')
+            .mockImplementation(() => { throw new Error('unsupported type'); });
+        try {
+            const { db } = fakeDb([agreementRow()], [templateRow]);
+            const err: any = await getAgreementTriggerSchema(context(db), 7).catch((e) => e);
+            expect(err).toBeInstanceOf(AgreementTriggerSchemaError);
+            expect(err.statusCode).toBe(500);
+            expect(err.toJSON().error).toMatchObject({
+                code: 'AGREEMENT_TRIGGER_SCHEMA_FAILED',
+                details: { agreementId: 7, reason: 'unsupported type' },
+            });
+        } finally {
+            spy.mockRestore();
+        }
     }, 60000);
 
     it('does not write to the database', async () => {
