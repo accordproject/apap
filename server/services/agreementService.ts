@@ -22,6 +22,7 @@ import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
     templateUriCandidates,
+    matchAnyUri,
 } from './templateUri';
 
 export {
@@ -322,15 +323,24 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
         templateRow = cached[0];
     } else {
         const templateUri = templateUriFromReference(agreement.template);
+        const lookupUris = templateUriCandidates(agreement.template);
+        const whereCondition = matchAnyUri(Template.uri, lookupUris);
+        if (!whereCondition) {
+            throw new TemplateNotFoundError(templateUri ?? '');
+        }
         const found = await db
             .select()
             .from(Template)
-            .where(eq(Template.uri, templateUri))
-            .limit(1);
+            .where(whereCondition)
+            .limit(lookupUris.length);
         if (found.length === 0) {
             throw new TemplateNotFoundError(templateUri);
         }
-        templateRow = found[0];
+        templateRow = found.length === 1
+            ? found[0]
+            : lookupUris
+                .map((uri) => found.find((row) => row.uri === uri))
+                .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
     }
 
     const apTemplate = await templateFromDatabase(templateRow);
