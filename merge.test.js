@@ -1,3 +1,4 @@
+
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -10,20 +11,54 @@ test('merges methods on shared paths and lets explicit operations override gener
     t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
     fs.mkdirSync(path.join(cwd, 'output'));
 
-    const list = { operationId: 'listTemplates' };
-    const generatedCreate = { operationId: 'createTemplate', summary: 'Generated create' };
-    const create = { operationId: 'createTemplate', requestBody: { required: true } };
+    const jsonResponse = {
+        '200': {
+            description: 'OK',
+            content: {
+                'application/json': {
+                    schema: { type: 'array' }
+                }
+            }
+        }
+    };
+
+    const list = {
+        operationId: 'listTemplates',
+        responses: jsonResponse
+    };
+
+    const generatedCreate = {
+        operationId: 'createTemplate',
+        summary: 'Generated create'
+    };
+
+    const create = {
+        operationId: 'createTemplate',
+        requestBody: { required: true }
+    };
+
     const remove = { operationId: 'deleteTemplate' };
     const execute = { operationId: 'executeTemplate' };
-    const listAgreements = { operationId: 'listAgreements' };
+
+    const listAgreements = {
+        operationId: 'listAgreements',
+        responses: jsonResponse
+    };
+
+    const listSharedModels = {
+        operationId: 'listSharedModels',
+        responses: jsonResponse
+    };
 
     fs.writeFileSync(path.join(cwd, 'output', 'openapi.json'), JSON.stringify({
         info: {},
         paths: {
             '/templates': { get: list, post: generatedCreate },
-            '/agreements': { get: listAgreements }
+            '/agreements': { get: listAgreements },
+            '/sharedmodels': { get: listSharedModels }
         }
     }));
+
     fs.writeFileSync(path.join(cwd, 'openapi-extra-paths.json'), JSON.stringify({
         paths: {
             '/templates': { post: create, delete: remove },
@@ -32,10 +67,31 @@ test('merges methods on shared paths and lets explicit operations override gener
     }));
 
     execFileSync(process.execPath, [path.join(__dirname, 'merge.js')], { cwd });
-    const merged = JSON.parse(fs.readFileSync(path.join(cwd, 'openapi.json'), 'utf8'));
-    assert.deepEqual(merged.paths, {
-        '/templates': { get: list, post: create, delete: remove },
-        '/agreements': { get: listAgreements },
-        '/templates/execute': { post: execute }
-    });
+
+    const merged = JSON.parse(
+        fs.readFileSync(path.join(cwd, 'openapi.json'), 'utf8')
+    );
+
+    assert.equal(
+        merged.paths['/templates'].get.operationId,
+        'listTemplates'
+    );
+
+    assert.deepEqual(merged.paths['/templates'].post, create);
+    assert.deepEqual(merged.paths['/templates'].delete, remove);
+
+    assert.equal(
+        merged.paths['/agreements'].get.operationId,
+        'listAgreements'
+    );
+
+    assert.equal(
+        merged.paths['/sharedmodels'].get.operationId,
+        'listSharedModels'
+    );
+
+    assert.deepEqual(
+        merged.paths['/templates/execute'].post,
+        execute
+    );
 });

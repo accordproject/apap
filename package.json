@@ -11,7 +11,8 @@
     "build": "npm run merge && npm run build-api-docs && npx openapi-typescript openapi.json --output ./client/typescript/apap.ts && node build-reslate.js",
     "prebuild": "npm run gen",
     "lint": "lint-openapi openapi.json || exit 0",
-    "serve": "npx reslate serve"
+    "serve": "npx reslate serve",
+    "test:openapi": "node --test test/*.test.js"
   },
   "author": "",
   "license": "ISC",

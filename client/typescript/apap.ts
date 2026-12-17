@@ -733,6 +733,19 @@ export interface components {
             errorDetails?: string;
         };
         /**
+         * Party
+         * @description An instance of org.accordproject.party@0.2.0.Party
+         */
+        "org.accordproject.party@0.2.0.Party": {
+            /**
+             * @description The class identifier for org.accordproject.party@0.2.0.Party
+             * @default org.accordproject.party@0.2.0.Party
+             */
+            $class: string;
+            /** @description The instance identifier for this type */
+            partyId: string;
+        };
+        /**
          * Position
          * @description An instance of concerto.metamodel@0.4.0.Position
          */
@@ -1309,19 +1322,6 @@ export interface components {
             models: components["schemas"]["concerto.metamodel@0.4.0.Model"][];
         };
         /**
-         * Party
-         * @description An instance of org.accordproject.party@0.2.0.Party
-         */
-        "org.accordproject.party@0.2.0.Party": {
-            /**
-             * @description The class identifier for org.accordproject.party@0.2.0.Party
-             * @default org.accordproject.party@0.2.0.Party
-             */
-            $class: string;
-            /** @description The instance identifier for this type */
-            partyId: string;
-        };
-        /**
          * Node
          * @description An instance of org.accordproject.commonmark@0.5.0.Node
          */
@@ -1788,13 +1788,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful response - returns an array of `sharedmodel` entities. */
+            /** @description Successful response - returns a paginated collection of entities. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.SharedModel"][];
+                    "application/json": {
+                        items: components["schemas"]["org.accordproject.protocol@1.0.0.SharedModel"][];
+                        total: number;
+                        page: number;
+                        limit: number;
+                        totalPages: number;
+                    };
                 };
             };
         };
@@ -1901,13 +1907,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful response - returns an array of `template` entities. */
+            /** @description Successful response - returns a paginated collection of entities. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Template"][];
+                    "application/json": {
+                        items: components["schemas"]["org.accordproject.protocol@1.0.0.Template"][];
+                        total: number;
+                        page: number;
+                        limit: number;
+                        totalPages: number;
+                    };
                 };
             };
         };
@@ -2014,13 +2026,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful response - returns an array of `agreement` entities. */
+            /** @description Successful response - returns a paginated collection of entities. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Agreement"][];
+                    "application/json": {
+                        items: components["schemas"]["org.accordproject.protocol@1.0.0.Agreement"][];
+                        total: number;
+                        page: number;
+                        limit: number;
+                        totalPages: number;
+                    };
                 };
             };
         };
