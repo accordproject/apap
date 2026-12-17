@@ -83,6 +83,12 @@ describe('HttpModelRetriever', () => {
         await expect(retriever.fetchModel('https://raw.githubusercontent.com/accordproject-evil/repo/main/model.cto'))
             .rejects.toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
 
+        await expect(retriever.fetchModel('https://raw.githubusercontent.com/accordproject/..%2fattacker/repo/main/model.cto'))
+            .rejects.toThrow('SSRF Prevention: Path traversal is not allowed.');
+
+        await expect(retriever.fetchModel('https://raw.githubusercontent.com/accordproject/%252e%252e/attacker/repo/main/model.cto'))
+            .rejects.toThrow('SSRF Prevention: Path traversal is not allowed.');
+
         expect(fetchMock).not.toHaveBeenCalled();
     });
 

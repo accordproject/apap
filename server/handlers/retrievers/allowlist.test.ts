@@ -85,6 +85,26 @@ describe('assertAllowedUrl SSRF guard', () => {
         expect(() => assertAllowedUrl('https://raw.githubusercontent.com/malicious-user/repo/main/exploit.cta'))
             .toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
     });
+
+    it('rejects literal and percent-encoded path traversal segments across allowlisted hosts', () => {
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/%2e%2e/evil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/.%2E/evil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/..%2fevil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/%252e%252e/evil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+        expect(() => assertAllowedUrl('https://models.accordproject.org/a%2fb/model.cto'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+        expect(() => assertAllowedUrl('https://models.accordproject.org/a%5cb/model.cto'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+    });
+
+    it('allows normal percent-encoded characters such as spaces in paths', () => {
+        const result = assertAllowedUrl('https://templates.accordproject.org/my%20template@1.0.0.cta');
+        expect(result.pathname).toBe('/my%20template@1.0.0.cta');
+    });
 });
 
 describe('installHttpFileLoaderGuard', () => {

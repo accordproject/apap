@@ -1,5 +1,5 @@
 import { ITemplateRetriever } from './ITemplateRetriever';
-import { assertAllowedUrl } from './allowlist';
+import { buildValidatedUrl } from './allowlist';
 import { InvalidPayloadError } from '../../services/errors';
 
 export const MAX_TEMPLATE_FILE_SIZE = 10 * 1024 * 1024; // 10MB limit (matches POST /templates/archive)
@@ -10,31 +10,7 @@ export class HttpTemplateRetriever implements ITemplateRetriever {
     }
 
     async fetch(uri: string): Promise<Buffer> {
-        const { host, pathname, search } = assertAllowedUrl(uri);
-
-        // Map allowed host to trusted static origin literal to untaint destination for static analyzers (CodeQL)
-        let baseUrl: string;
-        if (host === 'templates.accordproject.org') {
-            baseUrl = 'https://templates.accordproject.org';
-        } else if (host === 'models.accordproject.org') {
-            baseUrl = 'https://models.accordproject.org';
-        } else if (host === 'raw.githubusercontent.com') {
-            baseUrl = 'https://raw.githubusercontent.com';
-        } else {
-            // Intentional defense in depth; unreachable in practice after assertAllowedUrl
-            throw new Error(`SSRF Prevention: Domain not in allowlist.`);
-        }
-
-        const finalUrl = `${baseUrl}${pathname}${search}`;
-
-        // Explicit prefix check untaints destination URL for CodeQL static analysis
-        if (
-            !finalUrl.startsWith('https://templates.accordproject.org/') &&
-            !finalUrl.startsWith('https://models.accordproject.org/') &&
-            !finalUrl.startsWith('https://raw.githubusercontent.com/accordproject/')
-        ) {
-            throw new Error(`SSRF Prevention: URL does not match allowed origin prefix.`);
-        }
+        const { host, url: finalUrl } = buildValidatedUrl(uri);
 
         console.log(`[HttpTemplateRetriever] Fetching template from: ${finalUrl}`);
         
