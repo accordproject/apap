@@ -1,7 +1,12 @@
 import { IModelRetriever } from './IModelRetriever';
-import { buildValidatedUrl } from './allowlist';
+import {
+    buildValidatedUrl,
+    EXTERNAL_FETCH_TIMEOUT_MS,
+    MAX_EXTERNAL_MODEL_BYTES,
+    readBoundedTextResponse,
+} from './allowlist';
 
-export const MAX_FILE_SIZE = 1024 * 1024; // 1MB limit for CTO models
+export const MAX_FILE_SIZE = MAX_EXTERNAL_MODEL_BYTES; // 1MB limit for CTO models
 
 export class HttpModelRetriever implements IModelRetriever {
     public getURISchemes(): string[] {
@@ -25,12 +30,12 @@ export class HttpModelRetriever implements IModelRetriever {
         headers: Record<string, string>,
     ): Promise<string> {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        const timeoutId = setTimeout(() => controller.abort(), EXTERNAL_FETCH_TIMEOUT_MS);
 
         try {
-            // SSRF guard: assertAllowedUrl validates scheme (https-only), port (443-only),
-            // host (explicit allowlist), and userinfo (rejected) and the caller enforces
-            // explicit origin prefix checks before calling this method.
+            // SSRF guard: buildValidatedUrl validates scheme (https-only), port (443-only),
+            // host (explicit allowlist), userinfo (rejected), traversal (rejected), and
+            // reconstructs the destination from static origin literals.
             const response = await fetch(validatedUrl, {
                 headers,
                 signal: controller.signal,
@@ -41,35 +46,7 @@ export class HttpModelRetriever implements IModelRetriever {
                 throw new Error(`Failed to fetch model from ${validatedUrl}: ${response.statusText} (${response.status})`);
             }
 
-            const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
-            if (contentLength && parseInt(contentLength, 10) > MAX_FILE_SIZE) {
-                throw new Error('Model file exceeds the 1MB size limit.');
-            }
-
-            if (!response.body) {
-                throw new Error('Response body is empty.');
-            }
-
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder('utf-8');
-            let text = '';
-            let byteCount = 0;
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (value) {
-                    byteCount += value.length;
-                    if (byteCount > MAX_FILE_SIZE) {
-                        await reader.cancel();
-                        throw new Error('Model file exceeds the 1MB size limit during download.');
-                    }
-                    text += decoder.decode(value, { stream: true });
-                }
-            }
-            text += decoder.decode();
-
-            return text;
+            return await readBoundedTextResponse(response, MAX_FILE_SIZE);
         } catch (error: any) {
             if (
                 error?.message?.startsWith('SSRF Prevention:') ||

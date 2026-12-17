@@ -120,24 +120,111 @@ export function buildValidatedUrl(uri: string): { host: string; url: string } {
     return { host, url: validatedUrl };
 }
 
+export const MAX_EXTERNAL_MODEL_BYTES = 1024 * 1024; // 1MB limit for external CTO models
+export const EXTERNAL_FETCH_TIMEOUT_MS = 5000;
+// ModelManager.updateExternalModels() fans out multiple concurrent transitive fetches
+// during archive loading and startup; 15s prevents false aborts under parallel load
+// while still bounding stalled connections.
+export const HTTP_FILE_LOADER_TIMEOUT_MS = 15000;
+
+/**
+ * Reads an HTTP text response up to `maxBytes`, aborting chunked or oversized
+ * streams early to prevent unbounded memory buffering.
+ */
+export async function readBoundedTextResponse(
+    response: globalThis.Response,
+    maxBytes: number = MAX_EXTERNAL_MODEL_BYTES,
+): Promise<string> {
+    const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
+    if (contentLength && parseInt(contentLength, 10) > maxBytes) {
+        throw new Error('Model file exceeds the 1MB size limit.');
+    }
+
+    if (response.body?.getReader) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let text = '';
+        let byteCount = 0;
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            byteCount += value.byteLength;
+            if (byteCount > maxBytes) {
+                await reader.cancel();
+                throw new Error('Model file exceeds the 1MB size limit during download.');
+            }
+            text += decoder.decode(value, { stream: true });
+        }
+        text += decoder.decode();
+        return text;
+    }
+
+    // Fallback for test doubles or runtimes that provide .text() without a ReadableStream body
+    if (typeof (response as any).text === 'function') {
+        const text: string = await (response as any).text();
+        if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+            throw new Error('Model file exceeds the 1MB size limit.');
+        }
+        return text;
+    }
+
+    throw new Error('Response body is empty.');
+}
+
 // Enforce Invariant 3 on Concerto's default HTTP file loader:
 // prevent transitive model imports inside templates and archives from making
-// unconstrained outbound network calls (SSRF) without allowlist validation.
-// Specifically protects `Template.fromArchive()` in `@accordproject/cicero-core`,
-// which unconditionally invokes `this.modelManager.updateExternalModels()` using
-// the default HTTPFileLoader during archive extraction.
+// unconstrained outbound network calls (SSRF), following HTTP redirects,
+// hanging without a timeout, or buffering unbounded responses.
+// Specifically protects `Template.fromArchive()` in `@accordproject/cicero-core`
+// and `ModelManager.updateExternalModels()`.
 export function installHttpFileLoaderGuard(): void {
     const proto = HTTPFileLoader.prototype as any;
     if (proto.__apap_allowlist_patched) {
         return;
     }
-    const originalLoad = proto.load;
-    proto.load = async function(this: any, ...args: any[]) {
-        const [requestUrl] = args;
-        if (typeof requestUrl === 'string') {
-            assertAllowedUrl(requestUrl);
+    proto.load = async function(this: any, requestUrl: string, options?: RequestInit) {
+        if (typeof requestUrl !== 'string') {
+            throw new Error('Malformed URL provided.');
         }
-        return originalLoad.apply(this, args);
+        const { url: validatedUrl } = buildValidatedUrl(requestUrl);
+
+        const callerHeaders = (
+            options &&
+            typeof options === 'object' &&
+            options.headers &&
+            typeof options.headers === 'object' &&
+            !Array.isArray(options.headers)
+        )
+            ? (options.headers as Record<string, string>)
+            : {};
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), HTTP_FILE_LOADER_TIMEOUT_MS);
+
+        try {
+            const response = await fetch(validatedUrl, {
+                method: 'GET',
+                headers: {
+                    'Content-Type': 'text/plain',
+                    ...callerHeaders,
+                },
+                signal: controller.signal,
+                redirect: 'error',
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP request failed with status: ${response.status}`);
+            }
+
+            const text = await readBoundedTextResponse(response, MAX_EXTERNAL_MODEL_BYTES);
+            const parsedUrl = new URL(validatedUrl);
+            const name = '@' + (parsedUrl.host + parsedUrl.pathname).replace(/\//g, '.');
+            return this.processFile(name, text);
+        } finally {
+            clearTimeout(timeoutId);
+        }
     };
     proto.__apap_allowlist_patched = true;
 }
