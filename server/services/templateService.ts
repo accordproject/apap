@@ -1,4 +1,4 @@
-import { eq, or, asc, gt, SQL, SQLWrapper, count, inArray } from 'drizzle-orm';
+import { eq, or, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
 import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
@@ -17,6 +17,7 @@ import {
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
+import { matchAnyUri, templateUriCandidates } from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -409,17 +410,13 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
  *      `resource:...Template#<uri>` relationship (plain or percent-encoded)
  */
 export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecutor): Promise<void> {
-    const relationship = 'resource:org.accordproject.protocol@1.0.0.Template#';
-    const uriCondition = inArray(Agreement.template, [
-        existing.uri,
-        `${relationship}${existing.uri}`,
-        `${relationship}${encodeURIComponent(existing.uri)}`,
-        // Concerto's PUT serialization preserves URI delimiters but escapes '%'.
-        `${relationship}${encodeURI(existing.uri)}`,
-    ]);
+    const uriCondition = matchAnyUri(Agreement.template, templateUriCandidates(existing.uri));
     const whereClause = existing.hash
-        ? or(uriCondition, eq(Agreement.templateHash, existing.hash))
+        ? (uriCondition ? or(uriCondition, eq(Agreement.templateHash, existing.hash)) : eq(Agreement.templateHash, existing.hash))
         : uriCondition;
+    if (!whereClause) {
+        return;
+    }
 
     const referencing = await db
         .select({ id: Agreement.id })
