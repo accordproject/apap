@@ -656,6 +656,26 @@ describe('templateService', () => {
             ]);
         });
 
+        it('matches resource-prefixed Template URIs against exact, bare, and PUT-encoded Agreement references', async () => {
+            const { PgDialect } = require('drizzle-orm/pg-core');
+            const dialect = new PgDialect();
+            const prefixedRow = {
+                ...row,
+                uri: 'resource:org.accordproject.protocol@1.0.0.Template#dan 2',
+                hash: null,
+            };
+            db._setReturn([]);
+
+            await assertTemplateNotInUse(prefixedRow, db);
+
+            const compiled = dialect.sqlToQuery(db.where.mock.calls[0][0]);
+            expect(compiled.params).toEqual([
+                'resource:org.accordproject.protocol@1.0.0.Template#dan 2',
+                'dan 2',
+                'resource:org.accordproject.protocol@1.0.0.Template#dan%202',
+            ]);
+        });
+
         it('resolves for a hash-less template with no referencing agreement', async () => {
             db._setReturn([]);
             await expect(assertTemplateNotInUse(row, db)).resolves.toBeUndefined();
