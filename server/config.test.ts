@@ -33,6 +33,53 @@ describe('loadA2AConfig', () => {
         })).toThrow(/must use HTTPS/);
     });
 
+    test.each([
+        'https://apap.example.com/apap?version=1',
+        'https://apap.example.com/apap?',
+    ])('rejects PUBLIC_BASE_URL query strings and empty delimiters: %s', (PUBLIC_BASE_URL) => {
+        expect(() => loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            PUBLIC_BASE_URL,
+        })).toThrow(/PUBLIC_BASE_URL must not contain a query string/);
+    });
+
+    test.each([
+        'https://apap.example.com/apap#section',
+        'https://apap.example.com/apap#',
+    ])('rejects PUBLIC_BASE_URL fragments and empty delimiters: %s', (PUBLIC_BASE_URL) => {
+        expect(() => loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            PUBLIC_BASE_URL,
+        })).toThrow(/PUBLIC_BASE_URL must not contain a fragment/);
+    });
+
+    test('allows percent-encoded query and fragment delimiters in path prefixes', () => {
+        expect(loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            PUBLIC_BASE_URL: 'https://apap.example.com/apap%3Ftenant%23one',
+        }).publicBaseUrl).toBe('https://apap.example.com/apap%3Ftenant%23one');
+    });
+
+    test('preserves fallback HOST and PORT configuration', () => {
+        expect(loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            HOST: '127.0.0.1',
+            PORT: '9100',
+        }).publicBaseUrl).toBe('http://127.0.0.1:9100');
+    });
+
+    test('preserves path prefixes and removes trailing slashes', () => {
+        expect(loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            PUBLIC_BASE_URL: 'https://apap.example.com/apap///',
+        }).publicBaseUrl).toBe('https://apap.example.com/apap');
+    });
+
     test('defaults the in-process rate limit and accepts overrides', () => {
         expect(loadA2AConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'none' }).rateLimit)
             .toEqual({ windowMs: 60_000, max: 120 });

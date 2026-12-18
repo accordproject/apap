@@ -3,6 +3,11 @@ import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
 import { DrizzleQueryError } from 'drizzle-orm';
+import express from 'express';
+import OpenAPIBackend from 'openapi-backend';
+import request from 'supertest';
+import templatesRouter from '../handlers/templates';
+import { globalErrorHandler } from '../middleware/errorHandler';
 import {
     listTemplates,
     listTemplatesPaged,
@@ -352,6 +357,52 @@ describe('templateService', () => {
             delete missingTypeName.templateModel.typeName;
             await expect(assertTemplateRowIsValid(missingTypeName)).rejects.toThrow(InvalidPayloadError);
         });
+
+        it('returns an OpenAPI-valid template after uploading or re-uploading an archive', async () => {
+            const spec = JSON.parse(
+                fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'),
+                (key, value) => key === '$decorators' ? undefined : value,
+            );
+            const contract = new OpenAPIBackend({
+                quick: true,
+                definition: {
+                    openapi: spec.openapi,
+                    info: spec.info,
+                    paths: { '/templates/archive': spec.paths['/templates/archive'] },
+                    components: spec.components,
+                },
+            });
+            await contract.init();
+
+            let storedRow: any;
+            db.values = jest.fn((values: object) => {
+                storedRow = { id: 99, ...values };
+                return db;
+            });
+            db.returning = jest.fn(async () => [storedRow]);
+
+            const app = express();
+            app.use((_req, res, next) => {
+                res.locals.db = db;
+                next();
+            });
+            app.use('/templates', templatesRouter);
+            app.use(globalErrorHandler);
+            const archive = buildArchive();
+            const upload = () => request(app).post('/templates/archive')
+                .set('Content-Type', 'application/octet-stream').send(archive);
+
+            const created = await upload();
+            expect(created.status).toBe(201);
+            const freshValidation = contract.validateResponse(created.body, 'postTemplateArchive', 201);
+            expect(freshValidation).toMatchObject({ valid: true, errors: null });
+
+            db._setReturn([storedRow]);
+            const cached = await upload();
+            expect(cached.status).toBe(201);
+            expect(cached.body).toEqual(created.body);
+            expect(db.insert).toHaveBeenCalledTimes(1);
+        }, 45_000);
 
         it('returns the existing row without inserting when the hash already exists', async () => {
             const archive = buildArchive();

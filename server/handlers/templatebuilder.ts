@@ -1,6 +1,8 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
+import { CommonMarkTransformer } from '@accordproject/markdown-common';
 import AdmZip from "adm-zip";
 import { Template } from '../db/schema';
+import { InvalidPayloadError } from '../services/errors';
 import './retrievers/allowlist';
 
 interface ApModelFile {
@@ -85,6 +87,26 @@ export function templateNameFromUri(uri: string): string {
     return sanitize(name) || fallback;
 }
 
+/** Returns `templateText`, or the markdown for `templateMark` when only that is given. */
+export function grammarFromText(text: Record<string, any> | null | undefined): string {
+    if (!text) return '';
+    if (typeof text.templateText === 'string' && text.templateText.length > 0) {
+        return text.templateText;
+    }
+    const templateMark = text.templateMark;
+    if (templateMark === undefined || templateMark === null) {
+        return '';
+    }
+    try {
+        return new CommonMarkTransformer().toMarkdown(templateMark);
+    } catch (err: any) {
+        throw new InvalidPayloadError('text.templateMark is not a valid CommonMark document', {
+            field: 'text.templateMark',
+            reason: err?.message ?? String(err),
+        });
+    }
+}
+
 /**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
@@ -114,7 +136,7 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
     zip.addFile("package.json", Buffer.from(JSON.stringify(packageJson), 'utf8'));
 
     const text: Record<string, any> = db.text;
-    zip.addFile("/text/grammar.tem.md", Buffer.from(text.templateText || '', 'utf8'));
+    zip.addFile("/text/grammar.tem.md", Buffer.from(grammarFromText(text), 'utf8'));
     
     const templateModel: Record<string, any> = db.templateModel;
     const domainModel: Record<string, any> = templateModel.model;
@@ -135,8 +157,11 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
     const logic: Record<string, any> = db.logic;
     if (logic && logic.codes) {
         logic.codes.forEach((code: any) => {
-           const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
-           zip.addFile(filePath, Buffer.from(code.value || '', 'utf8'));
+            const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
+            const contents = code.encoding === 'BASE64'
+                ? Buffer.from(code.value || '', 'base64')
+                : Buffer.from(code.value || '', 'utf8');
+            zip.addFile(filePath, contents);
         });
     }
 

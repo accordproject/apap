@@ -215,9 +215,9 @@ export async function listAgreementsForDiscovery(
     context: PolicyContext,
     limit: number,
     afterId: number | undefined,
-): Promise<AgreementRow[]> {
+): Promise<Pick<AgreementRow, 'id'>[]> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    return context.db.select().from(Agreement)
+    return context.db.select({ id: Agreement.id }).from(Agreement)
         .where(afterId === undefined ? undefined : gt(Agreement.id, afterId))
         .orderBy(asc(Agreement.id))
         .limit(Math.min(101, limit));
@@ -359,6 +359,18 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     return { agreement, template, apTemplate };
 }
 
+/**
+ * Drops request types that another accepted type extends, such as the runtime's
+ * generic `Request`. Sending one runs the template logic with none of its inputs.
+ */
+function mostSpecificRequestTypes(apTemplate: any, requestTypes: string[]): string[] {
+    if (requestTypes.length < 2) return requestTypes;
+    const modelManager = apTemplate.getModelManager();
+    const extended = new Set(requestTypes.flatMap((fqn) =>
+        modelManager.getType(fqn).getAllSuperTypeDeclarations().map((d: any) => d.getFullyQualifiedName())));
+    return requestTypes.filter((fqn) => !extended.has(fqn));
+}
+
 async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<void> {
     if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
         throw new InvalidPayloadError('Request payload must include a $class discriminator', {
@@ -366,12 +378,15 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
         });
     }
 
-    const requestTypes = apTemplate.getRequestTypes();
-    const matched = requestTypes.find((rt: any) => rt === requestBody.$class);
-    if (!matched) {
+    const requestTypes: string[] = apTemplate.getRequestTypes();
+    const expectedTypes = mostSpecificRequestTypes(apTemplate, requestTypes);
+    if (!expectedTypes.includes(requestBody.$class)) {
+        const reason = requestTypes.includes(requestBody.$class)
+            ? `${requestBody.$class} is a base request type and carries none of the template's inputs`
+            : `Invalid request type: ${requestBody.$class}`;
         throw new InvalidPayloadError(
-            `Invalid request type: ${requestBody.$class}. Expected one of: ${requestTypes.join(', ')}`,
-            { agreementId, expectedTypes: requestTypes },
+            `${reason}. Expected one of: ${expectedTypes.join(', ')}`,
+            { agreementId, expectedTypes },
         );
     }
 
@@ -385,6 +400,48 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
             agreementId,
             errors: error?.errors ?? [],
         });
+    }
+}
+
+export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
+export type ConversionFormat = (typeof SUPPORTED_CONVERSION_FORMATS)[number];
+
+/**
+ * Deserializes a Concerto JSON scalar string (`Agreement.data` or `Agreement.state`)
+ * into a plain object for `@accordproject/template-engine`. Pre-existing object values
+ * pass through unchanged.
+ */
+function parseAgreementJsonObject(value: unknown, fieldName: 'data' | 'state'): unknown {
+    if (typeof value !== 'string') {
+        return value;
+    }
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(value);
+    } catch {
+        throw new Error(`Invalid JSON string for Agreement.${fieldName}`);
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new Error(`Agreement.${fieldName} must deserialize to a JSON object`);
+    }
+    return parsed;
+}
+
+/**
+ * Validates that a conversion target format is supported by APAP ('html' or 'markdown').
+ * Throws InvalidPayloadError (HTTP 400) before any DB lookup or template execution.
+ */
+export function assertSupportedConversionFormat(
+    format: string,
+): asserts format is ConversionFormat {
+    if (!(SUPPORTED_CONVERSION_FORMATS as readonly string[]).includes(format)) {
+        throw new InvalidPayloadError(
+            `Unsupported conversion format: ${format}. Expected one of: ${SUPPORTED_CONVERSION_FORMATS.join(', ')}`,
+            {
+                format,
+                supportedFormats: SUPPORTED_CONVERSION_FORMATS,
+            },
+        );
     }
 }
 
@@ -405,8 +462,10 @@ async function draftWithProcessor(
     format: string,
     currentTime?: string,
 ): Promise<string> {
+    assertSupportedConversionFormat(format);
     try {
-        return await processor.draft(agreement.data, format, {}, currentTime);
+        const agreementData = parseAgreementJsonObject(agreement.data, 'data');
+        return await processor.draft(agreementData, format, {}, currentTime);
     } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         throw new AgreementConversionError(agreement.id, format, reason);
@@ -436,6 +495,7 @@ export async function convertAgreement(
     currentTime?: string,
 ): Promise<string> {
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
+    assertSupportedConversionFormat(format);
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
@@ -483,12 +543,15 @@ export async function triggerAgreement(
 
         let triggerResult;
         try {
+            const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
             let currentState = lockedAgreement.state;
             if (currentState == null) {
-                const initResult = await processor.init(lockedAgreement.data);
+                const initResult = await processor.init(agreementData);
                 currentState = initResult.state;
+            } else {
+                currentState = parseAgreementJsonObject(currentState, 'state');
             }
-            triggerResult = await processor.trigger(lockedAgreement.data, requestBody, currentState);
+            triggerResult = await processor.trigger(agreementData, requestBody, currentState);
         } catch (err) {
             const reason = err instanceof Error ? err.message : String(err);
             throw new AgreementTriggerError(String(agreementId), reason);

@@ -114,6 +114,32 @@ describe('lcpService', () => {
     });
 
     describe('resolvePublicBaseUrl', () => {
+
+        it.each([
+            'https://apap.example?version=1',
+            'https://apap.example#section',
+            'https://apap.example?',
+            'https://apap.example#',
+        ])('rejects a public base URL with query or fragment delimiters: %s', (url) => {
+            process.env.APAP_PUBLIC_BASE_URL = url;
+            expect(() => resolvePublicBaseUrl()).toThrow(
+                /APAP_PUBLIC_BASE_URL.*query strings or fragments/,
+            );
+        });
+
+        it.each([
+            'https://apap.example/path%3Fname',
+            'https://apap.example/path%23name',
+        ])('preserves encoded path delimiters: %s', (url) => {
+            process.env.APAP_PUBLIC_BASE_URL = url;
+            expect(resolvePublicBaseUrl()).toBe(url);
+        });
+
+        it('preserves query strings and fragments in standalone HTTPS URLs', () => {
+            const url = 'https://terms.example/agreement.md?version=1#section';
+            expect(assertAbsoluteHttpsUrl(url, 'LCP_TERMS_URL')).toBe(url);
+        });
+
         it('uses the configured APAP_PUBLIC_BASE_URL', () => {
             process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
             const base = resolvePublicBaseUrl();
@@ -465,6 +491,64 @@ describe('lcpService', () => {
                 process.env.LCP_ROOT_AGREEMENT_ID = invalid;
                 await expect(buildServerLegalContext(db)).rejects.toThrow(/non-negative integer/);
             }
+        });
+
+
+        it.each([
+            '2147483648',
+            '9007199254740993',
+            '9'.repeat(400),
+        ])('rejects out-of-range LCP_ROOT_AGREEMENT_ID: %s', async (invalid) => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
+            process.env.LCP_ROOT_AGREEMENT_ID = invalid;
+            const db = createMockDb();
+
+            await expect(buildServerLegalContext(db))
+                .rejects.toThrow(/LCP_ROOT_AGREEMENT_ID.*2147483647/);
+
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['0', 0],
+            ['1', 1],
+            ['0003', 3],
+            ['2147483647', 2147483647],
+        ])('preserves valid LCP_ROOT_AGREEMENT_ID: %s', async (configured, expected) => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
+            process.env.LCP_ROOT_AGREEMENT_ID = configured;
+            const db = createMockDb();
+            db._setReturn([{
+                id: expected,
+                agreementStatus: 'DRAFT',
+                metadata: null,
+            }]);
+
+            const doc = await buildServerLegalContext(db);
+
+            expect(doc?.terms).toBe(
+                'https://apap.example/agreements/' + expected + '/terms'
+            );
+            expect(db.select).toHaveBeenCalledTimes(1);
+        });
+
+        it('preserves an empty LCP_ROOT_AGREEMENT_ID as unconfigured', async () => {
+            process.env.LCP_ROOT_AGREEMENT_ID = '';
+            const db = createMockDb();
+
+            expect(await buildServerLegalContext(db)).toBeUndefined();
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it('ignores an out-of-range root id when external terms are configured', async () => {
+            process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
+            process.env.LCP_ROOT_AGREEMENT_ID = '2147483648';
+            const db = createMockDb();
+
+            const doc = await buildServerLegalContext(db);
+
+            expect(doc?.terms).toBe('https://terms.example/agreement.md');
+            expect(db.select).not.toHaveBeenCalled();
         });
 
         it('prefers LCP_TERMS_URL over LCP_ROOT_AGREEMENT_ID when both are set', async () => {

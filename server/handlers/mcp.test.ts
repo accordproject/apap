@@ -59,7 +59,7 @@ import {
 } from './concertoSerialization';
 import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
-import { ProtocolError, ProtocolErrorCode, InMemoryTransport } from '@modelcontextprotocol/server';
+import { ProtocolError, ProtocolErrorCode, InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
 import { validateAgreementBody } from '../services/agreementService';
 import {
     AgreementConversionError,
@@ -148,12 +148,17 @@ function createDiscoveryDb(agreementCount: number, templateCount: number) {
         text: { templateText: 'Fixture template text' },
         metadata: { version: '1.0.0' },
     }));
-    const queries = jest.fn((table: unknown, limit: number) => ({ table, limit }));
+    const queries = jest.fn((table: unknown, limit: number, columns?: string[]) => ({ table, limit, columns }));
     const dialect = new PgDialect();
     const db = {
-        select: () => ({
+        select: (fields?: Record<string, unknown>) => ({
             from(table: typeof Agreement | typeof Template) {
-                const rows = table === Agreement ? agreements : templates;
+                const allRows = table === Agreement ? agreements : templates;
+                const rows = fields
+                    ? allRows.map(row => Object.fromEntries(
+                        Object.keys(fields).map(key => [key, (row as Record<string, unknown>)[key]]),
+                    ) as (typeof allRows)[number])
+                    : allRows;
                 let filtered: Array<(typeof rows)[number]> = rows;
                 return {
                     where(predicate: Parameters<PgDialect['sqlToQuery']>[0] | undefined) {
@@ -169,7 +174,7 @@ function createDiscoveryDb(agreementCount: number, templateCount: number) {
                     },
                     orderBy() { return this; },
                     limit(limit: number) {
-                        queries(table, limit);
+                        queries(table, limit, fields && Object.keys(fields));
                         return Promise.resolve(filtered.slice(0, limit));
                     },
                 };
@@ -387,6 +392,32 @@ describe('mcp typed error helpers', () => {
             expect(data.error.code).toBe('CUSTOM');
             expect(data.error.message).toBe('I am a teapot');
             expect(data.error.details).toEqual({ teapot: true });
+        });
+
+        it.each([
+            ['UNAUTHORIZED', 401],
+            ['INSUFFICIENT_SCOPE', 403],
+            ['TEMPLATE_DUPLICATE', 409],
+            ['VALIDATION_ERROR', 422],
+        ])('maps %s (%i) to InvalidRequest instead of InternalError', (code, statusCode) => {
+            const err = new ServiceError(code, statusCode, `${code} failure`, { statusCode });
+            const wrapped = serviceErrorToResourceError(err);
+
+            expect(wrapped).toBeInstanceOf(ProtocolError);
+            expect(wrapped.code).toBe(ProtocolErrorCode.InvalidRequest);
+            expect(wrapped.message).toContain(`${code} failure`);
+
+            const data = wrapped.data as { error: { code: string; message: string; details?: unknown } };
+            expect(data.error.code).toBe(code);
+            expect(data.error.details).toEqual({ statusCode });
+        });
+
+        it('maps 502-style upstream errors to InternalError', () => {
+            const err = new ServiceError('UPSTREAM_API_ERROR', 502, 'Bad gateway');
+            const wrapped = serviceErrorToResourceError(err);
+
+            expect(wrapped).toBeInstanceOf(ProtocolError);
+            expect(wrapped.code).toBe(ProtocolErrorCode.InternalError);
         });
     });
 });
@@ -677,6 +708,9 @@ describe('MCP resource discovery pagination', () => {
         expect(expectedWalk).toHaveLength(staticResources.length + agreementCount + templateCount);
         expect((await client.listResources()).resources).toEqual(expectedWalk);
         expect(fixture.queries.mock.calls.every(([, limit]) => limit >= 1 && limit <= 101)).toBe(true);
+        for (const [table, , columns] of fixture.queries.mock.calls) {
+            expect(columns).toEqual(table === Agreement ? ['id'] : ['id', 'description']);
+        }
     });
 
     it.each(['', 'bogus', 'v2:1:-', 'v1:1', 'v1:01:-', 'v1:-:-',
@@ -740,6 +774,35 @@ describe('MCP resource discovery pagination', () => {
         restore = deny('agreements:list');
         try {
             await expect(client.listResources({ cursor: second.nextCursor })).rejects.toThrow('List denied');
+        } finally {
+            restore();
+        }
+    });
+
+    it('converts ServiceError from authorization policy on resources/list to InvalidRequest with structured data', async () => {
+        await connect(1, 1);
+        const restore = registerAuthorizationPolicy({
+            authorize(_context, action) {
+                if (action === 'agreements:list') {
+                    throw new ServiceError(
+                        'INSUFFICIENT_SCOPE',
+                        403,
+                        'The authenticated principal is not authorized for this operation.',
+                        { action, requiredScope: 'apap:agreements:read' },
+                    );
+                }
+            },
+        });
+        try {
+            await expect(client.listResources()).rejects.toMatchObject({
+                code: ProtocolErrorCode.InvalidRequest,
+                data: {
+                    error: {
+                        code: 'INSUFFICIENT_SCOPE',
+                        details: { action: 'agreements:list', requiredScope: 'apap:agreements:read' },
+                    },
+                },
+            });
         } finally {
             restore();
         }
@@ -940,6 +1003,87 @@ describe('MCP Handler', () => {
                 id: 99,
             });
             expect(Object.keys(transports)).toEqual(['existing-session']);
+        });
+
+        it('reserves capacity while an initialize request is in progress', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+
+            let signalFirstConnect!: () => void;
+            const firstConnectStarted = new Promise<void>((resolve) => {
+                signalFirstConnect = resolve;
+            });
+            let releaseFirstConnect!: () => void;
+            const firstConnectGate = new Promise<void>((resolve) => {
+                releaseFirstConnect = resolve;
+            });
+            const originalConnect = (McpServer.prototype as any).connect;
+            let connectCalls = 0;
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect').mockImplementation(async function (this: any, ...args: any[]) {
+                connectCalls += 1;
+                if (connectCalls === 1) {
+                    signalFirstConnect();
+                    await firstConnectGate;
+                } else {
+                    releaseFirstConnect();
+                }
+                return originalConnect.apply(this, args);
+            });
+
+            const initialize = () => request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 101,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+                });
+
+            try {
+                const firstRequest = initialize().then((response) => response);
+                await firstConnectStarted;
+
+                // The first request is paused before registering a transport.
+                // Its reservation must still make this second request hit the cap.
+                const secondResponse = await initialize();
+                expect(secondResponse.status).toBe(503);
+
+                releaseFirstConnect();
+                const firstResponse = await firstRequest;
+                expect(firstResponse.status).toBe(200);
+                expect(firstResponse.headers['mcp-session-id']).toBe('test-session-123');
+                expect(Object.keys(transports)).toHaveLength(1);
+                expect(connectCalls).toBe(1);
+            } finally {
+                releaseFirstConnect();
+                connectSpy.mockRestore();
+            }
+        });
+
+        it('releases a session reservation when server connection fails', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect').mockRejectedValueOnce(new Error('connection failed'));
+            const initialize = () => request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 102,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+                });
+
+            try {
+                const failedResponse = await initialize();
+                expect(failedResponse.status).toBe(500);
+
+                connectSpy.mockRestore();
+                const retryResponse = await initialize();
+                expect(retryResponse.status).toBe(200);
+                expect(Object.keys(transports)).toHaveLength(1);
+            } finally {
+                connectSpy.mockRestore();
+            }
         });
 
         it('evicts expired sessions before rejecting at MCP_MAX_SESSIONS', async () => {
@@ -1421,6 +1565,17 @@ describe('MCP Handler', () => {
             }
         });
 
+        it('advertises non-read-only, non-idempotent annotations on trigger-agreement', async () => {
+            const result = await client.listTools();
+            const tool = result.tools.find(t => t.name === 'trigger-agreement');
+            expect(tool?.annotations).toEqual({
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: false,
+            });
+        });
+
         it('lists all registered resources', async () => {
             mockDb._setReturn([]);
             const result = await client.listResources();
@@ -1621,6 +1776,38 @@ describe('MCP Handler', () => {
                 const content = result.content as any[];
                 expect(content[0].type).toBe('text');
                 expect(content[0].text).toContain('Payload must be valid JSON');
+            });
+
+            it('executes trigger-agreement when payload is passed as a JSON object', async () => {
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: JSON.parse(validPayload) }
+                });
+
+                expect(result.isError).toBeFalsy();
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.result.penalty).toBe(20);
+                expect(parsed.state.count).toBe(1);
+            });
+
+            it('returns isError when JSON-parsed payload is not an object', async () => {
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: '[1, 2]' }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                expect(content[0].text).toContain('Payload must be a JSON object');
             });
 
             it('returns isError when request payload is missing $class discriminator', async () => {
@@ -1933,6 +2120,50 @@ describe('MCP Handler', () => {
                     mockDb._setReturn([agreementRow]);
                     const result = await client.readResource({ uri: 'apap://agreements?limit=10&offset=0' });
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                });
+            });
+
+            describe('resource ServiceError conversion', () => {
+                it.each([
+                    ['apap://templates', 'templates:list', 'apap:templates:read'],
+                    ['apap://templates?limit=10&offset=0', 'templates:list', 'apap:templates:read'],
+                    ['apap://templates/1', 'templates:read', 'apap:templates:read'],
+                    ['apap://agreements', 'agreements:list', 'apap:agreements:read'],
+                    ['apap://agreements?limit=10&offset=0', 'agreements:list', 'apap:agreements:read'],
+                    ['apap://agreements/1', 'agreements:read', 'apap:agreements:read'],
+                ])('converts %s authorization ServiceError to InvalidRequest', async (uri, expectedAction, requiredScope) => {
+                    const restore = registerAuthorizationPolicy({
+                        authorize(_context, action) {
+                            if (action === expectedAction) {
+                                throw new ServiceError(
+                                    'INSUFFICIENT_SCOPE',
+                                    403,
+                                    'The authenticated principal is not authorized for this operation.',
+                                    { action, requiredScope },
+                                );
+                            }
+                        },
+                    });
+                    try {
+                        await expect(client.readResource({ uri })).rejects.toMatchObject({
+                            code: ProtocolErrorCode.InvalidRequest,
+                            data: {
+                                error: {
+                                    code: 'INSUFFICIENT_SCOPE',
+                                    details: { action: expectedAction, requiredScope },
+                                },
+                            },
+                        });
+                    } finally {
+                        restore();
+                    }
+                });
+
+                it('does not mask unexpected non-ServiceError failures as 4xx', async () => {
+                    mockDb.offset.mockRejectedValueOnce(new Error('DB connection lost'));
+                    await expect(client.readResource({ uri: 'apap://templates' })).rejects.toMatchObject({
+                        code: ProtocolErrorCode.InternalError,
+                    });
                 });
             });
         });

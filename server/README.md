@@ -175,6 +175,8 @@ Example response:
   "$class": "org.accordproject.protocol@1.0.0.Capabilities",
   "features": [
     "TEMPLATE_MANAGE",
+    "TEMPLATE_LOGIC",
+    "LOGIC_TYPESCRIPT",
     "SHARED_MODEL_MANAGE",
     "AGREEMENT_MANAGE",
     "AGREEMENT_CONVERT_HTML",
@@ -1093,3 +1095,7 @@ the Postgres database.
 npm run drizzle-gen
 npx drizzle-kit push
 ```
+
+The generator compiles to `dist/scripts/drizzle-gen.js`. If an earlier run left
+a generated `scripts/drizzle-gen.js` beside the TypeScript source, delete that
+generated file so Jest loads the current TypeScript generator.

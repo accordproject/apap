@@ -16,6 +16,8 @@ import {
 import {
     assertAgreementRecordMutable,
     assertAgreementRecordDeletable,
+    assertSupportedConversionFormat,
+    type ConversionFormat,
     convertAgreement,
     listAgreementsPaged,
     triggerAgreement,
@@ -155,6 +157,11 @@ const crudRouter = buildCrudRouter({
     transformResponse: agreementToConcerto,
 });
 
+const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
+    html: 'text/html',
+    markdown: 'text/markdown',
+};
+
 /**
  * @param req The Express request containing the agreement id and output format.
  * @param res The Express response used to return the converted agreement draft.
@@ -167,9 +174,11 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
     if (id === undefined) {
         throw new InvalidIdentifierError('Agreement', req.params.id);
     }
+    const format = req.params.format;
+    assertSupportedConversionFormat(format);
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
-    const draftResult = await convertAgreement(context, id, req.params.format);
-    res.setHeader("Content-Type", `text/${req.params.format}`);
+    const draftResult = await convertAgreement(context, id, format);
+    res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
     res.send(draftResult);
 }));
 
@@ -300,8 +309,8 @@ router.use((req, res, next) => {
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `</agreements/${id}/legal-context>; rel="legal-context"`,
-                    `</agreements/${id}/terms>; rel="terms-of-service"`,
+                    `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
+                    `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);
