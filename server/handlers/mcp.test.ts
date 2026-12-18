@@ -148,12 +148,17 @@ function createDiscoveryDb(agreementCount: number, templateCount: number) {
         text: { templateText: 'Fixture template text' },
         metadata: { version: '1.0.0' },
     }));
-    const queries = jest.fn((table: unknown, limit: number) => ({ table, limit }));
+    const queries = jest.fn((table: unknown, limit: number, columns?: string[]) => ({ table, limit, columns }));
     const dialect = new PgDialect();
     const db = {
-        select: () => ({
+        select: (fields?: Record<string, unknown>) => ({
             from(table: typeof Agreement | typeof Template) {
-                const rows = table === Agreement ? agreements : templates;
+                const allRows = table === Agreement ? agreements : templates;
+                const rows = fields
+                    ? allRows.map(row => Object.fromEntries(
+                        Object.keys(fields).map(key => [key, (row as Record<string, unknown>)[key]]),
+                    ) as (typeof allRows)[number])
+                    : allRows;
                 let filtered: Array<(typeof rows)[number]> = rows;
                 return {
                     where(predicate: Parameters<PgDialect['sqlToQuery']>[0] | undefined) {
@@ -169,7 +174,7 @@ function createDiscoveryDb(agreementCount: number, templateCount: number) {
                     },
                     orderBy() { return this; },
                     limit(limit: number) {
-                        queries(table, limit);
+                        queries(table, limit, fields && Object.keys(fields));
                         return Promise.resolve(filtered.slice(0, limit));
                     },
                 };
@@ -703,6 +708,9 @@ describe('MCP resource discovery pagination', () => {
         expect(expectedWalk).toHaveLength(staticResources.length + agreementCount + templateCount);
         expect((await client.listResources()).resources).toEqual(expectedWalk);
         expect(fixture.queries.mock.calls.every(([, limit]) => limit >= 1 && limit <= 101)).toBe(true);
+        for (const [table, , columns] of fixture.queries.mock.calls) {
+            expect(columns).toEqual(table === Agreement ? ['id'] : ['id', 'description']);
+        }
     });
 
     it.each(['', 'bogus', 'v2:1:-', 'v1:1', 'v1:01:-', 'v1:-:-',

@@ -79,9 +79,9 @@ export async function listTemplatesForDiscovery(
     context: PolicyContext,
     limit: number,
     afterId: number | undefined,
-): Promise<TemplateRow[]> {
+): Promise<Pick<TemplateRow, 'id' | 'description'>[]> {
     await authorize(context, 'templates:list', { type: 'template-collection' });
-    return context.db.select().from(Template)
+    return context.db.select({ id: Template.id, description: Template.description }).from(Template)
         .where(afterId === undefined ? undefined : gt(Template.id, afterId))
         .orderBy(asc(Template.id))
         .limit(Math.min(101, limit));

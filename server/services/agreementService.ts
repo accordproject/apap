@@ -215,9 +215,9 @@ export async function listAgreementsForDiscovery(
     context: PolicyContext,
     limit: number,
     afterId: number | undefined,
-): Promise<AgreementRow[]> {
+): Promise<Pick<AgreementRow, 'id'>[]> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    return context.db.select().from(Agreement)
+    return context.db.select({ id: Agreement.id }).from(Agreement)
         .where(afterId === undefined ? undefined : gt(Agreement.id, afterId))
         .orderBy(asc(Agreement.id))
         .limit(Math.min(101, limit));
