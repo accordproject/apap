@@ -150,7 +150,12 @@ export function resolvePublicBaseUrl(): string {
             'is client-controlled, so it could point a served document at an attacker-chosen origin.',
         );
     }
-    return assertAbsoluteHttpsUrl(configured, 'APAP_PUBLIC_BASE_URL');
+    const baseUrl = assertAbsoluteHttpsUrl(configured, 'APAP_PUBLIC_BASE_URL');
+    // Inspect raw delimiters so empty queries and fragments are rejected too.
+    if (configured.includes('?') || configured.includes('#')) {
+        throw new Error('APAP_PUBLIC_BASE_URL must not contain query strings or fragments');
+    }
+    return baseUrl;
 }
 
 /**
