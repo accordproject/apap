@@ -110,7 +110,7 @@ const defaultOperations: Operations = {
 };
 
 function parseInput<T>(schema: z.ZodType<T>, input: unknown, skillId: string): T {
-    const parsed = schema.safeParse(input ?? {});
+    const parsed = schema.safeParse(input === undefined ? {} : input);
     if (!parsed.success) {
         throw new InvalidPayloadError(`Invalid input for A2A skill ${skillId}.`, {
             issues: parsed.error.issues,
