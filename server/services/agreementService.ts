@@ -185,6 +185,34 @@ export function assertAgreementRecordDeletable(existing: AgreementRow): void {
 }
 
 /**
+ * Shared authorized, bounded, stably-ordered query used by both
+ * `listAgreements` (`lookahead = 0`) and `listAgreementsWithHasMore` (`lookahead = 1`).
+ */
+async function queryAgreements(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+    lookahead: 0 | 1 = 0,
+): Promise<{ rows: AgreementRow[]; limit: number }> {
+    await authorize(context, 'agreements:list', { type: 'agreement-collection' });
+    const { db } = context;
+    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
+    const offset = Math.max(0, opts.offset ?? 0);
+    // Stable pagination: without an explicit order, Postgres is free to return
+    // rows in any order between the (limit=50, offset=0) and (limit=50,
+    // offset=50) requests the paged `apap://agreements{?limit,offset}` MCP
+    // resource issues, which can duplicate or skip rows. Mirrors the
+    // asc(Agreement.id) default #225 landed for `listAgreementsPaged` so REST
+    // and MCP page over the same stable order.
+    const rows = await db
+        .select()
+        .from(Agreement)
+        .orderBy(asc(Agreement.id))
+        .limit(limit + lookahead)
+        .offset(offset);
+    return { rows, limit };
+}
+
+/**
  * Replaces: makeApiRequest(`${API_BASE_URL}/agreements`)
  *
  * Bounded on the primitive so callers cannot regress into unbounded reads.
@@ -197,17 +225,24 @@ export async function listAgreements(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
 ): Promise<AgreementRow[]> {
-    await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    const { db } = context;
-    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const offset = Math.max(0, opts.offset ?? 0);
-    // Stable pagination: without an explicit order, Postgres is free to return
-    // rows in any order between the (limit=50, offset=0) and (limit=50,
-    // offset=50) requests the paged `apap://agreements{?limit,offset}` MCP
-    // resource issues, which can duplicate or skip rows. Mirrors the
-    // asc(Agreement.id) default #225 landed for `listAgreementsPaged` so REST
-    // and MCP page over the same stable order.
-    return db.select().from(Agreement).orderBy(asc(Agreement.id)).limit(limit).offset(offset);
+    return (await queryAgreements(context, opts, 0)).rows;
+}
+
+/**
+ * Lists agreements with an exact `hasMore` signal using a `limit + 1` lookahead
+ * query, avoiding false positives when the total row count is an exact multiple
+ * of `limit`. Shares `queryAgreements` with `listAgreements` so authorization,
+ * clamping, and ordering stay in one place.
+ */
+export async function listAgreementsWithHasMore(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+): Promise<{ items: AgreementRow[]; hasMore: boolean }> {
+    const { rows, limit } = await queryAgreements(context, opts, 1);
+    return {
+        items: rows.slice(0, limit),
+        hasMore: rows.length > limit,
+    };
 }
 
 /** Lists rows for resource discovery, with room for one lookahead row. */

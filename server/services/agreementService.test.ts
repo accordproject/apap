@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import {
     listAgreements,
+    listAgreementsWithHasMore,
     listAgreementsPaged,
     getAgreementById,
     getAgreementByUri,
@@ -18,13 +19,14 @@ import {
     AgreementStatusTransitionError,
     AgreementTriggerError,
     InvalidPayloadError,
+    ServiceError,
     TemplateNotFoundError,
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import * as concertoValidationModule from '../handlers/concertovalidation';
 import { DevelopmentPrincipal } from '../auth/types';
-import { createPolicyContext } from './policy';
+import { createPolicyContext, registerAuthorizationPolicy } from './policy';
 
 // convertAgreement pulls in the real template engine and templatebuilder
 // utility; mock both so the service can be exercised without a real
@@ -186,6 +188,72 @@ describe('agreementService', () => {
 
             const result = await listAgreements(context(db));
             expect(result).toEqual([]);
+        });
+    });
+
+    describe('listAgreementsWithHasMore', () => {
+        it('returns hasMore: false when fewer than limit rows exist', async () => {
+            const rows = [agreementRow(1)];
+            db._setReturn(rows);
+
+            const result = await listAgreementsWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: false when row count equals limit (exact multiple)', async () => {
+            const rows = [agreementRow(1), agreementRow(2)];
+            db._setReturn(rows);
+
+            const result = await listAgreementsWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: true and slices off the lookahead row when count exceeds limit', async () => {
+            const rows = [agreementRow(1), agreementRow(2), agreementRow(3)];
+            db._setReturn(rows);
+
+            const result = await listAgreementsWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result.hasMore).toBe(true);
+            expect(result.items).toEqual(rows.slice(0, 2));
+        });
+
+        it('clamps limit to [1, 100] with +1 lookahead and clamps negative offset to 0', async () => {
+            db._setReturn([]);
+
+            await listAgreementsWithHasMore(context(db), { limit: 500, offset: -5 });
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+
+            await listAgreementsWithHasMore(context(db), { limit: 0 });
+            expect(db.limit).toHaveBeenCalledWith(2);
+
+            await listAgreementsWithHasMore(context(db));
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+        });
+
+        it('orders rows deterministically via orderBy', async () => {
+            db._setReturn([]);
+            await listAgreementsWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(db.orderBy).toHaveBeenCalled();
+        });
+
+        it('authorizes agreements:list on agreement-collection before querying', async () => {
+            const denied = new ServiceError('INSUFFICIENT_SCOPE', 403, 'Denied');
+            const authorize = jest.fn(async () => { throw denied; });
+            const restore = registerAuthorizationPolicy({ authorize });
+            const ctx = context(db);
+            try {
+                await expect(listAgreementsWithHasMore(ctx, { limit: 5 })).rejects.toBe(denied);
+                expect(authorize).toHaveBeenCalledWith(
+                    ctx,
+                    'agreements:list',
+                    { type: 'agreement-collection' },
+                );
+                expect(db.select).not.toHaveBeenCalled();
+            } finally {
+                restore();
+            }
         });
     });
 
