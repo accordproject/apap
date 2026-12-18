@@ -157,8 +157,11 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
     const logic: Record<string, any> = db.logic;
     if (logic && logic.codes) {
         logic.codes.forEach((code: any) => {
-           const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
-           zip.addFile(filePath, Buffer.from(code.value || '', 'utf8'));
+            const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
+            const contents = code.encoding === 'BASE64'
+                ? Buffer.from(code.value || '', 'base64')
+                : Buffer.from(code.value || '', 'utf8');
+            zip.addFile(filePath, contents);
         });
     }
 
