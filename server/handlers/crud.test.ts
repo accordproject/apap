@@ -1004,6 +1004,87 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             expect(res.status).toBe(200);
         });
     });
+
+        describe('enum, json/array, and text operator column-type guards', () => {
+        it.each([
+            ['agreementStatus=INVALID'],
+            ['agreementStatus='],
+            ['agreementStatus=!=INVALID'],
+            ['agreementStatus=%3E%3DDRAFT'],
+            ['agreementStatus=%3CDRAFT'],
+        ])('rejects invalid enum filter GET /agreements?%s with 400 before building SQL', async (query) => {
+            const res = await request(app).get(`/agreements?${query}`);
+
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({
+                error: {
+                    code: 'INVALID_QUERY_PARAMETER',
+                    message: 'Invalid value for query parameter "agreementStatus": expected one of: DRAFT, SIGNING, COMPLETED, SUPERSEDED',
+                    details: { parameter: 'agreementStatus' },
+                },
+            });
+            expect(capturedWhereClauses).toHaveLength(0);
+        });
+
+        it.each([
+            ['agreementStatus=DRAFT', '"agreement_status" = $1', ['DRAFT']],
+            ['agreementStatus=!=DRAFT', '"agreement_status" != $1', ['DRAFT']],
+            ['agreementStatus=%3C%3ECOMPLETED', '"agreement_status" <> $1', ['COMPLETED']],
+            ['agreementStatus=null', '"agreement_status" IS NULL', []],
+        ])('allows valid enum filter GET /agreements?%s', async (query, expectedSql, expectedParams) => {
+            const res = await request(app).get(`/agreements?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual(expectedParams);
+        });
+
+        it.each([
+            ['/agreements', 'data=foo', 'data'],
+            ['/agreements', 'data=%3E%3D1', 'data'],
+            ['/templates', 'keywords=bar', 'keywords'],
+            ['/templates', 'keywords=!=bar', 'keywords'],
+        ])('rejects non-null scalar filter GET %s?%s on JSON/array column with 400', async (path, query, parameter) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({
+                error: {
+                    code: 'INVALID_QUERY_PARAMETER',
+                    message: `Invalid value for query parameter "${parameter}": expected null`,
+                    details: { parameter },
+                },
+            });
+            expect(capturedWhereClauses).toHaveLength(0);
+        });
+
+        it.each([
+            ['/agreements', 'data=null', '"data" IS NULL'],
+            ['/templates', 'keywords=null', '"keywords" IS NULL'],
+        ])('preserves IS NULL for GET %s?%s on JSON/array column', async (path, query, expectedSql) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual([]);
+        });
+
+        it.each([
+            ['version=%3E%3D1', '"version" >= $1', ['1']],
+            ['version=%3C2.0', '"version" < $1', ['2.0']],
+            ['author=!=true', '"author" != $1', ['true']],
+        ])('keeps numeric-looking and boolean-looking operator operands as strings on text columns: ?%s', async (query, expectedSql, expectedParams) => {
+            const res = await request(app).get(`/templates?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual(expectedParams);
+        });
+    });
+    
 });
 
 function createRequest(query: Request['query']): Request {
