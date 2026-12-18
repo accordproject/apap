@@ -5,6 +5,7 @@ import {
     getAgreementById,
     getAgreementByUri,
     convertAgreement,
+    createAgreementDrafter,
     triggerAgreement,
     assertAgreementRecordMutable,
     templateUriFromReference,
@@ -837,6 +838,41 @@ describe('agreementService', () => {
             txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
 
             await expect(triggerAgreement(context(txDb), 1, requestBody)).rejects.toThrow(InvalidPayloadError);
+        });
+    });
+
+    describe('createAgreementDrafter', () => {
+        beforeEach(() => {
+            (templateFromDatabase as jest.Mock).mockReset();
+            (TemplateArchiveProcessor as jest.Mock).mockReset();
+        });
+
+        it('resolves template and compiles TemplateArchiveProcessor once across multiple draft calls', async () => {
+            const agreement = agreementRow(1, {
+                template: 'ap://demo@1.0.0#hash',
+                templateHash: null,
+                data: { $class: 'org.example.Model', value: 1 },
+            });
+            const tplRow = { id: 10, uri: 'ap://demo@1.0.0#hash', hash: 'hash' };
+            const draftMock = jest.fn<any>()
+                .mockResolvedValueOnce('probe-1')
+                .mockResolvedValueOnce('probe-2')
+                .mockResolvedValueOnce('live');
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({ id: 'apTpl' });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => ({ draft: draftMock }));
+
+            const db = createMockDb();
+            db._setReturn([tplRow]);
+
+            const draft = await createAgreementDrafter(context(db), agreement);
+            expect(await draft('markdown', '2000-01-01T00:00:00.000Z')).toBe('probe-1');
+            expect(await draft('markdown', '2040-06-15T12:34:56.789Z')).toBe('probe-2');
+            expect(await draft('markdown')).toBe('live');
+
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(templateFromDatabase).toHaveBeenCalledTimes(1);
+            expect(TemplateArchiveProcessor).toHaveBeenCalledTimes(1);
+            expect(draftMock).toHaveBeenCalledTimes(3);
         });
     });
 
