@@ -536,22 +536,38 @@ export const getServer = (context: PolicyContext) => {
     server.registerTool(
         "trigger-agreement",
         {
-            description: `Sends JSON data (as a string) to an existing agreement, evaluating the logic of the agreement against the input data.
+            description: `Sends a JSON request object (or JSON string) to an existing agreement, evaluating the logic of the agreement against the input data.
 The schema for the JSON object must be one of the transaction types which extend 'Request' defined in the model for the agreement's template.
 Refer to the agreement's template model to determine which fields are required or optional.`,
-            inputSchema: { agreementId: z.string(), payload: z.string() } as any,
+            inputSchema: {
+                agreementId: z.string(),
+                payload: z.union([z.record(z.string(), z.unknown()), z.string()]),
+            } as any,
+            annotations: {
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: false,
+            },
         },
-        async ({ agreementId, payload }: { agreementId: string; payload: string }): Promise<CallToolResult> => {
+        async ({ agreementId, payload }: { agreementId: string; payload: Record<string, unknown> | string }): Promise<CallToolResult> => {
             const id = parseIntegerId(agreementId);
             if (id === undefined) {
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
             }
-            let parsedPayload: unknown;
-            try {
-                parsedPayload = JSON.parse(payload);
-            } catch {
+            let parsedPayload: unknown = payload;
+            if (typeof payload === 'string') {
+                try {
+                    parsedPayload = JSON.parse(payload);
+                } catch {
+                    return serviceErrorToCallToolResult(
+                        new InvalidPayloadError('Payload must be valid JSON', { agreementId }),
+                    );
+                }
+            }
+            if (typeof parsedPayload !== 'object' || parsedPayload === null || Array.isArray(parsedPayload)) {
                 return serviceErrorToCallToolResult(
-                    new InvalidPayloadError('Payload must be valid JSON', { agreementId }),
+                    new InvalidPayloadError('Payload must be a JSON object', { agreementId }),
                 );
             }
             try {
