@@ -45,6 +45,14 @@ export class ServiceError extends Error {
     }
 }
 
+/** Raised when server configuration is invalid, not client input. */
+export class InvalidConfigurationError extends ServiceError {
+    constructor(message: string) {
+        super('INVALID_CONFIGURATION', 500, message);
+        this.name = 'InvalidConfigurationError';
+    }
+}
+
 /** A duplicate reported by a CRUD router configured with a server-owned resource type. */
 export class DuplicateResourceError extends ServiceError implements ClientSafeError {
     public readonly clientSafe = true as const;
