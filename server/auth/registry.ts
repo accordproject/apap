@@ -24,9 +24,13 @@ const BUILT_IN_CONFIG_FIELD: Readonly<Record<string, keyof A2AConfig>> = {
     hs256: 'hs256',
 };
 
+function normalizeAdapterName(name: string): string {
+    return name.trim().toLowerCase();
+}
+
 /** Registers an adapter without requiring a patch to APAP core. */
 export function registerAdapter(name: string, factory: AuthAdapterFactory): void {
-    const normalized = name.trim().toLowerCase();
+    const normalized = normalizeAdapterName(name);
     if (!normalized) throw new Error('Auth adapter name cannot be empty.');
     if (factories.has(normalized)) throw new Error(`Auth adapter already registered: ${normalized}`);
     factories.set(normalized, factory);
@@ -37,7 +41,8 @@ export function registeredAdapterNames(): string[] {
 }
 
 export function createAuthAdapter(config: A2AConfig): AuthAdapter {
-    const factory = factories.get(config.authAdapter);
+    const normalized = normalizeAdapterName(config.authAdapter);
+    const factory = factories.get(normalized);
     if (!factory) {
         throw new Error(
             `A2A configuration error: unknown AUTH_ADAPTER "${config.authAdapter}". ` +
@@ -48,7 +53,7 @@ export function createAuthAdapter(config: A2AConfig): AuthAdapter {
         isProduction: config.isProduction,
         publicBaseUrl: config.publicBaseUrl,
     };
-    const field = BUILT_IN_CONFIG_FIELD[config.authAdapter];
+    const field = BUILT_IN_CONFIG_FIELD[normalized];
     const adapterConfig = field ? config[field] : undefined;
     return factory(adapterConfig, env);
 }
