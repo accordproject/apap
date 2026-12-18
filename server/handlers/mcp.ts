@@ -655,6 +655,10 @@ export const transports: Record<string, NodeStreamableHTTPServerTransport> = Obj
 
 export const sessionLastActivity: Record<string, number> = Object.create(null);
 
+// Initializations reserve capacity before the transport is added to `transports`.
+// This closes the race where concurrent requests all pass the active-session check.
+let pendingSessionInitializations = 0;
+
 const MAX_TIMEOUT_MS = 2147483647; // Node.js max 32-bit signed integer for timers
 
 export const parseEnvMs = (val: string | undefined, defaultValue: number): number => {
@@ -809,6 +813,7 @@ const router = express.Router();
  * a new transport during MCP initialization requests, and rejects invalid session usage.
  */
 router.all('/mcp', async (req: Request, res: Response) => {
+    let releaseSessionReservation: (() => void) | undefined;
     // Structured log without PII
     console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
 
@@ -852,9 +857,9 @@ router.all('/mcp', async (req: Request, res: Response) => {
         } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
             evictExpiredSessions();
             const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
-            const activeSessions = Object.keys(transports).length;
-            if (activeSessions >= maxSessions) {
-                console.warn({ type: 'mcp_session_limit_reached', activeSessions, maxSessions });
+            const activeAndPendingSessions = Object.keys(transports).length + pendingSessionInitializations;
+            if (activeAndPendingSessions >= maxSessions) {
+                console.warn({ type: 'mcp_session_limit_reached', activeSessions: activeAndPendingSessions, maxSessions });
                 res.status(503).json({
                     jsonrpc: '2.0',
                     error: {
@@ -866,12 +871,24 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 return;
             }
 
+            // Reserve synchronously before any async setup so overlapping
+            // initialize requests cannot all claim the same remaining slot.
+            pendingSessionInitializations += 1;
+            let reservationHeld = true;
+            releaseSessionReservation = () => {
+                if (reservationHeld) {
+                    pendingSessionInitializations -= 1;
+                    reservationHeld = false;
+                }
+            };
+
             const eventStore = new InMemoryEventStore();
             transport = new NodeStreamableHTTPServerTransport({
                 sessionIdGenerator: () => (crypto as any).randomUUID(),
                 eventStore, // Enable resumability
                 onsessioninitialized: (sessionId) => {
                     // Store the transport by session ID when session is initialized
+                    releaseSessionReservation?.();
                     console.log({ type: 'streamable_http_session_initialized', sessionId });
                     transports[sessionId] = transport;
                     sessionLastActivity[sessionId] = Date.now();
@@ -881,6 +898,7 @@ router.all('/mcp', async (req: Request, res: Response) => {
 
             // Set up onclose handler to clean up transport when closed
             transport.onclose = () => {
+                releaseSessionReservation?.();
                 const sid = transport.sessionId;
                 if (sid) {
                     delete transports[sid];
@@ -916,6 +934,7 @@ router.all('/mcp', async (req: Request, res: Response) => {
         await transport.handleRequest(req, res, req.body);
         console.log({ type: 'transport_handled_request' });
     } catch (error) {
+        releaseSessionReservation?.();
         console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
         if (!res.headersSent) {
             res.status(500).json({

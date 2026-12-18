@@ -59,7 +59,7 @@ import {
 } from './concertoSerialization';
 import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
-import { ProtocolError, ProtocolErrorCode, InMemoryTransport } from '@modelcontextprotocol/server';
+import { ProtocolError, ProtocolErrorCode, InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
 import { validateAgreementBody } from '../services/agreementService';
 import {
     AgreementConversionError,
@@ -940,6 +940,87 @@ describe('MCP Handler', () => {
                 id: 99,
             });
             expect(Object.keys(transports)).toEqual(['existing-session']);
+        });
+
+        it('reserves capacity while an initialize request is in progress', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+
+            let signalFirstConnect!: () => void;
+            const firstConnectStarted = new Promise<void>((resolve) => {
+                signalFirstConnect = resolve;
+            });
+            let releaseFirstConnect!: () => void;
+            const firstConnectGate = new Promise<void>((resolve) => {
+                releaseFirstConnect = resolve;
+            });
+            const originalConnect = (McpServer.prototype as any).connect;
+            let connectCalls = 0;
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect').mockImplementation(async function (this: any, ...args: any[]) {
+                connectCalls += 1;
+                if (connectCalls === 1) {
+                    signalFirstConnect();
+                    await firstConnectGate;
+                } else {
+                    releaseFirstConnect();
+                }
+                return originalConnect.apply(this, args);
+            });
+
+            const initialize = () => request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 101,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+                });
+
+            try {
+                const firstRequest = initialize().then((response) => response);
+                await firstConnectStarted;
+
+                // The first request is paused before registering a transport.
+                // Its reservation must still make this second request hit the cap.
+                const secondResponse = await initialize();
+                expect(secondResponse.status).toBe(503);
+
+                releaseFirstConnect();
+                const firstResponse = await firstRequest;
+                expect(firstResponse.status).toBe(200);
+                expect(firstResponse.headers['mcp-session-id']).toBe('test-session-123');
+                expect(Object.keys(transports)).toHaveLength(1);
+                expect(connectCalls).toBe(1);
+            } finally {
+                releaseFirstConnect();
+                connectSpy.mockRestore();
+            }
+        });
+
+        it('releases a session reservation when server connection fails', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect').mockRejectedValueOnce(new Error('connection failed'));
+            const initialize = () => request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 102,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+                });
+
+            try {
+                const failedResponse = await initialize();
+                expect(failedResponse.status).toBe(500);
+
+                connectSpy.mockRestore();
+                const retryResponse = await initialize();
+                expect(retryResponse.status).toBe(200);
+                expect(Object.keys(transports)).toHaveLength(1);
+            } finally {
+                connectSpy.mockRestore();
+            }
         });
 
         it('evicts expired sessions before rejecting at MCP_MAX_SESSIONS', async () => {
