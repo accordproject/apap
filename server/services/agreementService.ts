@@ -407,6 +407,27 @@ export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
 export type ConversionFormat = (typeof SUPPORTED_CONVERSION_FORMATS)[number];
 
 /**
+ * Deserializes a Concerto JSON scalar string (`Agreement.data` or `Agreement.state`)
+ * into a plain object for `@accordproject/template-engine`. Pre-existing object values
+ * pass through unchanged.
+ */
+function parseAgreementJsonObject(value: unknown, fieldName: 'data' | 'state'): unknown {
+    if (typeof value !== 'string') {
+        return value;
+    }
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(value);
+    } catch {
+        throw new Error(`Invalid JSON string for Agreement.${fieldName}`);
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new Error(`Agreement.${fieldName} must deserialize to a JSON object`);
+    }
+    return parsed;
+}
+
+/**
  * Validates that a conversion target format is supported by APAP ('html' or 'markdown').
  * Throws InvalidPayloadError (HTTP 400) before any DB lookup or template execution.
  */
@@ -444,7 +465,8 @@ export async function convertAgreement(
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
     const processor = new TemplateArchiveProcessor(apTemplate);
     try {
-        return await processor.draft(agreement.data, format, {}, currentTime);
+        const agreementData = parseAgreementJsonObject(agreement.data, 'data');
+        return await processor.draft(agreementData, format, {}, currentTime);
     } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         throw new AgreementConversionError(agreementId, format, reason);
@@ -494,12 +516,15 @@ export async function triggerAgreement(
 
         let triggerResult;
         try {
+            const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
             let currentState = lockedAgreement.state;
             if (currentState == null) {
-                const initResult = await processor.init(lockedAgreement.data);
+                const initResult = await processor.init(agreementData);
                 currentState = initResult.state;
+            } else {
+                currentState = parseAgreementJsonObject(currentState, 'state');
             }
-            triggerResult = await processor.trigger(lockedAgreement.data, requestBody, currentState);
+            triggerResult = await processor.trigger(agreementData, requestBody, currentState);
         } catch (err) {
             const reason = err instanceof Error ? err.message : String(err);
             throw new AgreementTriggerError(String(agreementId), reason);
