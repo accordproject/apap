@@ -139,19 +139,74 @@ A shared agreement-creation service is a prerequisite, not an automatic
 opt-in: adding the skill remains a separate maintainer decision because it
 introduces a higher-impact write capability and authorization scope.
 
-## Task ownership
+## Task ownership and storage
 
-The SDK's in-memory task store is scoped by authenticated principal. The owner
-key encodes the `(orgId, sub)` tuple unambiguously as `JSON.stringify([orgId ??
-null, sub])`, so principals whose fields could concatenate to the same string
-(`{orgId: 'acme', sub: 'agent'}` and `{sub: 'acme:agent'}`) never share a
-bucket. The store is process-local, so tasks do not survive restarts and are not
-shared across replicas. It also has no retention or capacity limit: every task,
-including its request history and result artifact, stays in memory until the
-process restarts, so memory grows with request volume even on a single
-instance. This is a known and accepted limitation of this release, as the spec
-defers a custom `TaskStore`. A persistent, bounded task store is required
-before long-running or horizontally scaled deployments.
+Task ownership is scoped by the SDK tenant namespace and authenticated
+principal. The owner key encodes `(orgId, sub)` using
+`JSON.stringify([orgId ?? null, sub])`.
+
+The default in-memory store remains process-local and unbounded.
+To retain task history and artifacts across application instances,
+configure the PostgreSQL-backed TaskStore.
+
+### PostgreSQL configuration
+
+Apply the database migrations from `server/` before enabling this backend:
+
+```bash
+npm run db:migrate
+```
+
+Use the existing PostgreSQL connection configuration and set:
+
+```dotenv
+A2A_TASK_STORE=postgres
+A2A_TASK_STORE_MAX_TASKS=1000
+A2A_TASK_STORE_MAX_PAYLOAD_BYTES=1048576
+A2A_TASK_STORE_RETENTION_MS=86400000
+```
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| A2A_TASK_STORE | memory | memory or postgres |
+| A2A_TASK_STORE_MAX_TASKS | 1000 | Global persisted task count |
+| A2A_TASK_STORE_MAX_PAYLOAD_BYTES | 1048576 | Maximum serialized task size |
+| A2A_TASK_STORE_RETENTION_MS | 86400000 | Terminal task retention in milliseconds |
+
+Storage limits must be positive safe integers. The PostgreSQL backend
+rejects new tasks when capacity is exhausted and permits updates to
+existing tasks subject to the payload limit.
+
+Expired terminal tasks are hidden from retrieval and removed during
+writes. Non-terminal tasks are not automatically evicted. Operators must
+monitor abandoned tasks and global capacity. These limits do not impose
+a physical disk-space quota.
+
+Use identical storage settings across instances sharing the database.
+Task isolation is enforced by application queries, not PostgreSQL RLS.
+The unauthenticated development adapter does not distinguish callers.
+Use authenticated, authorized deployments for private task data.
+
+Task payloads include request history and artifacts. Apply appropriate
+database access controls, backup protection and retention policies.
+
+### Execution limitations
+
+Initial task admission must succeed before a new agreement operation
+can execute. A storage failure after execution does not imply that
+the agreement operation was rolled back. Storage errors identify the
+task where available and warn callers to check task and agreement
+state before retrying.
+
+Persistent storage does not provide distributed execution locks,
+automatic recovery of interrupted tasks, transactional coupling with
+agreement mutations, or exactly-once execution.
+
+Do not use this backend as evidence that non-idempotent operations
+are safe to retry or execute concurrently across replicas.
+
+The migration also reconciles the existing missing
+AGREEMENT_LEGAL_CONTEXT value in the FeatureType enum.
 
 ## Trigger delivery semantics
 

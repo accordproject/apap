@@ -162,3 +162,39 @@ jobs:
           RESET ROLE;
           DROP TABLE _rls_smoke;
           SQL
+
+      - name: Qualify persistent A2A TaskStore on PostgreSQL 18
+        working-directory: server
+        shell: bash
+        env:
+          PGPASSWORD: 1baddeed
+          APAP_TASKSTORE_DISPOSABLE: '1'
+        run: |
+          set -euo pipefail
+          export APAP_TASKSTORE_EVIDENCE="$RUNNER_TEMP/apap-taskstore"
+          mkdir -p "$APAP_TASKSTORE_EVIDENCE"
+
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE apap_test LOGIN PASSWORD 'taskstore-ci';
+          CREATE DATABASE apap_fresh OWNER apap_test;
+          CREATE DATABASE apap_push OWNER apap_test;
+          CREATE DATABASE apap_upgrade OWNER apap_test;
+          SQL
+
+          export POSTGRES_URL=postgresql://apap_test:taskstore-ci@127.0.0.1:5432/apap_fresh
+          npm run db:migrate
+
+          export POSTGRES_URL=postgresql://apap_test:taskstore-ci@127.0.0.1:5432/apap_push
+          npx drizzle-kit push --config drizzle.config.ts
+
+          export POSTGRES_URL=postgresql://apap_test:taskstore-ci@127.0.0.1:5432/apap_fresh
+          npm run build
+          node scripts/taskstore-qualification.cjs
+
+      - name: Archive TaskStore qualification results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskstore-qualification
+          path: ${{ runner.temp }}/apap-taskstore/
+          if-no-files-found: ignore

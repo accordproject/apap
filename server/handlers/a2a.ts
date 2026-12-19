@@ -4,6 +4,7 @@ import {
     DefaultRequestHandler,
     InMemoryTaskStore,
     type ServerCallContext,
+    type TaskStore,
 } from '@a2a-js/sdk/server';
 import { agentCardHandler, jsonRpcHandler } from '@a2a-js/sdk/server/express';
 import type { Database } from '../db/client';
@@ -12,6 +13,7 @@ import { authenticatedUserBuilder, createA2AAuthMiddleware } from '../auth/middl
 import type { AuthAdapter, Principal } from '../auth/types';
 import { composeAgentCardSafely } from '../a2a/agentCard';
 import { ApapAgentExecutor } from '../a2a/executor';
+import { PostgresTaskStore } from '../a2a/postgresTaskStore';
 import { ApapA2AService } from '../services/a2aService';
 
 export interface A2AComponents {
@@ -23,6 +25,7 @@ export interface A2AComponents {
 
 export interface A2AComponentOverrides {
     service?: ApapA2AService;
+    taskStore?: TaskStore;
 }
 
 /**
@@ -59,8 +62,12 @@ export function createA2AComponents(
 
     const initialCard = composeAgentCardSafely(config, adapter);
     const service = overrides.service ?? new ApapA2AService();
-    const executor = new ApapAgentExecutor(db, service);
-    const taskStore = new InMemoryTaskStore(resolvePrincipalOwner);
+    const persistentStore = overrides.taskStore ??
+        (config.taskStore === 'postgres'
+            ? new PostgresTaskStore(db, resolvePrincipalOwner, config.taskStoreOptions)
+            : undefined);
+    const taskStore = persistentStore ?? new InMemoryTaskStore(resolvePrincipalOwner);
+    const executor = new ApapAgentExecutor(db, service, persistentStore);
     const requestHandler = new DefaultRequestHandler(initialCard, taskStore, executor);
 
     const router = express.Router();
