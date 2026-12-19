@@ -1,3 +1,4 @@
+import './retrievers/allowlist';
 import { MODEL } from '../db/schema';
 import { ValidationResult } from './crud';
 import { Factory, ModelManager, Serializer } from '@accordproject/concerto-core';

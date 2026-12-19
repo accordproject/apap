@@ -1,5 +1,11 @@
-import { assertAllowedUrl, installHttpFileLoaderGuard } from './allowlist';
-import { HTTPFileLoader } from '@accordproject/concerto-util';
+import {
+    assertAllowedUrl,
+    HTTP_FILE_LOADER_TIMEOUT_MS,
+    installHttpFileLoaderGuard,
+    MAX_EXTERNAL_MODEL_BYTES,
+} from './allowlist';
+import { GitHubFileLoader, HTTPFileLoader } from '@accordproject/concerto-util';
+import { jest } from '@jest/globals';
 
 describe('assertAllowedUrl SSRF guard', () => {
     it('accepts valid https URLs from models.accordproject.org', () => {
@@ -85,9 +91,41 @@ describe('assertAllowedUrl SSRF guard', () => {
         expect(() => assertAllowedUrl('https://raw.githubusercontent.com/malicious-user/repo/main/exploit.cta'))
             .toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
     });
+
+    it('rejects literal and percent-encoded path traversal segments across allowlisted hosts', () => {
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/%2e%2e/evil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/.%2E/evil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/..%2fevil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/%252e%252e/evil/repo/main/exploit.cta'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+        expect(() => assertAllowedUrl('https://models.accordproject.org/a%2fb/model.cto'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+        expect(() => assertAllowedUrl('https://models.accordproject.org/a%5cb/model.cto'))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+    });
+
+    it('allows normal percent-encoded characters such as spaces in paths', () => {
+        const result = assertAllowedUrl('https://templates.accordproject.org/my%20template@1.0.0.cta');
+        expect(result.pathname).toBe('/my%20template@1.0.0.cta');
+    });
 });
 
 describe('installHttpFileLoaderGuard', () => {
+    let originalFetch: typeof globalThis.fetch;
+
+    beforeEach(() => {
+        originalFetch = globalThis.fetch;
+    });
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
     it('is idempotent and marks prototype as patched', () => {
         expect((HTTPFileLoader.prototype as any).__apap_allowlist_patched).toBe(true);
         const originalFn = HTTPFileLoader.prototype.load;
@@ -105,5 +143,125 @@ describe('installHttpFileLoaderGuard', () => {
         const loader = new HTTPFileLoader((name, text) => text);
         await expect(loader.load('http://127.0.0.1:8080/model.cto', {}))
             .rejects.toThrow('Invalid URI scheme. Only https is allowed.');
+    });
+
+    it('blocks GitHubFileLoader traversal attempts before calling fetch', async () => {
+        const fetchMock = jest.fn();
+        globalThis.fetch = fetchMock as any;
+        const loader = new GitHubFileLoader((_name, text) => text);
+
+        await expect(loader.load('github://accordproject/..%2fattacker/repo/main/model.cto', {}))
+            .rejects.toThrow('SSRF Prevention: Path traversal is not allowed.');
+        await expect(loader.load('github://accordproject/%2e%2e/attacker/repo/main/model.cto', {}))
+            .rejects.toThrow('SSRF Prevention: Only official accordproject GitHub repositories are allowed.');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('enforces redirect: error and AbortSignal on HTTPFileLoader.load', async () => {
+        const fetchMock = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => 'namespace org.test@1.0.0',
+        });
+        globalThis.fetch = fetchMock;
+        const loader = new HTTPFileLoader((name, text) => ({ name, text }));
+
+        const result = await loader.load('https://models.accordproject.org/test/model.cto', {
+            redirect: 'follow',
+        } as any);
+
+        expect(result).toEqual({
+            name: '@models.accordproject.org.test.model.cto',
+            text: 'namespace org.test@1.0.0',
+        });
+        expect(fetchMock).toHaveBeenCalledWith(
+            'https://models.accordproject.org/test/model.cto',
+            expect.objectContaining({
+                method: 'GET',
+                redirect: 'error',
+                signal: expect.any(AbortSignal),
+            }),
+        );
+    });
+
+    it('rejects 302 redirect responses from HTTPFileLoader.load', async () => {
+        globalThis.fetch = jest.fn<any>().mockResolvedValue({
+            ok: false,
+            status: 302,
+            headers: new Headers(),
+        });
+        const loader = new HTTPFileLoader((_name, text) => text);
+
+        await expect(loader.load('https://models.accordproject.org/redirect.cto', {}))
+            .rejects.toThrow('HTTP request failed with status: 302');
+    });
+
+    it('aborts stalled HTTPFileLoader.load requests after the timeout', async () => {
+        jest.useFakeTimers();
+        globalThis.fetch = jest.fn((_url: string, options: any) => {
+            return new Promise((_resolve, reject) => {
+                options.signal.addEventListener('abort', () => {
+                    const abortError = new Error('The operation was aborted');
+                    abortError.name = 'AbortError';
+                    reject(abortError);
+                });
+            });
+        }) as any;
+
+        const loader = new HTTPFileLoader((_name, text) => text);
+        const promise = loader.load('https://models.accordproject.org/slow.cto', {});
+        jest.advanceTimersByTime(HTTP_FILE_LOADER_TIMEOUT_MS + 1);
+
+        await expect(promise).rejects.toThrow('The operation was aborted');
+    });
+
+    it('rejects HTTPFileLoader.load responses exceeding the 1MB Content-Length limit', async () => {
+        globalThis.fetch = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-length': String(MAX_EXTERNAL_MODEL_BYTES + 1) }),
+            text: async () => 'small',
+        });
+        const loader = new HTTPFileLoader((_name, text) => text);
+
+        await expect(loader.load('https://models.accordproject.org/huge.cto', {}))
+            .rejects.toThrow('Model file exceeds the 1MB size limit.');
+    });
+
+    it('cancels and rejects oversized streamed responses in HTTPFileLoader.load', async () => {
+        const cancelMock = jest.fn().mockResolvedValue(undefined as never);
+        const oversizedChunk = new Uint8Array(MAX_EXTERNAL_MODEL_BYTES + 1);
+        globalThis.fetch = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            body: {
+                getReader() {
+                    return {
+                        read: async () => ({ done: false, value: oversizedChunk }),
+                        cancel: cancelMock,
+                    };
+                },
+            },
+        });
+        const loader = new HTTPFileLoader((_name, text) => text);
+
+        await expect(loader.load('https://models.accordproject.org/huge-stream.cto', {}))
+            .rejects.toThrow('Model file exceeds the 1MB size limit during download.');
+        expect(cancelMock).toHaveBeenCalled();
+    });
+
+    it('rejects oversized .text() fallback responses in HTTPFileLoader.load', async () => {
+        globalThis.fetch = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => 'a'.repeat(MAX_EXTERNAL_MODEL_BYTES + 1),
+        });
+        const loader = new HTTPFileLoader((_name, text) => text);
+
+        await expect(loader.load('https://models.accordproject.org/huge-text.cto', {}))
+            .rejects.toThrow('Model file exceeds the 1MB size limit.');
     });
 });
