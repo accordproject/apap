@@ -160,6 +160,10 @@ When Drizzle studio has launched you can connect using: https://local.drizzle.st
 
 The API is mounted at the `/` root path and can be accessed via cURL (or Postman/Insomnia or similar).
 
+REST JSON request bodies are limited to 10 MB, matching the raw `.cta` upload
+limit on `POST /templates/archive`; larger requests receive HTTP `413`. The
+A2A endpoint has its own 1 MB limit (see [A2A configuration](docs/a2a.md)).
+
 ## Getting Capabilities of the Server
 
 Callers should call the `/capabilities` route to get the capabilities of an APAP server (including the RI):
