@@ -10,6 +10,7 @@ import {
     assertAgreementRecordMutable,
     templateUriFromReference,
     normalizeAgreementTemplateReference,
+    templateUriCandidates,
 } from './agreementService';
 import {
     AgreementConversionError,
@@ -137,6 +138,54 @@ describe('templateUriFromReference', () => {
     it('keeps a # inside the identifier', () => {
         expect(templateUriFromReference('resource:ns.Template#https://x.org/t#frag'))
             .toBe('https://x.org/t#frag');
+    });
+});
+
+describe('templateUriCandidates', () => {
+    const prefix = 'resource:org.accordproject.protocol@1.0.0.Template#';
+
+    it('returns full and stripped forms for resource-prefixed Template URIs (README / export-template.js)', () => {
+        expect(templateUriCandidates(`${prefix}dan2`)).toEqual([
+            `${prefix}dan2`,
+            'dan2',
+        ]);
+        expect(templateUriCandidates(`${prefix}latedeliveryandpenalty-typescript`)).toEqual([
+            `${prefix}latedeliveryandpenalty-typescript`,
+            'latedeliveryandpenalty-typescript',
+        ]);
+    });
+
+    it('covers bare, unencoded, encodeURIComponent, and encodeURI forms for bare escaped URIs', () => {
+        const bare = 'https://example.org/a%20b.cta?x=a%2Fb';
+        expect(templateUriCandidates(bare)).toEqual([
+            bare,
+            `${prefix}${bare}`,
+            `${prefix}${encodeURIComponent(bare)}`,
+            `${prefix}${encodeURI(bare)}`,
+        ]);
+    });
+
+    it('covers encoded and unencoded fragments when a resource reference contains special characters', () => {
+        expect(templateUriCandidates(`${prefix}my%20tpl`)).toEqual([
+            `${prefix}my%20tpl`,
+            'my tpl',
+            `${prefix}my tpl`,
+        ]);
+        expect(templateUriCandidates(`${prefix}my tpl`)).toEqual([
+            `${prefix}my tpl`,
+            'my tpl',
+            `${prefix}my%20tpl`,
+        ]);
+    });
+
+    it('handles literal %, missing fragment, and empty/null values without throwing', () => {
+        expect(templateUriCandidates('resource:ns.Template#https://x.org/100%-done')).toContain(
+            'https://x.org/100%-done',
+        );
+        expect(templateUriCandidates('resource:ns.Template')).toEqual(['resource:ns.Template']);
+        expect(templateUriCandidates('')).toEqual([]);
+        expect(templateUriCandidates(null)).toEqual([]);
+        expect(templateUriCandidates(undefined)).toEqual([]);
     });
 });
 
@@ -310,8 +359,68 @@ describe('agreementService', () => {
             (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: draftMock }));
 
             await expect(convertAgreement(context(convertDb), 1, 'html')).resolves.toBe('drafted');
-            // The `where(eq(Template.uri, templateUri))` call sees the trimmed URI.
+            // The template query matches the stripped URI alongside the full relationship.
             expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(template);
+        });
+
+        it('resolves a template stored with its full resource:{ns}#{name} URI (README / export-template.js)', async () => {
+            const { PgDialect } = require('drizzle-orm/pg-core');
+            const dialect = new PgDialect();
+            const prefixedUri = 'resource:org.accordproject.protocol@1.0.0.Template#latedeliveryandpenalty-typescript';
+            const agreement = agreementRow(1, {
+                data: { bar: 1 },
+                template: prefixedUri,
+                templateHash: null,
+            });
+            const template = { id: 7, uri: prefixedUri, hash: null as string | null };
+            const convertDb = twoCallDb([agreement], [template]);
+
+            const templateBuilder = require('../handlers/templatebuilder');
+            templateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+
+            const { TemplateArchiveProcessor } = require('@accordproject/template-engine');
+            const draftMock = jest.fn<any>().mockResolvedValue('drafted-resource-template');
+            (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: draftMock }));
+
+            await expect(convertAgreement(context(convertDb), 1, 'html')).resolves.toBe('drafted-resource-template');
+            expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(template);
+
+            const compiled = dialect.sqlToQuery(convertDb.where.mock.calls[1][0]);
+            expect(compiled.params).toEqual([
+                prefixedUri,
+                'latedeliveryandpenalty-typescript',
+            ]);
+        });
+
+        it('prefers the exact matching Template.uri when both prefixed and bare rows exist', async () => {
+            const prefixedUri = 'resource:org.accordproject.protocol@1.0.0.Template#dan2';
+            const agreement = agreementRow(1, {
+                data: { bar: 1 },
+                template: prefixedUri,
+                templateHash: null,
+            });
+            const bareRow = { id: 1, uri: 'dan2' };
+            const exactRow = { id: 2, uri: prefixedUri };
+            const convertDb = twoCallDb([agreement], [bareRow, exactRow]);
+
+            const templateBuilder = require('../handlers/templatebuilder');
+            templateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+
+            const { TemplateArchiveProcessor } = require('@accordproject/template-engine');
+            (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: jest.fn<any>().mockResolvedValue('ok') }));
+
+            await expect(convertAgreement(context(convertDb), 1, 'html')).resolves.toBe('ok');
+            expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(exactRow);
+        });
+
+        it('throws TemplateNotFoundError without querying Template when template reference is empty', async () => {
+            const agreement = agreementRow(1, { template: '', templateHash: null });
+            const convertDb = twoCallDb([agreement], []);
+
+            await expect(convertAgreement(context(convertDb), 1, 'html')).rejects.toThrow(
+                TemplateNotFoundError,
+            );
+            expect(convertDb.select).toHaveBeenCalledTimes(1);
         });
 
         it('throws TemplateNotFoundError when the referenced template is missing', async () => {
@@ -838,6 +947,50 @@ describe('agreementService', () => {
             txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
 
             await expect(triggerAgreement(context(txDb), 1, requestBody)).rejects.toThrow(InvalidPayloadError);
+        });
+
+        it('executes triggerAgreement when template row uses resource:{ns}#{name} URI', async () => {
+            const resourceUri = 'resource:org.accordproject.protocol@1.0.0.Template#dan2';
+            const agreement = agreementRow(1, {
+                template: resourceUri,
+                templateHash: null,
+                data: { $class: 'org.example.Model' },
+                state: { $class: 'org.example.State' },
+            });
+            const template = { id: 5, uri: resourceUri, hash: null as string | null };
+            const apTemplate = {
+                getRequestTypes: () => ['org.example.ReqB'],
+                getModelManager: () => ({ id: 'mmResource' }),
+            };
+            const processor = {
+                init: jest.fn(),
+                trigger: jest.fn<any>().mockResolvedValue({ response: 'ok', state: { $class: 'org.example.State', n: 1 } }),
+            };
+
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValueOnce(apTemplate);
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementationOnce(() => processor);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const selectQueue = [[agreement], [template], [agreement]];
+            const txDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
+
+            const result = await triggerAgreement(context(txDb), 1, requestBody);
+
+            expect(result).toEqual({ response: 'ok', state: { $class: 'org.example.State', n: 1 } });
+            expect(templateFromDatabase).toHaveBeenCalledWith(template);
+            expect(processor.trigger).toHaveBeenCalledWith(agreement.data, requestBody, agreement.state);
         });
     });
 

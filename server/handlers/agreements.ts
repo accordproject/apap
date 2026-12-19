@@ -24,6 +24,7 @@ import {
     templateUriFromReference,
     validateAgreementBody,
 } from '../services/agreementService';
+import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
 import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -74,6 +75,11 @@ router.post('/', asyncHandler(async (req, res) => {
                 const apTemplate = await loadValidatedTemplateArchive(buffer);
                 currentHash = apTemplate.getHash();
 
+                const uriCondition = matchAnyUri(DbTemplate.uri, templateUriCandidates(req.body.template));
+                const templateLookup = uriCondition
+                    ? or(eq(DbTemplate.hash, currentHash), uriCondition)
+                    : eq(DbTemplate.hash, currentHash);
+
                 // Note on OR-lookup nondeterminism (LOW): If hash H matches row R1 and URI U matches row R2
                 // (both unique constraints match different rows), limit(1) returns one nondeterministically.
                 // This state is undefined and unreachable on normal data (only possible after legacy migrations
@@ -82,7 +88,7 @@ router.post('/', asyncHandler(async (req, res) => {
                 const existing = await db
                     .select()
                     .from(DbTemplate)
-                    .where(or(eq(DbTemplate.hash, currentHash), eq(DbTemplate.uri, templateUri)))
+                    .where(templateLookup)
                     .limit(1);
                 
                 if (existing.length === 0) {
@@ -98,7 +104,7 @@ router.post('/', asyncHandler(async (req, res) => {
                             const conflictRows = await db
                                 .select()
                                 .from(DbTemplate)
-                                .where(or(eq(DbTemplate.hash, currentHash), eq(DbTemplate.uri, templateUri)))
+                                .where(templateLookup)
                                 .limit(1);
                             // Bind to the row that won the race. A row without a hash is
                             // resolved by URI, so the agreement must not keep the hash of
