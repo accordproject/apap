@@ -77,4 +77,13 @@ describe('GET /capabilities', () => {
             'LOGIC_TYPESCRIPT',
         ]));
     });
+
+    it('advertises stateful templates and agreement state', async () => {
+        const res = await request(buildApp()).get('/capabilities').expect(200);
+
+        expect(res.body.features).toEqual(expect.arrayContaining([
+            'TEMPLATE_STATEFUL',
+            'AGREEMENT_STATE',
+        ]));
+    });
 });
