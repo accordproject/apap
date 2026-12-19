@@ -28,9 +28,9 @@ import {
     InvalidPayloadError,
 } from '../services/errors';
 import { parseIntegerId } from './crud';
-import { listTemplates, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
+import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
 import {
-    listAgreements,
+    listAgreementsWithHasMore,
     listAgreementsForDiscovery,
     getAgreementById,
     convertAgreement,
@@ -242,31 +242,22 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
  * @details Loads the template collection from the local REST API and maps each
  * database row into an MCP `contents` entry with an `apap://templates/{id}` URI.
  */
-// Direct service call, no HTTP loop. This is the slice-1 payoff: a bug fix in
-// `templateService.listTemplates` now propagates to both the MCP resource
-// callback and any future REST caller without going through Express.
+// Direct service call, no HTTP loop. `listTemplatesWithHasMore` shares the
+// internal `queryTemplates` helper with `listTemplates` (used by A2A), so
+// fixes to authorization, clamping, or ordering propagate to both callers.
 //
 // Optional `opts` carries the paged-URI query variables (`{?limit,offset}`)
 // per RFC 6570 form-style expansion. The service clamps to [1, 100] internally
 // so we never double-clamp here; `undefined` values fall back to the same
 // full-page default the bare `apap://templates` URI uses (limit=100, offset=0).
 //
-// `_meta.hasMore` closes #244: a client paging `apap://templates{?limit,offset}`
-// otherwise has to probe an extra page to discover the collection ends. The
-// service clamps `limit` to [1, 100] identically to the effectiveLimit computed
-// here, so `rows.length === effectiveLimit` is a sound "page filled" signal.
-// ponytail: heuristic. A total that is an exact multiple of the effective
-// limit still costs the client one probe (rows.length === limit and hasMore
-// reports true; the next page returns 0 rows and hasMore false). Upgrade path:
-// fetch `limit + 1` inside the service and drop the peek, at the cost of one
-// extra row's bytes per read. Deferred here to match Satvik's "no extra query"
-// scoping in #244; upgrade if the boundary case surfaces in real traffic.
+// `_meta.hasMore` uses a `limit + 1` lookahead query in the service layer so
+// exact-multiple page sizes accurately report `hasMore: false` without forcing
+// the client to issue an extra empty probe.
 async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
     return withResourceError(async () => {
         console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
-        const templates = await listTemplates(context, opts);
-        const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-        const hasMore = templates.length === effectiveLimit;
+        const { items: templates, hasMore } = await listTemplatesWithHasMore(context, opts);
         console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
         return {
             _meta: { hasMore },
@@ -289,11 +280,7 @@ async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: nu
 async function getAgreements(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
     return withResourceError(async () => {
         console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
-        const agreements = await listAgreements(context, opts);
-        // `_meta.hasMore` closes #244; see getTemplates above for the heuristic
-        // and its upgrade path.
-        const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-        const hasMore = agreements.length === effectiveLimit;
+        const { items: agreements, hasMore } = await listAgreementsWithHasMore(context, opts);
         console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
         return {
             _meta: { hasMore },

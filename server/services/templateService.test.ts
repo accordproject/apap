@@ -10,6 +10,7 @@ import templatesRouter from '../handlers/templates';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import {
     listTemplates,
+    listTemplatesWithHasMore,
     listTemplatesPaged,
     getTemplateById,
     getTemplateByUri,
@@ -31,7 +32,7 @@ import {
     ServiceError,
 } from './errors';
 import { DevelopmentPrincipal } from '../auth/types';
-import { createPolicyContext } from './policy';
+import { createPolicyContext, registerAuthorizationPolicy } from './policy';
 
 // Builds a real `.cta` archive buffer from the late-delivery-and-penalty test
 // fixture, optionally overriding the `package.json.accordproject.cicero`
@@ -220,6 +221,76 @@ describe('templateService', () => {
             await listTemplates(context(db));
             expect(db.limit).toHaveBeenCalledWith(100);
             expect(db.offset).toHaveBeenCalledWith(0);
+        });
+    });
+
+    describe('listTemplatesWithHasMore', () => {
+        it('returns hasMore: false when fewer than limit rows exist', async () => {
+            const rows = [toTemplateRow(lateDeliveryTemplate, 1)];
+            db._setReturn(rows);
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: false when row count equals limit (exact multiple)', async () => {
+            const rows = [toTemplateRow(lateDeliveryTemplate, 1), toTemplateRow(helloWorldTemplate, 2)];
+            db._setReturn(rows);
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: true and slices off the lookahead row when count exceeds limit', async () => {
+            const rows = [
+                toTemplateRow(lateDeliveryTemplate, 1),
+                toTemplateRow(helloWorldTemplate, 2),
+                toTemplateRow(lateDeliveryTemplate, 3),
+            ];
+            db._setReturn(rows);
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result.hasMore).toBe(true);
+            expect(result.items).toEqual(rows.slice(0, 2));
+        });
+
+        it('clamps limit to [1, 100] with +1 lookahead and clamps negative offset to 0', async () => {
+            db._setReturn([]);
+
+            await listTemplatesWithHasMore(context(db), { limit: 500, offset: -5 });
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+
+            await listTemplatesWithHasMore(context(db), { limit: 0 });
+            expect(db.limit).toHaveBeenCalledWith(2);
+
+            await listTemplatesWithHasMore(context(db));
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+        });
+
+        it('orders rows deterministically via orderBy', async () => {
+            db._setReturn([]);
+            await listTemplatesWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(db.orderBy).toHaveBeenCalled();
+        });
+
+        it('authorizes templates:list on template-collection before querying', async () => {
+            const denied = new ServiceError('INSUFFICIENT_SCOPE', 403, 'Denied');
+            const authorize = jest.fn(async () => { throw denied; });
+            const restore = registerAuthorizationPolicy({ authorize });
+            const ctx = context(db);
+            try {
+                await expect(listTemplatesWithHasMore(ctx, { limit: 5 })).rejects.toBe(denied);
+                expect(authorize).toHaveBeenCalledWith(
+                    ctx,
+                    'templates:list',
+                    { type: 'template-collection' },
+                );
+                expect(db.select).not.toHaveBeenCalled();
+            } finally {
+                restore();
+            }
         });
     });
 

@@ -50,6 +50,34 @@ type TemplateRow = typeof Template.$inferSelect;
 type TemplateInsert = typeof Template.$inferInsert;
 
 /**
+ * Shared authorized, bounded, stably-ordered query used by both
+ * `listTemplates` (`lookahead = 0`) and `listTemplatesWithHasMore` (`lookahead = 1`).
+ */
+async function queryTemplates(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+    lookahead: 0 | 1 = 0,
+): Promise<{ rows: TemplateRow[]; limit: number }> {
+    await authorize(context, 'templates:list', { type: 'template-collection' });
+    const { db } = context;
+    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
+    const offset = Math.max(0, opts.offset ?? 0);
+    // Stable pagination: without an explicit order, Postgres is free to return
+    // rows in any order between the (limit=50, offset=0) and (limit=50,
+    // offset=50) requests the paged `apap://templates{?limit,offset}` MCP
+    // resource issues, which can duplicate or skip rows. Mirrors the
+    // asc(Template.id) default #225 landed for `listTemplatesPaged` so REST
+    // and MCP page over the same stable order.
+    const rows = await db
+        .select()
+        .from(Template)
+        .orderBy(asc(Template.id))
+        .limit(limit + lookahead)
+        .offset(offset);
+    return { rows, limit };
+}
+
+/**
  * Replaces: makeApiRequest(`${API_BASE_URL}/templates`)
  *
  * Bounded on the primitive so callers cannot regress into unbounded reads.
@@ -62,17 +90,24 @@ export async function listTemplates(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
 ): Promise<TemplateRow[]> {
-    await authorize(context, 'templates:list', { type: 'template-collection' });
-    const { db } = context;
-    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const offset = Math.max(0, opts.offset ?? 0);
-    // Stable pagination: without an explicit order, Postgres is free to return
-    // rows in any order between the (limit=50, offset=0) and (limit=50,
-    // offset=50) requests the paged `apap://templates{?limit,offset}` MCP
-    // resource issues, which can duplicate or skip rows. Mirrors the
-    // asc(Template.id) default #225 landed for `listTemplatesPaged` so REST
-    // and MCP page over the same stable order.
-    return db.select().from(Template).orderBy(asc(Template.id)).limit(limit).offset(offset);
+    return (await queryTemplates(context, opts, 0)).rows;
+}
+
+/**
+ * Lists templates with an exact `hasMore` signal using a `limit + 1` lookahead
+ * query, avoiding false positives when the total row count is an exact multiple
+ * of `limit`. Shares `queryTemplates` with `listTemplates` so authorization,
+ * clamping, and ordering stay in one place.
+ */
+export async function listTemplatesWithHasMore(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+): Promise<{ items: TemplateRow[]; hasMore: boolean }> {
+    const { rows, limit } = await queryTemplates(context, opts, 1);
+    return {
+        items: rows.slice(0, limit),
+        hasMore: rows.length > limit,
+    };
 }
 
 /** Lists rows for resource discovery, with room for one lookahead row. */
