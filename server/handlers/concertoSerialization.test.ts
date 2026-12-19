@@ -5,6 +5,8 @@ import { sharedModelToConcerto, templateToConcerto } from './concertoSerializati
 import type { Template } from '../db/schema';
 
 describe('sharedModelToConcerto', () => {
+    const protocol = 'org.accordproject.protocol@1.0.0';
+
     it('stamps the required $class and preserves the model structure', () => {
         const model = { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: [] as string[] };
         const payload = sharedModelToConcerto({
@@ -19,6 +21,70 @@ describe('sharedModelToConcerto', () => {
             uri: 'apap://sharedmodels/1',
             model,
         });
+    });
+
+    it('fills missing legacy CtoFile discriminators without mutating the row', () => {
+        const ctoFile = {
+            filename: 'legacy.cto',
+            contents: 'namespace example@1.0.0\nconcept Legacy { o String name }',
+        };
+        const taggedCtoFile = {
+            $class: protocol + '.CtoFile',
+            filename: 'tagged.cto',
+            contents: 'namespace types@1.0.0\nconcept Extra {}',
+        };
+        const row = {
+            id: 1,
+            uri: 'apap://sharedmodels/1',
+            model: {
+                $class: protocol + '.CtoModel',
+                ctoFiles: [ctoFile, taggedCtoFile],
+            },
+        };
+        const original = JSON.parse(JSON.stringify(row));
+
+        const payload = sharedModelToConcerto(row as any);
+
+        expect(payload).toEqual({
+            $class: protocol + '.SharedModel',
+            $identifier: row.uri,
+            uri: row.uri,
+            model: {
+                $class: protocol + '.CtoModel',
+                ctoFiles: [{ ...ctoFile, $class: protocol + '.CtoFile' }, taggedCtoFile],
+            },
+        });
+        expect((payload.model as any).ctoFiles[1]).toBe(taggedCtoFile);
+        expect(row).toStrictEqual(original);
+        expect(row.model.ctoFiles[0]).toBe(ctoFile);
+    });
+
+    it('leaves JsonModel, missing and non-array ctoFiles models untouched', () => {
+        const jsonModel = {
+            $class: protocol + '.JsonModel',
+            model: { $class: 'concerto.metamodel@0.4.0.Model', namespace: 'example@1.0.0' },
+        };
+        const nonArrayCtoFiles = {
+            $class: protocol + '.CtoModel',
+            ctoFiles: { filename: 'legacy.cto', contents: 'namespace example@1.0.0' },
+        };
+        const missingCtoFiles = { $class: protocol + '.CtoModel' };
+
+        for (const model of [jsonModel, nonArrayCtoFiles, missingCtoFiles]) {
+            const payload = sharedModelToConcerto({
+                id: 1,
+                uri: 'apap://sharedmodels/1',
+                model,
+            } as any);
+            expect(payload.model).toBe(model);
+        }
+
+        const payloadWithNullModel = sharedModelToConcerto({
+            id: 1,
+            uri: 'apap://sharedmodels/1',
+            model: null,
+        } as any);
+        expect(payloadWithNullModel.model).toBeNull();
     });
 });
 
