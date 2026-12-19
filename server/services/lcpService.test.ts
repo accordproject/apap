@@ -311,6 +311,20 @@ describe('lcpService', () => {
             expect(mockedConvertAgreement).not.toHaveBeenCalled();
         });
 
+        it.each([
+            ['https://apap.example/api/v1', 'https://apap.example/api/v1/agreements/3/terms', 'https://apap.example/api/v1/agreements/3'],
+            ['https://apap.example/api/v1/', 'https://apap.example/api/v1/agreements/3/terms', 'https://apap.example/api/v1/agreements/3'],
+            ['https://apap.example/api/v1///', 'https://apap.example/api/v1/agreements/3/terms', 'https://apap.example/api/v1/agreements/3'],
+            ['https://apap.example', 'https://apap.example/agreements/3/terms', 'https://apap.example/agreements/3'],
+            ['https://apap.example/', 'https://apap.example/agreements/3/terms', 'https://apap.example/agreements/3'],
+        ])('preserves subpath prefixes in terms and api URLs for base URL %s', async (baseUrl, expectedTerms, expectedApi) => {
+            const db = createMockDb();
+            db._setReturn([{ id: 3, agreementStatus: 'DRAFT', metadata: null }]);
+            const doc = await buildAgreementLegalContext(db, 3, baseUrl);
+            expect(doc.terms).toBe(expectedTerms);
+            expect(doc.api).toBe(expectedApi);
+        });
+
         it('includes atrHash from SIGNING onward, hashing exactly the served terms bytes', async () => {
             // agreementService.ts's assertAgreementRecordMutable freezes `data`
             // as soon as SIGNING begins (not just once COMPLETED/SUPERSEDED),
