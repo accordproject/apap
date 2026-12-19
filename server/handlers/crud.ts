@@ -511,9 +511,11 @@ function isOrderableColumn(col: AnyColumn): boolean {
  * @return A Drizzle order-by wrapper when the field exists on the table, otherwise `null`.
  * @throws {InvalidQueryParameterError} When `sortBy` names a non-orderable column (such as `json` or `json[]`).
  * @details Validates the requested sort field against the table definition and
- * column type, then constructs an ascending or descending order clause for list queries.
+ * column type, then constructs an ascending or descending order clause for list
+ * queries. Non-unique sort columns get `asc(id)` appended as a tie-breaker so
+ * `limit`/`offset` pagination cannot repeat or skip rows across pages.
  */
-function buildOrderClause<T extends PgTable<any>>(
+function buildOrderClause<T extends PgTable<any> & TableWithId>(
     table: T,
     sortBy?: string,
     sortOrder: 'asc' | 'desc' = 'asc'
@@ -525,7 +527,11 @@ function buildOrderClause<T extends PgTable<any>>(
     if (!isOrderableColumn(col)) {
         throw new InvalidQueryParameterError('sortBy', 'an orderable column');
     }
-    return sortOrder === 'desc' ? desc(col) : asc(col);
+    const primaryOrder = sortOrder === 'desc' ? desc(col) : asc(col);
+    if (col === table.id) {
+        return primaryOrder;
+    }
+    return sql`${primaryOrder}, ${asc(table.id)}`;
 }
 
 /**
