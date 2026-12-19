@@ -971,7 +971,6 @@ router.all('/mcp', async (req: Request, res: Response) => {
         await transport.handleRequest(req, res, req.body);
         console.log({ type: 'transport_handled_request' });
     } catch (error) {
-        releaseSessionReservation?.();
         console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
         if (!res.headersSent) {
             res.status(500).json({
@@ -983,6 +982,8 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 id: getRequestId(req.body),
             });
         }
+    } finally {
+        releaseSessionReservation?.();
     }
 });
 
