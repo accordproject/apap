@@ -389,3 +389,29 @@ describe('Template Builder - archive entry names in templateFromDatabase (#402)'
         );
     });
 });
+
+describe('Template Builder - Validation in templateFromDatabase', () => {
+    it('throws ValidationError (422) for unsupported domain model $class', async () => {
+        const unsupportedRow = {
+            uri: 'ap://unsupported@1.0.0',
+            version: '1.0.0',
+            author: 'Test',
+            license: 'Apache-2.0',
+            metadata: {},
+            text: { templateText: 'Hello' },
+            templateModel: {
+                model: {
+                    $class: 'org.example.UnsupportedModel',
+                },
+            },
+        };
+
+        await expect(templateFromDatabase(unsupportedRow as any)).rejects.toMatchObject({
+            name: 'ValidationError',
+            code: 'VALIDATION_ERROR',
+            statusCode: 422,
+            message: 'Model type is not supported',
+            details: { modelClass: 'org.example.UnsupportedModel' },
+        });
+    });
+});
