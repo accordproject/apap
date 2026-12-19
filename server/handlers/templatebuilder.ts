@@ -5,6 +5,7 @@ import path from 'path';
 import { Template } from '../db/schema';
 import { InvalidPayloadError } from '../services/errors';
 import './retrievers/allowlist';
+import { ValidationError } from '../services/errors';
 
 interface ApModelFile {
     getNamespace?(): string;
@@ -135,8 +136,7 @@ export function assertInsideArchiveFolder(folder: 'model' | 'logic', entryPath: 
  * 
  * @param db - The database template record containing the template's files and metadata
  * @returns A Promise that resolves to the reconstructed Cicero Template instance
- * @throws {Error} If the domain model type is not supported
- * @throws {InvalidPayloadError} If a model file name or logic code id would leave its archive folder
+ * @throws {ValidationError} If the domain model type is not supported
  * 
  * @example
  * const template = await templateFromDatabase(templateRow);
@@ -176,7 +176,9 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
             }
         });
     } else {
-        throw new Error('Model type is not supported');
+        throw new ValidationError('Model type is not supported', {
+            modelClass: domainModel?.$class,
+        });
     }
 
     const logic: Record<string, any> = db.logic;
