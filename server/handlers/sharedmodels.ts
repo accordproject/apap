@@ -27,12 +27,17 @@ export class SecureFileLoader {
 
     async load(url: string, options: any): Promise<any> {
         try {
-            const retriever = new HttpModelRetriever();
-            const ctoText = await retriever.fetchModel(url);
-            return this.modelManager.addCTOModel(ctoText, url, true);
+            assertAllowedUrl(url);
         } catch (e: any) {
-            throw new Error(`SSRF Prevention: Transitive import domain or URL not allowed: ${url}. Details: ${e.message}`);
+            throw new Error(
+                `SSRF Prevention: Transitive import domain or URL not allowed: ${url}. Details: ${e.message}`
+            );
         }
+
+        const retriever = new HttpModelRetriever();
+        const ctoText = await retriever.fetchModel(url);
+
+        return this.modelManager.addCTOModel(ctoText, url, true);
     }
 }
 
