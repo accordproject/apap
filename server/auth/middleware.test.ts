@@ -1,5 +1,10 @@
 import type { NextFunction, Request, Response } from 'express';
-import { authenticatedUserBuilder, createA2AAuthMiddleware, type AuthenticatedA2ARequest } from './middleware';
+import {
+    authenticatedUserBuilder,
+    createA2AAuthMiddleware,
+    createMcpAuthMiddleware,
+    type AuthenticatedA2ARequest,
+} from './middleware';
 import {
     A2AAuthError,
     AuthenticatedPrincipal,
@@ -181,6 +186,59 @@ describe('authenticatedUserBuilder', () => {
             name: 'A2AAuthError',
             code: 'AUTH_CONTEXT_MISSING',
             message: 'Authentication context is missing.',
+        });
+    });
+});
+
+describe('createMcpAuthMiddleware', () => {
+    let warnSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+        warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        warnSpy.mockRestore();
+    });
+
+    test('attaches req.mcpPrincipal and updates res.locals.policyContext when db is present', async () => {
+        const principal = new AuthenticatedPrincipal('mcp-agent', 'org-1', ['agent'], ['apap:templates:read'], {});
+        const adapter = createAdapter(async () => principal);
+        const middleware = createMcpAuthMiddleware(adapter);
+        const mockDb = { select: jest.fn() } as any;
+        const req = { headers: { authorization: 'Bearer valid' } } as AuthenticatedA2ARequest;
+        const res = Object.assign(createMockResponse(), { locals: { db: mockDb } as Record<string, any> });
+        const next = jest.fn() as unknown as NextFunction;
+
+        await middleware(req, res as unknown as Response, next);
+
+        expect(req.mcpPrincipal).toBe(principal);
+        expect(res.locals.policyContext).toEqual({ db: mockDb, principal });
+        expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    test('rejects unauthenticated principal with 401 and apap-mcp realm when rejectUnauthenticated is true', async () => {
+        const adapter = createAdapter(async () => new DevelopmentPrincipal());
+        const middleware = createMcpAuthMiddleware(adapter, { rejectUnauthenticated: true });
+        const req = { headers: {} } as AuthenticatedA2ARequest;
+        const res = Object.assign(createMockResponse(), { locals: {} as Record<string, any> });
+        const next = jest.fn() as unknown as NextFunction;
+
+        await middleware(req, res as unknown as Response, next);
+
+        expect(next).not.toHaveBeenCalled();
+        expect(req.mcpPrincipal).toBeUndefined();
+        expect(res.statusCode).toBe(401);
+        expect(res.headers.get('WWW-Authenticate')).toBe('Bearer realm="apap-mcp", error="invalid_token"');
+        expect(res.body).toEqual({
+            error: {
+                code: 'UNAUTHENTICATED_PRINCIPAL',
+                message: 'An unauthenticated principal is not accepted by this deployment.',
+            },
+        });
+        expect(warnSpy).toHaveBeenCalledWith({
+            event: 'mcp_auth_failed',
+            code: 'UNAUTHENTICATED_PRINCIPAL',
         });
     });
 });
