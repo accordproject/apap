@@ -153,14 +153,15 @@ describe('PUT /:id validation', () => {
         expect(res.body.details[0].message).toMatch(/empty/i);
     });
 
-    it('runs custom validation even when no schema is configured', async () => {
+    it('runs custom validation for POST and PUT when no schema is configured', async () => {
         // Build a dedicated app with a router that has ONLY custom validation
         // no schema key — this proves custom runs independently
         const customApp = express();
         customApp.use(express.json());
+        const insert = jest.fn().mockReturnThis();
         customApp.use((req, res, next) => {
             res.locals.db = {
-                insert: jest.fn().mockReturnThis(),
+                insert,
                 values: jest.fn().mockReturnThis(),
                 returning: jest.fn<any>().mockResolvedValue([{ id: 1 }]),
                 update: jest.fn().mockReturnThis(),
@@ -171,10 +172,15 @@ describe('PUT /:id validation', () => {
         });
 
         const valModule = require('./concertovalidation');
-        valModule.concertoValidation.mockResolvedValueOnce({
-            success: false,
-            error: { errors: [{ message: 'Custom validation failed' }] }
-        });
+        valModule.concertoValidation
+            .mockResolvedValueOnce({
+                success: false,
+                error: { errors: [{ message: 'Custom validation failed' }] }
+            })
+            .mockResolvedValueOnce({
+                success: false,
+                error: { errors: [{ message: 'Custom validation failed' }] }
+            });
 
         // `DbTemplate` is not a named export from db/schema. It's a local alias in
         // agreements.ts (`import { Template as DbTemplate }`). Re-aliasing here keeps
@@ -196,12 +202,18 @@ describe('PUT /:id validation', () => {
 
         customApp.use('/test', testRouter);
 
-        const res = await request(customApp)
+        const postResponse = await request(customApp)
+            .post('/test')
+            .send(validTemplateBody);
+        const putResponse = await request(customApp)
             .put('/test/1')
             .send(validTemplateBody);
 
-        expect(res.status).toBe(400);
-        expect(res.body.details[0].message).toBe('Custom validation failed');
+        expect(postResponse.status).toBe(400);
+        expect(postResponse.body.details[0].message).toBe('Custom validation failed');
+        expect(putResponse.status).toBe(400);
+        expect(putResponse.body.details[0].message).toBe('Custom validation failed');
+        expect(insert).not.toHaveBeenCalled();
     });
 });
 
