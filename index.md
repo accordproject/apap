@@ -10675,6 +10675,236 @@ Sends a template-defined request to an existing agreement.
 This operation does not require authentication
 </aside>
 
+## getAgreementTriggerSchema
+
+<a id="opIdgetAgreementTriggerSchema"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X GET /agreements/{agreementId}/trigger-schema \
+  -H 'Accept: application/json'
+
+```
+
+```http
+GET /agreements/{agreementId}/trigger-schema HTTP/1.1
+
+Accept: application/json
+
+```
+
+```javascript
+
+const headers = {
+  'Accept':'application/json'
+};
+
+fetch('/agreements/{agreementId}/trigger-schema',
+{
+  method: 'GET',
+
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Accept' => 'application/json'
+}
+
+result = RestClient.get '/agreements/{agreementId}/trigger-schema',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Accept': 'application/json'
+}
+
+r = requests.get('/agreements/{agreementId}/trigger-schema', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('GET','/agreements/{agreementId}/trigger-schema', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/agreements/{agreementId}/trigger-schema");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("GET");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("GET", "/agreements/{agreementId}/trigger-schema", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`GET /agreements/{agreementId}/trigger-schema`
+
+*Get an agreement's trigger request schemas*
+
+Returns the request types to send to the agreement's trigger with a JSON Schema for each. Reading the schema does not change the agreement.
+
+<h3 id="getagreementtriggerschema-parameters">Parameters</h3>
+
+|Name|In|Type|Required|Description|
+|---|---|---|---|---|
+|agreementId|path|string|true|The ID of the agreement.|
+
+> Example responses
+
+> Real output for the late-delivery fixture, with `schema.definitions` trimmed to the request type. The full response also defines the other types in the template's models.
+
+```json
+{
+  "agreementId": 1,
+  "requestTypes": [
+    "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest"
+  ],
+  "schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest": {
+        "title": "LateDeliveryAndPenaltyRequest",
+        "description": "An instance of io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+        "type": "object",
+        "properties": {
+          "$class": {
+            "type": "string",
+            "default": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+            "pattern": "^io\\.clause\\.latedeliveryandpenalty@0\\.1\\.0\\.LateDeliveryAndPenaltyRequest$",
+            "description": "The class identifier for io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest"
+          },
+          "forceMajeure": {
+            "type": "boolean"
+          },
+          "agreedDelivery": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deliveredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "goodsValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "$class",
+          "forceMajeure",
+          "agreedDelivery",
+          "goodsValue"
+        ]
+      }
+    }
+  }
+}
+```
+
+<h3 id="getagreementtriggerschema-responses">Responses</h3>
+
+|Status|Meaning|Description|Schema|
+|---|---|---|---|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|The request types to send to the agreement's trigger, and one JSON Schema document describing them.|Inline|
+|400|[Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)|The agreement identifier is invalid.|None|
+|404|[Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)|No agreement exists with the given id, or its template could not be found.|None|
+|500|[Internal Server Error](https://tools.ietf.org/html/rfc7231#section-6.6.1)|The JSON Schema could not be built from the template's model (error code `AGREEMENT_TRIGGER_SCHEMA_FAILED`).|None|
+
+<h3 id="getagreementtriggerschema-responseschema">Response Schema</h3>
+
+Status Code **200**
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» agreementId|integer(int32)|true|none|none|
+|» requestTypes|[string]|true|none|Fully qualified `$class` of each request to send. A type that another accepted type extends, such as the template runtime's generic `Request`, is left out.|
+|» schema|object|true|none|A self-contained JSON Schema (draft-07) document. `definitions[<$class>]` is the schema for that request, and every `$ref` points into the same `definitions`.|
+|»» $schema|string|true|none|none|
+|»» definitions|object|true|none|none|
+|»»» **additionalProperties**|object|false|none|none|
+
+<aside class="success">
+This operation does not require authentication
+</aside>
+
 ## getAgreementTerms
 
 <a id="opIdgetAgreementTerms"></a>
