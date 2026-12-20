@@ -1,28 +1,34 @@
 import { jest } from '@jest/globals';
 import {
     listAgreements,
+    listAgreementsWithHasMore,
     listAgreementsPaged,
     getAgreementById,
     getAgreementByUri,
     convertAgreement,
+    createAgreementDrafter,
     triggerAgreement,
     assertAgreementRecordMutable,
     templateUriFromReference,
     normalizeAgreementTemplateReference,
+    templateUriCandidates,
 } from './agreementService';
 import {
+    AgreementConversionError,
     AgreementNotFoundError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementStatusTransitionError,
+    AgreementTriggerError,
     InvalidPayloadError,
+    ServiceError,
     TemplateNotFoundError,
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import * as concertoValidationModule from '../handlers/concertovalidation';
 import { DevelopmentPrincipal } from '../auth/types';
-import { createPolicyContext } from './policy';
+import { createPolicyContext, registerAuthorizationPolicy } from './policy';
 
 // convertAgreement pulls in the real template engine and templatebuilder
 // utility; mock both so the service can be exercised without a real
@@ -137,6 +143,54 @@ describe('templateUriFromReference', () => {
     });
 });
 
+describe('templateUriCandidates', () => {
+    const prefix = 'resource:org.accordproject.protocol@1.0.0.Template#';
+
+    it('returns full and stripped forms for resource-prefixed Template URIs (README / export-template.js)', () => {
+        expect(templateUriCandidates(`${prefix}dan2`)).toEqual([
+            `${prefix}dan2`,
+            'dan2',
+        ]);
+        expect(templateUriCandidates(`${prefix}latedeliveryandpenalty-typescript`)).toEqual([
+            `${prefix}latedeliveryandpenalty-typescript`,
+            'latedeliveryandpenalty-typescript',
+        ]);
+    });
+
+    it('covers bare, unencoded, encodeURIComponent, and encodeURI forms for bare escaped URIs', () => {
+        const bare = 'https://example.org/a%20b.cta?x=a%2Fb';
+        expect(templateUriCandidates(bare)).toEqual([
+            bare,
+            `${prefix}${bare}`,
+            `${prefix}${encodeURIComponent(bare)}`,
+            `${prefix}${encodeURI(bare)}`,
+        ]);
+    });
+
+    it('covers encoded and unencoded fragments when a resource reference contains special characters', () => {
+        expect(templateUriCandidates(`${prefix}my%20tpl`)).toEqual([
+            `${prefix}my%20tpl`,
+            'my tpl',
+            `${prefix}my tpl`,
+        ]);
+        expect(templateUriCandidates(`${prefix}my tpl`)).toEqual([
+            `${prefix}my tpl`,
+            'my tpl',
+            `${prefix}my%20tpl`,
+        ]);
+    });
+
+    it('handles literal %, missing fragment, and empty/null values without throwing', () => {
+        expect(templateUriCandidates('resource:ns.Template#https://x.org/100%-done')).toContain(
+            'https://x.org/100%-done',
+        );
+        expect(templateUriCandidates('resource:ns.Template')).toEqual(['resource:ns.Template']);
+        expect(templateUriCandidates('')).toEqual([]);
+        expect(templateUriCandidates(null)).toEqual([]);
+        expect(templateUriCandidates(undefined)).toEqual([]);
+    });
+});
+
 describe('agreementService', () => {
     let db: ReturnType<typeof createMockDb>;
 
@@ -184,6 +238,72 @@ describe('agreementService', () => {
 
             const result = await listAgreements(context(db));
             expect(result).toEqual([]);
+        });
+    });
+
+    describe('listAgreementsWithHasMore', () => {
+        it('returns hasMore: false when fewer than limit rows exist', async () => {
+            const rows = [agreementRow(1)];
+            db._setReturn(rows);
+
+            const result = await listAgreementsWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: false when row count equals limit (exact multiple)', async () => {
+            const rows = [agreementRow(1), agreementRow(2)];
+            db._setReturn(rows);
+
+            const result = await listAgreementsWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: true and slices off the lookahead row when count exceeds limit', async () => {
+            const rows = [agreementRow(1), agreementRow(2), agreementRow(3)];
+            db._setReturn(rows);
+
+            const result = await listAgreementsWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result.hasMore).toBe(true);
+            expect(result.items).toEqual(rows.slice(0, 2));
+        });
+
+        it('clamps limit to [1, 100] with +1 lookahead and clamps negative offset to 0', async () => {
+            db._setReturn([]);
+
+            await listAgreementsWithHasMore(context(db), { limit: 500, offset: -5 });
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+
+            await listAgreementsWithHasMore(context(db), { limit: 0 });
+            expect(db.limit).toHaveBeenCalledWith(2);
+
+            await listAgreementsWithHasMore(context(db));
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+        });
+
+        it('orders rows deterministically via orderBy', async () => {
+            db._setReturn([]);
+            await listAgreementsWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(db.orderBy).toHaveBeenCalled();
+        });
+
+        it('authorizes agreements:list on agreement-collection before querying', async () => {
+            const denied = new ServiceError('INSUFFICIENT_SCOPE', 403, 'Denied');
+            const authorize = jest.fn(async () => { throw denied; });
+            const restore = registerAuthorizationPolicy({ authorize });
+            const ctx = context(db);
+            try {
+                await expect(listAgreementsWithHasMore(ctx, { limit: 5 })).rejects.toBe(denied);
+                expect(authorize).toHaveBeenCalledWith(
+                    ctx,
+                    'agreements:list',
+                    { type: 'agreement-collection' },
+                );
+                expect(db.select).not.toHaveBeenCalled();
+            } finally {
+                restore();
+            }
         });
     });
 
@@ -307,8 +427,68 @@ describe('agreementService', () => {
             (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: draftMock }));
 
             await expect(convertAgreement(context(convertDb), 1, 'html')).resolves.toBe('drafted');
-            // The `where(eq(Template.uri, templateUri))` call sees the trimmed URI.
+            // The template query matches the stripped URI alongside the full relationship.
             expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(template);
+        });
+
+        it('resolves a template stored with its full resource:{ns}#{name} URI (README / export-template.js)', async () => {
+            const { PgDialect } = require('drizzle-orm/pg-core');
+            const dialect = new PgDialect();
+            const prefixedUri = 'resource:org.accordproject.protocol@1.0.0.Template#latedeliveryandpenalty-typescript';
+            const agreement = agreementRow(1, {
+                data: { bar: 1 },
+                template: prefixedUri,
+                templateHash: null,
+            });
+            const template = { id: 7, uri: prefixedUri, hash: null as string | null };
+            const convertDb = twoCallDb([agreement], [template]);
+
+            const templateBuilder = require('../handlers/templatebuilder');
+            templateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+
+            const { TemplateArchiveProcessor } = require('@accordproject/template-engine');
+            const draftMock = jest.fn<any>().mockResolvedValue('drafted-resource-template');
+            (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: draftMock }));
+
+            await expect(convertAgreement(context(convertDb), 1, 'html')).resolves.toBe('drafted-resource-template');
+            expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(template);
+
+            const compiled = dialect.sqlToQuery(convertDb.where.mock.calls[1][0]);
+            expect(compiled.params).toEqual([
+                prefixedUri,
+                'latedeliveryandpenalty-typescript',
+            ]);
+        });
+
+        it('prefers the exact matching Template.uri when both prefixed and bare rows exist', async () => {
+            const prefixedUri = 'resource:org.accordproject.protocol@1.0.0.Template#dan2';
+            const agreement = agreementRow(1, {
+                data: { bar: 1 },
+                template: prefixedUri,
+                templateHash: null,
+            });
+            const bareRow = { id: 1, uri: 'dan2' };
+            const exactRow = { id: 2, uri: prefixedUri };
+            const convertDb = twoCallDb([agreement], [bareRow, exactRow]);
+
+            const templateBuilder = require('../handlers/templatebuilder');
+            templateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+
+            const { TemplateArchiveProcessor } = require('@accordproject/template-engine');
+            (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: jest.fn<any>().mockResolvedValue('ok') }));
+
+            await expect(convertAgreement(context(convertDb), 1, 'html')).resolves.toBe('ok');
+            expect(templateBuilder.templateFromDatabase).toHaveBeenCalledWith(exactRow);
+        });
+
+        it('throws TemplateNotFoundError without querying Template when template reference is empty', async () => {
+            const agreement = agreementRow(1, { template: '', templateHash: null });
+            const convertDb = twoCallDb([agreement], []);
+
+            await expect(convertAgreement(context(convertDb), 1, 'html')).rejects.toThrow(
+                TemplateNotFoundError,
+            );
+            expect(convertDb.select).toHaveBeenCalledTimes(1);
         });
 
         it('throws TemplateNotFoundError when the referenced template is missing', async () => {
@@ -367,6 +547,82 @@ describe('agreementService', () => {
             }
             expect(caught).toBeInstanceOf(AgreementConversionError);
             expect(caught).toMatchObject({ code: 'AGREEMENT_CONVERSION_FAILED' });
+        });
+
+        it.each(['pdf', 'plaintext', 'ciceromark', 'HTML', '', 'toString'])(
+            'rejects unsupported format %j with InvalidPayloadError before querying the database',
+            async (format) => {
+                const db = createMockDb();
+
+                let caught: unknown;
+                try {
+                    await convertAgreement(context(db), 1, format);
+                } catch (err) {
+                    caught = err;
+                }
+
+                expect(caught).toBeInstanceOf(InvalidPayloadError);
+                expect(caught).toMatchObject({
+                    code: 'INVALID_PAYLOAD',
+                    statusCode: 400,
+                    details: {
+                        format,
+                        supportedFormats: ['html', 'markdown'],
+                    },
+                });
+                expect(db.select).not.toHaveBeenCalled();
+            },
+        );
+
+        it('parses JSON-string agreement.data into an object before calling processor.draft', async () => {
+            const agreementData = { $class: 'org.example.TemplateModel', clauseId: 'c1', price: 10 };
+            const agreement = agreementRow(1, { data: JSON.stringify(agreementData) });
+            const template = { uri: 'https://templates.accordproject.org/foo@0.1.0.cta' };
+            const convertDb = twoCallDb([agreement], [template]);
+
+            const templateBuilder = require('../handlers/templatebuilder');
+            templateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+
+            const draftMock = jest.fn<any>().mockResolvedValue('<html>ok</html>');
+            (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: draftMock }));
+
+            const result = await convertAgreement(context(convertDb), 1, 'html');
+
+            expect(result).toBe('<html>ok</html>');
+            expect(draftMock).toHaveBeenCalledWith(agreementData, 'html', {}, undefined);
+        });
+
+        it.each([
+            ['not-valid-json', 'Invalid JSON string for Agreement.data'],
+            ['', 'Invalid JSON string for Agreement.data'],
+            ['null', 'Agreement.data must deserialize to a JSON object'],
+            ['123', 'Agreement.data must deserialize to a JSON object'],
+            ['[]', 'Agreement.data must deserialize to a JSON object'],
+            [JSON.stringify(JSON.stringify({ $class: 'foo' })), 'Agreement.data must deserialize to a JSON object'],
+        ])('wraps invalid serialized data %j as AgreementConversionError without calling draft', async (rawData, expectedReason) => {
+            const agreement = agreementRow(1, { data: rawData });
+            const template = { uri: 'https://templates.accordproject.org/foo@0.1.0.cta' };
+            const convertDb = twoCallDb([agreement], [template]);
+
+            const templateBuilder = require('../handlers/templatebuilder');
+            templateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+
+            const draftMock = jest.fn<any>();
+            (TemplateArchiveProcessor as any).mockImplementation(() => ({ draft: draftMock }));
+
+            let caught: unknown;
+            try {
+                await convertAgreement(context(convertDb), 1, 'html');
+            } catch (err) {
+                caught = err;
+            }
+
+            expect(caught).toBeInstanceOf(AgreementConversionError);
+            expect(caught).toMatchObject({
+                code: 'AGREEMENT_CONVERSION_FAILED',
+                message: expect.stringContaining(expectedReason),
+            });
+            expect(draftMock).not.toHaveBeenCalled();
         });
     });
 
@@ -759,6 +1015,216 @@ describe('agreementService', () => {
             txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
 
             await expect(triggerAgreement(context(txDb), 1, requestBody)).rejects.toThrow(InvalidPayloadError);
+        });
+
+        it('executes triggerAgreement when template row uses resource:{ns}#{name} URI', async () => {
+            const resourceUri = 'resource:org.accordproject.protocol@1.0.0.Template#dan2';
+            const agreement = agreementRow(1, {
+                template: resourceUri,
+                templateHash: null,
+                data: { $class: 'org.example.Model' },
+                state: { $class: 'org.example.State' },
+            });
+            const template = { id: 5, uri: resourceUri, hash: null as string | null };
+            const apTemplate = {
+                getRequestTypes: () => ['org.example.ReqB'],
+                getModelManager: () => ({ id: 'mmResource' }),
+            };
+            const processor = {
+                init: jest.fn(),
+                trigger: jest.fn<any>().mockResolvedValue({ response: 'ok', state: { $class: 'org.example.State', n: 1 } }),
+            };
+
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValueOnce(apTemplate);
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementationOnce(() => processor);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const selectQueue = [[agreement], [template], [agreement]];
+            const txDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
+
+            const result = await triggerAgreement(context(txDb), 1, requestBody);
+
+            expect(result).toEqual({ response: 'ok', state: { $class: 'org.example.State', n: 1 } });
+            expect(templateFromDatabase).toHaveBeenCalledWith(template);
+            expect(processor.trigger).toHaveBeenCalledWith(agreement.data, requestBody, agreement.state);
+        });
+    });
+
+    describe('createAgreementDrafter', () => {
+        beforeEach(() => {
+            (templateFromDatabase as jest.Mock).mockReset();
+            (TemplateArchiveProcessor as jest.Mock).mockReset();
+        });
+
+        it('resolves template and compiles TemplateArchiveProcessor once across multiple draft calls', async () => {
+            const agreement = agreementRow(1, {
+                template: 'ap://demo@1.0.0#hash',
+                templateHash: null,
+                data: { $class: 'org.example.Model', value: 1 },
+            });
+            const tplRow = { id: 10, uri: 'ap://demo@1.0.0#hash', hash: 'hash' };
+            const draftMock = jest.fn<any>()
+                .mockResolvedValueOnce('probe-1')
+                .mockResolvedValueOnce('probe-2')
+                .mockResolvedValueOnce('live');
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({ id: 'apTpl' });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => ({ draft: draftMock }));
+
+            const db = createMockDb();
+            db._setReturn([tplRow]);
+
+            const draft = await createAgreementDrafter(context(db), agreement);
+            expect(await draft('markdown', '2000-01-01T00:00:00.000Z')).toBe('probe-1');
+            expect(await draft('markdown', '2040-06-15T12:34:56.789Z')).toBe('probe-2');
+            expect(await draft('markdown')).toBe('live');
+
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(templateFromDatabase).toHaveBeenCalledTimes(1);
+            expect(TemplateArchiveProcessor).toHaveBeenCalledTimes(1);
+            expect(draftMock).toHaveBeenCalledTimes(3);
+        });
+    });
+
+    describe('triggerAgreement serialized JSON fields', () => {
+        const templateRow = { id: 10, uri: 'ap://template@1.0.0#aaa', hash: null as string | null };
+        const requestBody = { $class: 'org.example.Req', value: 1 };
+
+        beforeEach(() => {
+            (templateFromDatabase as jest.Mock).mockReset();
+            (TemplateArchiveProcessor as jest.Mock).mockReset();
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        function buildTriggerTxDb(initialAgreement: Record<string, unknown>, lockedAgreement: Record<string, unknown>) {
+            const selectQueue = [[initialAgreement], [templateRow], [lockedAgreement]];
+            const txDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
+            return txDb;
+        }
+
+        it('parses JSON-string data before processor.init and processor.trigger when state is null', async () => {
+            const dataObj = { $class: 'org.example.TemplateModel', clauseId: 'c1' };
+            const initState = { $class: 'org.example.State', count: 0 };
+            const agreement = agreementRow(1, {
+                template: templateRow.uri,
+                templateHash: null,
+                data: JSON.stringify(dataObj),
+                state: null,
+            });
+            const processor = {
+                init: jest.fn<any>().mockResolvedValue({ state: initState }),
+                trigger: jest.fn<any>().mockResolvedValue({ result: { ok: true }, state: { ...initState, count: 1 } }),
+            };
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                getRequestTypes: () => ['org.example.Req'],
+                getModelManager: () => ({}),
+            });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const txDb = buildTriggerTxDb(agreement, agreement);
+            const result = await triggerAgreement(context(txDb), 1, requestBody);
+
+            expect(processor.init).toHaveBeenCalledWith(dataObj);
+            expect(processor.trigger).toHaveBeenCalledWith(dataObj, requestBody, initState);
+            expect(result).toEqual({ result: { ok: true }, state: { $class: 'org.example.State', count: 1 } });
+            expect(txDb.set).toHaveBeenCalledWith({ state: { $class: 'org.example.State', count: 1 } });
+        });
+
+        it('parses JSON-string data and JSON-string state before processor.trigger without re-initializing', async () => {
+            const dataObj = { $class: 'org.example.TemplateModel', clauseId: 'c1' };
+            const stateObj = { $class: 'org.example.State', count: 2 };
+            const agreement = agreementRow(1, {
+                template: templateRow.uri,
+                templateHash: null,
+                data: JSON.stringify(dataObj),
+                state: JSON.stringify(stateObj),
+            });
+            const processor = {
+                init: jest.fn<any>(),
+                trigger: jest.fn<any>().mockResolvedValue({ result: { ok: true }, state: { ...stateObj, count: 3 } }),
+            };
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                getRequestTypes: () => ['org.example.Req'],
+                getModelManager: () => ({}),
+            });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const txDb = buildTriggerTxDb(agreement, agreement);
+            await triggerAgreement(context(txDb), 1, requestBody);
+
+            expect(processor.init).not.toHaveBeenCalled();
+            expect(processor.trigger).toHaveBeenCalledWith(dataObj, requestBody, stateObj);
+        });
+
+        it.each([
+            ['data', '{bad-json', null, 'Invalid JSON string for Agreement.data'],
+            ['data', '[]', null, 'Agreement.data must deserialize to a JSON object'],
+            ['state', JSON.stringify({ $class: 'org.example.TemplateModel' }), '{bad-state', 'Invalid JSON string for Agreement.state'],
+            ['state', JSON.stringify({ $class: 'org.example.TemplateModel' }), '123', 'Agreement.state must deserialize to a JSON object'],
+        ])('wraps invalid serialized %s as AgreementTriggerError without running trigger or updating DB', async (_field, rawData, rawState, expectedReason) => {
+            const agreement = agreementRow(1, {
+                template: templateRow.uri,
+                templateHash: null,
+                data: rawData,
+                state: rawState,
+            });
+            const processor = {
+                init: jest.fn<any>(),
+                trigger: jest.fn<any>(),
+            };
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                getRequestTypes: () => ['org.example.Req'],
+                getModelManager: () => ({}),
+            });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const txDb = buildTriggerTxDb(agreement, agreement);
+            let caught: unknown;
+            try {
+                await triggerAgreement(context(txDb), 1, requestBody);
+            } catch (err) {
+                caught = err;
+            }
+
+            expect(caught).toBeInstanceOf(AgreementTriggerError);
+            expect(caught).toMatchObject({
+                code: 'AGREEMENT_TRIGGER_FAILED',
+                message: expect.stringContaining(expectedReason),
+            });
+            expect(processor.init).not.toHaveBeenCalled();
+            expect(processor.trigger).not.toHaveBeenCalled();
+            expect(txDb.update).not.toHaveBeenCalled();
         });
     });
 });

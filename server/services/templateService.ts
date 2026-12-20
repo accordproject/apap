@@ -1,4 +1,4 @@
-import { eq, or, asc, gt, SQL, SQLWrapper, count, inArray } from 'drizzle-orm';
+import { eq, or, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
 import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
@@ -17,6 +17,7 @@ import {
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
+import { matchAnyUri, templateUriCandidates } from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -49,6 +50,34 @@ type TemplateRow = typeof Template.$inferSelect;
 type TemplateInsert = typeof Template.$inferInsert;
 
 /**
+ * Shared authorized, bounded, stably-ordered query used by both
+ * `listTemplates` (`lookahead = 0`) and `listTemplatesWithHasMore` (`lookahead = 1`).
+ */
+async function queryTemplates(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+    lookahead: 0 | 1 = 0,
+): Promise<{ rows: TemplateRow[]; limit: number }> {
+    await authorize(context, 'templates:list', { type: 'template-collection' });
+    const { db } = context;
+    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
+    const offset = Math.max(0, opts.offset ?? 0);
+    // Stable pagination: without an explicit order, Postgres is free to return
+    // rows in any order between the (limit=50, offset=0) and (limit=50,
+    // offset=50) requests the paged `apap://templates{?limit,offset}` MCP
+    // resource issues, which can duplicate or skip rows. Mirrors the
+    // asc(Template.id) default #225 landed for `listTemplatesPaged` so REST
+    // and MCP page over the same stable order.
+    const rows = await db
+        .select()
+        .from(Template)
+        .orderBy(asc(Template.id))
+        .limit(limit + lookahead)
+        .offset(offset);
+    return { rows, limit };
+}
+
+/**
  * Replaces: makeApiRequest(`${API_BASE_URL}/templates`)
  *
  * Bounded on the primitive so callers cannot regress into unbounded reads.
@@ -61,17 +90,24 @@ export async function listTemplates(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
 ): Promise<TemplateRow[]> {
-    await authorize(context, 'templates:list', { type: 'template-collection' });
-    const { db } = context;
-    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const offset = Math.max(0, opts.offset ?? 0);
-    // Stable pagination: without an explicit order, Postgres is free to return
-    // rows in any order between the (limit=50, offset=0) and (limit=50,
-    // offset=50) requests the paged `apap://templates{?limit,offset}` MCP
-    // resource issues, which can duplicate or skip rows. Mirrors the
-    // asc(Template.id) default #225 landed for `listTemplatesPaged` so REST
-    // and MCP page over the same stable order.
-    return db.select().from(Template).orderBy(asc(Template.id)).limit(limit).offset(offset);
+    return (await queryTemplates(context, opts, 0)).rows;
+}
+
+/**
+ * Lists templates with an exact `hasMore` signal using a `limit + 1` lookahead
+ * query, avoiding false positives when the total row count is an exact multiple
+ * of `limit`. Shares `queryTemplates` with `listTemplates` so authorization,
+ * clamping, and ordering stay in one place.
+ */
+export async function listTemplatesWithHasMore(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+): Promise<{ items: TemplateRow[]; hasMore: boolean }> {
+    const { rows, limit } = await queryTemplates(context, opts, 1);
+    return {
+        items: rows.slice(0, limit),
+        hasMore: rows.length > limit,
+    };
 }
 
 /** Lists rows for resource discovery, with room for one lookahead row. */
@@ -79,9 +115,9 @@ export async function listTemplatesForDiscovery(
     context: PolicyContext,
     limit: number,
     afterId: number | undefined,
-): Promise<TemplateRow[]> {
+): Promise<Pick<TemplateRow, 'id' | 'description'>[]> {
     await authorize(context, 'templates:list', { type: 'template-collection' });
-    return context.db.select().from(Template)
+    return context.db.select({ id: Template.id, description: Template.description }).from(Template)
         .where(afterId === undefined ? undefined : gt(Template.id, afterId))
         .orderBy(asc(Template.id))
         .limit(Math.min(101, limit));
@@ -409,17 +445,13 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
  *      `resource:...Template#<uri>` relationship (plain or percent-encoded)
  */
 export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecutor): Promise<void> {
-    const relationship = 'resource:org.accordproject.protocol@1.0.0.Template#';
-    const uriCondition = inArray(Agreement.template, [
-        existing.uri,
-        `${relationship}${existing.uri}`,
-        `${relationship}${encodeURIComponent(existing.uri)}`,
-        // Concerto's PUT serialization preserves URI delimiters but escapes '%'.
-        `${relationship}${encodeURI(existing.uri)}`,
-    ]);
+    const uriCondition = matchAnyUri(Agreement.template, templateUriCandidates(existing.uri));
     const whereClause = existing.hash
-        ? or(uriCondition, eq(Agreement.templateHash, existing.hash))
+        ? (uriCondition ? or(uriCondition, eq(Agreement.templateHash, existing.hash)) : eq(Agreement.templateHash, existing.hash))
         : uriCondition;
+    if (!whereClause) {
+        return;
+    }
 
     const referencing = await db
         .select({ id: Agreement.id })

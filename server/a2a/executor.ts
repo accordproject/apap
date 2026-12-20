@@ -87,7 +87,7 @@ export function parseSkillInvocation(message: Message): SkillInvocation {
 
     return {
         skillId: skillId.trim(),
-        input: candidate.input ?? {},
+        input: candidate.input === undefined ? {} : candidate.input,
     };
 }
 

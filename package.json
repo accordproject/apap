@@ -4,14 +4,15 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "cd server && npm run test",
+    "test": "node --test merge.test.js && cd server && npm run test",
     "gen": "concerto compile --model ./model/protocol.cto --target openapi --output ./output",
     "merge": "node merge.js",
     "build-api-docs": "widdershins openapi.json -o index.md",
     "build": "npm run merge && npm run build-api-docs && npx openapi-typescript openapi.json --output ./client/typescript/apap.ts && node build-reslate.js",
     "prebuild": "npm run gen",
     "lint": "lint-openapi openapi.json || exit 0",
-    "serve": "npx reslate serve"
+    "serve": "npx reslate serve",
+    "test:openapi": "node --test test/*.test.js"
   },
   "author": "",
   "license": "ISC",

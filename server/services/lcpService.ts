@@ -2,8 +2,8 @@ import { createHash } from 'crypto';
 import { eq } from 'drizzle-orm';
 import type { Database } from '../db/client';
 import { Agreement } from '../db/schema';
-import { AgreementNotFoundError } from './errors';
-import { convertAgreement } from './agreementService';
+import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
+import { convertAgreement, createAgreementDrafter } from './agreementService';
 import { createPublicPolicyContext } from './policy';
 
 // Statuses under which `Agreement.data` — what /agreements/:id/terms
@@ -150,7 +150,12 @@ export function resolvePublicBaseUrl(): string {
             'is client-controlled, so it could point a served document at an attacker-chosen origin.',
         );
     }
-    return assertAbsoluteHttpsUrl(configured, 'APAP_PUBLIC_BASE_URL');
+    const baseUrl = assertAbsoluteHttpsUrl(configured, 'APAP_PUBLIC_BASE_URL');
+    // Inspect raw delimiters so empty queries and fragments are rejected too.
+    if (configured.includes('?') || configured.includes('#')) {
+        throw new Error('APAP_PUBLIC_BASE_URL must not contain query strings or fragments');
+    }
+    return baseUrl;
 }
 
 /**
@@ -203,17 +208,21 @@ export async function getAgreementTerms(
  * See TERMS_REPRODUCIBILITY_PROBE_TIMES for why the Agreement row cannot
  * supply a persisted render timestamp instead.
  */
-async function reproducibleTermsDigest(db: Database, agreementId: number): Promise<string | undefined> {
-    const [first, second] = await Promise.all(
+async function reproducibleTermsDigest(
+    db: Database,
+    agreement: typeof Agreement.$inferSelect,
+): Promise<string | undefined> {
+    const draft = await createAgreementDrafter(createPublicPolicyContext(db), agreement);
+    const [firstBody, secondBody] = await Promise.all(
         TERMS_REPRODUCIBILITY_PROBE_TIMES.map((currentTime) =>
-            getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT, currentTime),
+            draft(DEFAULT_TERMS_FORMAT, currentTime),
         ),
     );
-    if (first.body !== second.body) {
+    if (firstBody !== secondBody) {
         return undefined;
     }
-    const live = await getAgreementTerms(db, agreementId, DEFAULT_TERMS_FORMAT);
-    return live.body === first.body ? live.atrHash : undefined;
+    const liveBody = await draft(DEFAULT_TERMS_FORMAT);
+    return liveBody === firstBody ? sha256AtrHash(liveBody) : undefined;
 }
 
 // Reserved Agreement.metadata key convention for the LCP fields that are
@@ -317,7 +326,7 @@ export async function buildAgreementLegalContext(
     const advisory = advisoryLegalContextFromMetadata(agreement.metadata);
 
     const atrHash = agreement.agreementStatus !== DRAFT_STATUS
-        ? await reproducibleTermsDigest(db, agreementId)
+        ? await reproducibleTermsDigest(db, agreement)
         : undefined;
 
     return {
@@ -385,14 +394,18 @@ export async function buildServerLegalContext(
 
     const rootAgreementId = process.env.LCP_ROOT_AGREEMENT_ID;
     if (rootAgreementId) {
-        // Same positive-integer-string format the agreement routes require
-        // (agreements.ts's `/^\d+$/` id check) — Number.isFinite alone would
-        // also accept "1.5" or "-1", which would reach the Drizzle query
-        // below as a non-serial value instead of failing as a config error.
-        if (!/^\d+$/.test(rootAgreementId)) {
-            throw new Error('LCP_ROOT_AGREEMENT_ID must be a non-negative integer agreement id');
+        // Preserve the existing decimal, non-negative identifier format,
+        // but reject values outside PostgreSQL's integer column range.
+        const agreementId = Number(rootAgreementId);
+        const maxAgreementId = 2_147_483_647;
+        if (!/^\d+$/.test(rootAgreementId)
+            || !Number.isSafeInteger(agreementId)
+            || agreementId > maxAgreementId) {
+            throw new InvalidConfigurationError(
+                'LCP_ROOT_AGREEMENT_ID must be a non-negative integer agreement id no greater than 2147483647',
+            );
         }
-        return buildAgreementLegalContext(db, Number(rootAgreementId), resolvePublicBaseUrl());
+        return buildAgreementLegalContext(db, agreementId, resolvePublicBaseUrl());
     }
 
     return undefined;

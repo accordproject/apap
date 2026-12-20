@@ -1,7 +1,8 @@
 import request from 'supertest';
 import express from 'express';
 import sharedModelsRouter from './sharedmodels';
-import { sharedModelToConcerto } from './concertoSerialization';
+import { sharedModelToConcerto, templateToConcerto } from './concertoSerialization';
+import type { Template } from '../db/schema';
 
 describe('sharedModelToConcerto', () => {
     it('stamps the required $class and preserves the model structure', () => {
@@ -18,6 +19,109 @@ describe('sharedModelToConcerto', () => {
             uri: 'apap://sharedmodels/1',
             model,
         });
+    });
+});
+
+describe('templateToConcerto', () => {
+    const protocol = 'org.accordproject.protocol@1.0.0';
+    const metadata = { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' };
+    const typeName = 'example@1.0.0.TemplateModel';
+    const templateText = 'Example';
+    const taggedRow: typeof Template.$inferSelect = {
+        id: 7,
+        uri: 'apap://templates/example',
+        hash: null,
+        author: 'Accord Project',
+        displayName: null,
+        version: '1.0.0',
+        description: null,
+        license: 'Apache-2.0',
+        keywords: null,
+        logo: null,
+        logic: null,
+        sampleRequest: null,
+        metadata: { $class: protocol + '.TemplateMetadata', ...metadata },
+        templateModel: {
+            $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+            typeName,
+            model: { $class: 'org.accordproject.protocol@1.0.0.JsonModel' },
+        },
+        text: { $class: 'org.accordproject.protocol@1.0.0.Text', templateText },
+    };
+
+    it('preserves tagged concepts and omits absent optional fields', () => {
+        const row = taggedRow;
+
+        expect(templateToConcerto(row)).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            $identifier: row.uri,
+            uri: row.uri,
+            author: row.author,
+            version: row.version,
+            license: row.license,
+            metadata: row.metadata,
+            templateModel: row.templateModel,
+            text: row.text,
+        });
+    });
+
+    it('fills missing legacy archive discriminators without mutating the row', () => {
+        const ctoFile = {
+            filename: 'example.cto',
+            contents: 'namespace example@1.0.0\nconcept TemplateModel { o String name }',
+        };
+        const taggedCtoFile = {
+            $class: protocol + '.CtoFile',
+            filename: 'types.cto',
+            contents: 'namespace types@1.0.0\nconcept Extra {}',
+        };
+        const code = {
+            id: 'logic/logic.ts',
+            type: 'TYPESCRIPT',
+            encoding: 'PLAIN_TEXT',
+            value: 'export {};',
+        };
+        const taggedCode = { ...code, id: 'logic/helpers.ts', $class: protocol + '.Code' };
+        const stateType = 'example@1.0.0.State';
+        const sampleRequest = '{"name":"Ada"}';
+        const row = {
+            ...taggedRow,
+            metadata,
+            templateModel: {
+                typeName,
+                model: {
+                    $class: protocol + '.CtoModel',
+                    ctoFiles: [ctoFile, taggedCtoFile],
+                },
+            },
+            text: { templateText },
+            logo: { base64: 'aGk=', mimeType: 'text/plain' },
+            logic: { stateType, codes: [code, taggedCode] },
+            sampleRequest,
+        };
+        const original = JSON.parse(JSON.stringify(row));
+
+        expect(templateToConcerto(row)).toMatchObject({
+            metadata: { ...metadata, $class: protocol + '.TemplateMetadata' },
+            templateModel: {
+                $class: protocol + '.TemplateModel',
+                typeName: row.templateModel.typeName,
+                model: {
+                    $class: protocol + '.CtoModel',
+                    ctoFiles: [{ ...ctoFile, $class: protocol + '.CtoFile' }, taggedCtoFile],
+                },
+            },
+            text: { ...row.text, $class: protocol + '.Text' },
+            logo: { ...row.logo, $class: protocol + '.Blob' },
+            logic: {
+                $class: protocol + '.Logic',
+                stateType,
+                codes: [{ ...code, $class: protocol + '.Code' }, taggedCode],
+            },
+            sampleRequest,
+        });
+        expect(templateToConcerto({ ...row, sampleRequest: { name: 'Ada' } }).sampleRequest).toBe(sampleRequest);
+        expect(row).toStrictEqual(original);
     });
 });
 

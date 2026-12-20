@@ -146,3 +146,49 @@ describe('ApapA2AService', () => {
     });
 
 });
+
+describe('Explicit null skill input', () => {
+    test.each([
+        ['list-templates', 'apap:templates:read', 'listTemplates'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements'],
+    ])('%s rejects null before invoking its operation',
+        async (skillId, scope, operationName) => {
+            const operation = jest.fn().mockResolvedValue([]);
+            const service = new ApapA2AService({
+                [operationName]: operation,
+            });
+
+            await expect(service.execute(
+                context([scope]),
+                { skillId, input: null },
+            )).rejects.toMatchObject({
+                code: 'INVALID_PAYLOAD',
+            });
+
+            expect(operation).not.toHaveBeenCalled();
+        },
+    );
+
+    test.each([
+        ['list-templates', 'apap:templates:read', 'listTemplates'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements'],
+    ])('%s still accepts omitted input',
+        async (skillId, scope, operationName) => {
+            const operation = jest.fn().mockResolvedValue([]);
+            const service = new ApapA2AService({
+                [operationName]: operation,
+            });
+
+            await expect(service.execute(
+                context([scope]),
+                { skillId },
+            )).resolves.toEqual({
+                skillId,
+                result: [],
+            });
+
+            expect(operation).toHaveBeenCalledTimes(1);
+            expect(operation.mock.calls[0][1]).toEqual({});
+        },
+    );
+});

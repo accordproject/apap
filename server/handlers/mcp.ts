@@ -7,6 +7,7 @@ import {
     ProtocolError,
     INTERNAL_ERROR,
     INVALID_PARAMS,
+    INVALID_REQUEST,
     type CallToolResult,
     type Resource,
     type ReadResourceResult,
@@ -27,9 +28,9 @@ import {
     InvalidPayloadError,
 } from '../services/errors';
 import { parseIntegerId } from './crud';
-import { listTemplates, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
+import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
 import {
-    listAgreements,
+    listAgreementsWithHasMore,
     listAgreementsForDiscovery,
     getAgreementById,
     convertAgreement,
@@ -172,14 +173,38 @@ export function serviceErrorToCallToolResult(error: ServiceError): CallToolResul
  * @details Resource handlers do not have a `CallToolResult { isError }` channel, but the
  * SDK ships `ProtocolError` with a numeric JSON-RPC error code and a structured `data` field.
  * Under SDK 2.0 the old `McpError` / `ErrorCode` monolith was split into a `ProtocolError`
- * class hierarchy plus numeric code constants (`INVALID_PARAMS`, `INTERNAL_ERROR`, ...);
- * `ProtocolError`'s `(code, message, data)` constructor is the direct replacement for the
- * removed `new McpError(code, message, data)` shape. Not-found-style cases still map to
- * `InvalidParams` so the client sees an actionable code without us inventing an SDK string.
+ * class hierarchy plus numeric code constants (`INVALID_PARAMS`, `INVALID_REQUEST`,
+ * `INTERNAL_ERROR`, ...); `ProtocolError`'s `(code, message, data)` constructor is the direct
+ * replacement for the removed `new McpError(code, message, data)` shape. Validation and
+ * not-found errors (`400`/`404`) map to `INVALID_PARAMS`, other `4xx` client/authorization
+ * errors (such as `403` `INSUFFICIENT_SCOPE`) map to `INVALID_REQUEST`, and `5xx` faults map
+ * to `INTERNAL_ERROR`.
  */
 export function serviceErrorToResourceError(error: ServiceError): ProtocolError {
-    const code = error.statusCode === 400 || error.statusCode === 404 ? INVALID_PARAMS : INTERNAL_ERROR;
+    let code: number;
+    if (error.statusCode === 400 || error.statusCode === 404) {
+        code = INVALID_PARAMS;
+    } else if (error.statusCode >= 400 && error.statusCode < 500) {
+        code = INVALID_REQUEST;
+    } else {
+        code = INTERNAL_ERROR;
+    }
     return new ProtocolError(code, error.message, error.toJSON());
+}
+
+/**
+ * Translates any `ServiceError` thrown inside an MCP resource callback into a
+ * `ProtocolError` while letting protocol and unexpected errors pass through.
+ */
+async function withResourceError<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+        return await fn();
+    } catch (err) {
+        if (err instanceof ServiceError) {
+            throw serviceErrorToResourceError(err);
+        }
+        throw err;
+    }
 }
 
 /**
@@ -197,7 +222,7 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
     if (id === undefined) {
         throw serviceErrorToResourceError(new InvalidIdentifierError('Agreement', agreementId));
     }
-    try {
+    return withResourceError(async () => {
         const agreement = await getAgreementById(context, id);
         console.log({ type: 'fetched_agreement_success', agreementId });
         return {
@@ -208,12 +233,7 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
                 ...CACHE_HINTS.agreementItem,
             }]
         };
-    } catch (err) {
-        if (err instanceof ServiceError) {
-            throw serviceErrorToResourceError(err);
-        }
-        throw err;
-    }
+    });
 }
 
 /**
@@ -222,40 +242,33 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
  * @details Loads the template collection from the local REST API and maps each
  * database row into an MCP `contents` entry with an `apap://templates/{id}` URI.
  */
-// Direct service call, no HTTP loop. This is the slice-1 payoff: a bug fix in
-// `templateService.listTemplates` now propagates to both the MCP resource
-// callback and any future REST caller without going through Express.
+// Direct service call, no HTTP loop. `listTemplatesWithHasMore` shares the
+// internal `queryTemplates` helper with `listTemplates` (used by A2A), so
+// fixes to authorization, clamping, or ordering propagate to both callers.
 //
 // Optional `opts` carries the paged-URI query variables (`{?limit,offset}`)
 // per RFC 6570 form-style expansion. The service clamps to [1, 100] internally
 // so we never double-clamp here; `undefined` values fall back to the same
 // full-page default the bare `apap://templates` URI uses (limit=100, offset=0).
 //
-// `_meta.hasMore` closes #244: a client paging `apap://templates{?limit,offset}`
-// otherwise has to probe an extra page to discover the collection ends. The
-// service clamps `limit` to [1, 100] identically to the effectiveLimit computed
-// here, so `rows.length === effectiveLimit` is a sound "page filled" signal.
-// ponytail: heuristic. A total that is an exact multiple of the effective
-// limit still costs the client one probe (rows.length === limit and hasMore
-// reports true; the next page returns 0 rows and hasMore false). Upgrade path:
-// fetch `limit + 1` inside the service and drop the peek, at the cost of one
-// extra row's bytes per read. Deferred here to match Satvik's "no extra query"
-// scoping in #244; upgrade if the boundary case surfaces in real traffic.
+// `_meta.hasMore` uses a `limit + 1` lookahead query in the service layer so
+// exact-multiple page sizes accurately report `hasMore: false` without forcing
+// the client to issue an extra empty probe.
 async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
-    console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
-    const templates = await listTemplates(context, opts);
-    const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const hasMore = templates.length === effectiveLimit;
-    console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
-    return {
-        _meta: { hasMore },
-        contents: templates.map((t) => ({
-            uri: `apap://templates/${t.id}`,
-            mimeType: "application/json",
-            text: JSON.stringify(templateToConcerto(t)),
-            ...CACHE_HINTS.templateList,
-        })),
-    };
+    return withResourceError(async () => {
+        console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
+        const { items: templates, hasMore } = await listTemplatesWithHasMore(context, opts);
+        console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
+        return {
+            _meta: { hasMore },
+            contents: templates.map((t) => ({
+                uri: `apap://templates/${t.id}`,
+                mimeType: "application/json",
+                text: JSON.stringify(templateToConcerto(t)),
+                ...CACHE_HINTS.templateList,
+            })),
+        };
+    });
 }
 
 /**
@@ -265,33 +278,31 @@ async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: nu
  * each item into the MCP resource format expected by agreement resources.
  */
 async function getAgreements(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
-    console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
-    const agreements = await listAgreements(context, opts);
-    // `_meta.hasMore` closes #244; see getTemplates above for the heuristic
-    // and its upgrade path.
-    const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const hasMore = agreements.length === effectiveLimit;
-    console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
-    return {
-        _meta: { hasMore },
-        // FIX for issue #128: The previous version spread the full agreement object
-        // (...a) after setting the uri field. Because the Agreement row from the
-        // database carries its own `uri` property (e.g. "resource:org.accordproject..."),
-        // the spread overwrote the MCP resource URI ("apap://agreements/{id}") with the
-        // agreement's data URI. MCP clients then failed to resolve the resource because
-        // they tried to use the wrong URI scheme.
-        //
-        // The ReadResourceResult `contents` array only needs { uri, mimeType, text },
-        // so spreading the entire row object onto it was also polluting the content
-        // with unrelated database fields. The agreement payload is already serialized
-        // inside the `text` property as JSON, which is where MCP clients read it from.
-        contents: agreements.map((a) => ({
-            mimeType: "application/json",
-            text: JSON.stringify(agreementToConcerto(a)),
-            uri: `apap://agreements/${a.id}`,
-            ...CACHE_HINTS.agreementList,
-        })),
-    };
+    return withResourceError(async () => {
+        console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
+        const { items: agreements, hasMore } = await listAgreementsWithHasMore(context, opts);
+        console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
+        return {
+            _meta: { hasMore },
+            // FIX for issue #128: The previous version spread the full agreement object
+            // (...a) after setting the uri field. Because the Agreement row from the
+            // database carries its own `uri` property (e.g. "resource:org.accordproject..."),
+            // the spread overwrote the MCP resource URI ("apap://agreements/{id}") with the
+            // agreement's data URI. MCP clients then failed to resolve the resource because
+            // they tried to use the wrong URI scheme.
+            //
+            // The ReadResourceResult `contents` array only needs { uri, mimeType, text },
+            // so spreading the entire row object onto it was also polluting the content
+            // with unrelated database fields. The agreement payload is already serialized
+            // inside the `text` property as JSON, which is where MCP clients read it from.
+            contents: agreements.map((a) => ({
+                mimeType: "application/json",
+                text: JSON.stringify(agreementToConcerto(a)),
+                uri: `apap://agreements/${a.id}`,
+                ...CACHE_HINTS.agreementList,
+            })),
+        };
+    });
 }
 
 const DISCOVERY_METADATA = { mimeType: 'application/json' };
@@ -319,54 +330,56 @@ function parseDiscoveryCursor(cursor: string | undefined) {
 }
 
 async function listResourcesForDiscovery(context: PolicyContext, cursor: string | undefined) {
-    const { agreementId, templateId } = parseDiscoveryCursor(cursor);
-    const resources: Resource[] = cursor === undefined
-        ? [SCHEMA_RESOURCE, TEMPLATES_RESOURCE, AGREEMENTS_RESOURCE]
-        : [];
+    return withResourceError(async () => {
+        const { agreementId, templateId } = parseDiscoveryCursor(cursor);
+        const resources: Resource[] = cursor === undefined
+            ? [SCHEMA_RESOURCE, TEMPLATES_RESOURCE, AGREEMENTS_RESOURCE]
+            : [];
 
-    // Preserve both collection authorization checks on every request, even
-    // when the cursor lets us skip querying an exhausted collection.
-    let nextAgreementId: number | undefined;
-    if (agreementId === null) {
-        await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    } else {
-        const agreements = await listAgreementsForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, agreementId);
-        for (const agreement of agreements.slice(0, DISCOVERY_PAGE_SIZE)) {
-            resources.push({
-                name: `agreement-${agreement.id}`,
-                uri: `apap://agreements/${agreement.id}`,
-                mimeType: DISCOVERY_METADATA.mimeType,
-            });
+        // Preserve both collection authorization checks on every request, even
+        // when the cursor lets us skip querying an exhausted collection.
+        let nextAgreementId: number | undefined;
+        if (agreementId === null) {
+            await authorize(context, 'agreements:list', { type: 'agreement-collection' });
+        } else {
+            const agreements = await listAgreementsForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, agreementId);
+            for (const agreement of agreements.slice(0, DISCOVERY_PAGE_SIZE)) {
+                resources.push({
+                    name: `agreement-${agreement.id}`,
+                    uri: `apap://agreements/${agreement.id}`,
+                    mimeType: DISCOVERY_METADATA.mimeType,
+                });
+            }
+            if (agreements.length > DISCOVERY_PAGE_SIZE) {
+                nextAgreementId = agreements[DISCOVERY_PAGE_SIZE - 1].id;
+            }
         }
-        if (agreements.length > DISCOVERY_PAGE_SIZE) {
-            nextAgreementId = agreements[DISCOVERY_PAGE_SIZE - 1].id;
-        }
-    }
 
-    // Keyset pagination reads live data. Deleting earlier rows cannot shift
-    // later rows. A fresh walk picks up inserts behind a cursor or in an
-    // exhausted collection.
-    let nextTemplateId: number | undefined;
-    if (templateId === null) {
-        await authorize(context, 'templates:list', { type: 'template-collection' });
-    } else {
-        const templates = await listTemplatesForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, templateId);
-        for (const template of templates.slice(0, DISCOVERY_PAGE_SIZE)) {
-            resources.push({
-                name: `template-${template.id}`,
-                uri: `apap://templates/${template.id}`,
-                mimeType: DISCOVERY_METADATA.mimeType,
-                ...(template.description == null ? {} : { description: template.description }),
-            });
+        // Keyset pagination reads live data. Deleting earlier rows cannot shift
+        // later rows. A fresh walk picks up inserts behind a cursor or in an
+        // exhausted collection.
+        let nextTemplateId: number | undefined;
+        if (templateId === null) {
+            await authorize(context, 'templates:list', { type: 'template-collection' });
+        } else {
+            const templates = await listTemplatesForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, templateId);
+            for (const template of templates.slice(0, DISCOVERY_PAGE_SIZE)) {
+                resources.push({
+                    name: `template-${template.id}`,
+                    uri: `apap://templates/${template.id}`,
+                    mimeType: DISCOVERY_METADATA.mimeType,
+                    ...(template.description == null ? {} : { description: template.description }),
+                });
+            }
+            if (templates.length > DISCOVERY_PAGE_SIZE) {
+                nextTemplateId = templates[DISCOVERY_PAGE_SIZE - 1].id;
+            }
         }
-        if (templates.length > DISCOVERY_PAGE_SIZE) {
-            nextTemplateId = templates[DISCOVERY_PAGE_SIZE - 1].id;
+        if (nextAgreementId !== undefined || nextTemplateId !== undefined) {
+            return { resources, nextCursor: `v1:${nextAgreementId ?? '-'}:${nextTemplateId ?? '-'}` };
         }
-    }
-    if (nextAgreementId !== undefined || nextTemplateId !== undefined) {
-        return { resources, nextCursor: `v1:${nextAgreementId ?? '-'}:${nextTemplateId ?? '-'}` };
-    }
-    return { resources };
+        return { resources };
+    });
 }
 
 /**
@@ -474,7 +487,7 @@ export const getServer = (context: PolicyContext) => {
             if (id === undefined) {
                 throw serviceErrorToResourceError(new InvalidIdentifierError('Template', templateId));
             }
-            try {
+            return withResourceError(async () => {
                 const template = await getTemplateById(context, id);
                 return {
                     contents: [{
@@ -484,12 +497,7 @@ export const getServer = (context: PolicyContext) => {
                         ...CACHE_HINTS.templateItem,
                     }]
                 };
-            } catch (err) {
-                if (err instanceof ServiceError) {
-                    throw serviceErrorToResourceError(err);
-                }
-                throw err;
-            }
+            });
         }
     );
 
@@ -536,22 +544,38 @@ export const getServer = (context: PolicyContext) => {
     server.registerTool(
         "trigger-agreement",
         {
-            description: `Sends JSON data (as a string) to an existing agreement, evaluating the logic of the agreement against the input data.
+            description: `Sends a JSON request object (or JSON string) to an existing agreement, evaluating the logic of the agreement against the input data.
 The schema for the JSON object must be one of the transaction types which extend 'Request' defined in the model for the agreement's template.
 Refer to the agreement's template model to determine which fields are required or optional.`,
-            inputSchema: { agreementId: z.string(), payload: z.string() } as any,
+            inputSchema: {
+                agreementId: z.string(),
+                payload: z.union([z.record(z.string(), z.unknown()), z.string()]),
+            } as any,
+            annotations: {
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: false,
+            },
         },
-        async ({ agreementId, payload }: { agreementId: string; payload: string }): Promise<CallToolResult> => {
+        async ({ agreementId, payload }: { agreementId: string; payload: Record<string, unknown> | string }): Promise<CallToolResult> => {
             const id = parseIntegerId(agreementId);
             if (id === undefined) {
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
             }
-            let parsedPayload: unknown;
-            try {
-                parsedPayload = JSON.parse(payload);
-            } catch {
+            let parsedPayload: unknown = payload;
+            if (typeof payload === 'string') {
+                try {
+                    parsedPayload = JSON.parse(payload);
+                } catch {
+                    return serviceErrorToCallToolResult(
+                        new InvalidPayloadError('Payload must be valid JSON', { agreementId }),
+                    );
+                }
+            }
+            if (typeof parsedPayload !== 'object' || parsedPayload === null || Array.isArray(parsedPayload)) {
                 return serviceErrorToCallToolResult(
-                    new InvalidPayloadError('Payload must be valid JSON', { agreementId }),
+                    new InvalidPayloadError('Payload must be a JSON object', { agreementId }),
                 );
             }
             try {
@@ -654,6 +678,10 @@ Refer to the agreement's template model to determine which fields are required o
 export const transports: Record<string, NodeStreamableHTTPServerTransport> = Object.create(null);
 
 export const sessionLastActivity: Record<string, number> = Object.create(null);
+
+// Initializations reserve capacity before the transport is added to `transports`.
+// This closes the race where concurrent requests all pass the active-session check.
+let pendingSessionInitializations = 0;
 
 const MAX_TIMEOUT_MS = 2147483647; // Node.js max 32-bit signed integer for timers
 
@@ -809,6 +837,7 @@ const router = express.Router();
  * a new transport during MCP initialization requests, and rejects invalid session usage.
  */
 router.all('/mcp', async (req: Request, res: Response) => {
+    let releaseSessionReservation: (() => void) | undefined;
     // Structured log without PII
     console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
 
@@ -852,9 +881,9 @@ router.all('/mcp', async (req: Request, res: Response) => {
         } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
             evictExpiredSessions();
             const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
-            const activeSessions = Object.keys(transports).length;
-            if (activeSessions >= maxSessions) {
-                console.warn({ type: 'mcp_session_limit_reached', activeSessions, maxSessions });
+            const activeAndPendingSessions = Object.keys(transports).length + pendingSessionInitializations;
+            if (activeAndPendingSessions >= maxSessions) {
+                console.warn({ type: 'mcp_session_limit_reached', activeSessions: activeAndPendingSessions, maxSessions });
                 res.status(503).json({
                     jsonrpc: '2.0',
                     error: {
@@ -866,12 +895,24 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 return;
             }
 
+            // Reserve synchronously before any async setup so overlapping
+            // initialize requests cannot all claim the same remaining slot.
+            pendingSessionInitializations += 1;
+            let reservationHeld = true;
+            releaseSessionReservation = () => {
+                if (reservationHeld) {
+                    pendingSessionInitializations -= 1;
+                    reservationHeld = false;
+                }
+            };
+
             const eventStore = new InMemoryEventStore();
             transport = new NodeStreamableHTTPServerTransport({
                 sessionIdGenerator: () => (crypto as any).randomUUID(),
                 eventStore, // Enable resumability
                 onsessioninitialized: (sessionId) => {
                     // Store the transport by session ID when session is initialized
+                    releaseSessionReservation?.();
                     console.log({ type: 'streamable_http_session_initialized', sessionId });
                     transports[sessionId] = transport;
                     sessionLastActivity[sessionId] = Date.now();
@@ -881,6 +922,7 @@ router.all('/mcp', async (req: Request, res: Response) => {
 
             // Set up onclose handler to clean up transport when closed
             transport.onclose = () => {
+                releaseSessionReservation?.();
                 const sid = transport.sessionId;
                 if (sid) {
                     delete transports[sid];
@@ -916,6 +958,7 @@ router.all('/mcp', async (req: Request, res: Response) => {
         await transport.handleRequest(req, res, req.body);
         console.log({ type: 'transport_handled_request' });
     } catch (error) {
+        releaseSessionReservation?.();
         console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
         if (!res.headersSent) {
             res.status(500).json({

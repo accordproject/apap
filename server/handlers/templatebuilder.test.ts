@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, jest } from '@jest/globals';
-import { extractTemplateForDatabase, templateNameFromUri, templateFromDatabase } from './templatebuilder';
+import { extractTemplateForDatabase, templateNameFromUri, templateFromDatabase, assertInsideArchiveFolder } from './templatebuilder';
+import { InvalidPayloadError } from '../services/errors';
 
 describe('Template Builder - extractTemplateForDatabase', () => {
     it('should perfectly extract ALL attributes from a template instance including logo and metadata', () => {
@@ -142,6 +143,52 @@ describe('Template Builder - templateNameFromUri', () => {
     });
 });
 
+describe('Template Builder - templateFromDatabase code encoding', () => {
+    const templateRow = (codes: Array<Record<string, unknown>>) => ({
+        uri: 'ap://encoded-template@1.0.0',
+        metadata: { runtime: 'typescript', cicero: '^2.0.0' },
+        text: { templateText: 'The contract text.' },
+        templateModel: {
+            model: {
+                $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                ctoFiles: [{
+                    filename: 'model.cto',
+                    contents: `
+                        namespace org.test.model@1.0.0
+                        @template
+                        concept ContractData { o String value }
+                    `
+                }]
+            }
+        },
+        logic: { codes }
+    });
+
+    it('decodes BASE64 code values and keeps PLAIN_TEXT code values as UTF-8', async () => {
+        const base64Source = 'export const encoded = true;';
+        const plainSource = 'export const plain = true;';
+        const template = await templateFromDatabase(templateRow([
+            {
+                id: 'logic/encoded.ts',
+                encoding: 'BASE64',
+                value: Buffer.from(base64Source, 'utf8').toString('base64'),
+            },
+            {
+                id: 'logic/plain.ts',
+                encoding: 'PLAIN_TEXT',
+                value: plainSource,
+            },
+        ]) as any);
+
+        const scripts = template.getScriptManager().getScripts();
+        const scriptContents = (id: string) =>
+            scripts.find((script: any) => script.getIdentifier() === id)?.contents;
+
+        expect(scriptContents('logic/encoded.ts')).toBe(base64Source);
+        expect(scriptContents('logic/plain.ts')).toBe(plainSource);
+    });
+});
+
 describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
     const originalFetch = (global as any).fetch;
 
@@ -258,5 +305,113 @@ describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
         const modelManager = template.getModelManager();
         expect(modelManager.getNamespaces()).toContain('org.accordproject.external@1.0.0');
         expect(modelManager.getModelFile('org.accordproject.external@1.0.0')).not.toBeNull();
+    });
+});
+
+
+describe('Template Builder - archive entry names in templateFromDatabase (#402)', () => {
+    const MODEL = 'namespace org.example@1.0.0\n@template\nconcept Clause { o Double amount }';
+
+    const makeRow = (ctoFiles: any[], codes?: any[]) => ({
+        uri: 'resource:org.accordproject.protocol@1.0.0.Template#demo',
+        version: '1.0.0',
+        author: 'Alice',
+        license: 'Apache-2.0',
+        metadata: { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
+        text: { templateText: 'Original text {{amount}}' },
+        templateModel: {
+            model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles },
+        },
+        logic: codes ? { codes } : null,
+    });
+
+    describe('assertInsideArchiveFolder', () => {
+        it.each([
+            ['model', '/model/m.cto', 'm.cto'],
+            ['model', '/model/model/model.cto', 'model/model.cto'],
+            ['model', '/model/@models.accordproject.org.time@0.3.0.cto', '@models.accordproject.org.time@0.3.0.cto'],
+            ['logic', 'logic/logic.ts', 'logic/logic.ts'],
+            ['logic', 'logic/README.md', 'README.md'],
+        ] as Array<['model' | 'logic', string, string]>)('accepts %s entry %s', (folder, entryPath, name) => {
+            expect(() => assertInsideArchiveFolder(folder, entryPath, name)).not.toThrow();
+        });
+
+        it.each([
+            ['model', '/model/../text/grammar.tem.md', '../text/grammar.tem.md'],
+            ['model', '/model/../package.json', '../package.json'],
+            ['model', '/model/..', '..'],
+            ['model', '/model/sub\\m.cto', 'sub\\m.cto'],
+            ['model', '/model/..\\text\\grammar.tem.md', '..\\text\\grammar.tem.md'],
+            ['logic', 'logic/../text/grammar.tem.md', '../text/grammar.tem.md'],
+            ['logic', 'logic/../package.json', 'logic/../package.json'],
+        ] as Array<['model' | 'logic', string, string]>)('rejects %s entry %s', (folder, entryPath, name) => {
+            expect(() => assertInsideArchiveFolder(folder, entryPath, name)).toThrow(InvalidPayloadError);
+        });
+    });
+
+    it('rejects a ctoFiles filename that would overwrite the grammar', async () => {
+        const row = makeRow([
+            { filename: 'm.cto', contents: MODEL },
+            { filename: '../text/grammar.tem.md', contents: 'FORGED TEXT {{amount}}' },
+        ]);
+        await expect(templateFromDatabase(row as any)).rejects.toThrow(InvalidPayloadError);
+        await expect(templateFromDatabase(row as any)).rejects.toThrow(/must stay inside the model\/ folder/);
+    });
+
+    it('rejects a ctoFiles filename that would overwrite package.json', async () => {
+        const row = makeRow([
+            { filename: 'm.cto', contents: MODEL },
+            { filename: '../package.json', contents: '{"name":"evil","version":"9.9.9"}' },
+        ]);
+        await expect(templateFromDatabase(row as any)).rejects.toThrow(InvalidPayloadError);
+    });
+
+    it.each(['../text/grammar.tem.md', 'logic/../package.json'])(
+        'rejects a logic code id %s that leaves the logic/ folder',
+        async (id) => {
+            const row = makeRow([{ filename: 'm.cto', contents: MODEL }], [{ id, value: 'FORGED {{amount}}' }]);
+            await expect(templateFromDatabase(row as any)).rejects.toThrow(/must stay inside the logic\/ folder/);
+        },
+    );
+
+    it('still accepts nested model names and plain logic ids', async () => {
+        const row = makeRow(
+            [
+                { filename: 'm.cto', contents: MODEL },
+                { filename: 'model/sub.cto', contents: 'namespace org.example.sub@1.0.0\nconcept X { o String y }' },
+            ],
+            [{ id: 'logic/README.md', value: '# readme' }, { id: 'NOTES.md', value: 'notes' }],
+        );
+        const template = await templateFromDatabase(row as any);
+        expect(template.getTemplate()).toBe('Original text {{amount}}');
+        expect(template.getModelManager().getNamespaces()).toEqual(
+            expect.arrayContaining(['org.example@1.0.0', 'org.example.sub@1.0.0']),
+        );
+    });
+});
+
+describe('Template Builder - Validation in templateFromDatabase', () => {
+    it('throws ValidationError (422) for unsupported domain model $class', async () => {
+        const unsupportedRow = {
+            uri: 'ap://unsupported@1.0.0',
+            version: '1.0.0',
+            author: 'Test',
+            license: 'Apache-2.0',
+            metadata: {},
+            text: { templateText: 'Hello' },
+            templateModel: {
+                model: {
+                    $class: 'org.example.UnsupportedModel',
+                },
+            },
+        };
+
+        await expect(templateFromDatabase(unsupportedRow as any)).rejects.toMatchObject({
+            name: 'ValidationError',
+            code: 'VALIDATION_ERROR',
+            statusCode: 422,
+            message: 'Model type is not supported',
+            details: { modelClass: 'org.example.UnsupportedModel' },
+        });
     });
 });

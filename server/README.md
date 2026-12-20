@@ -160,6 +160,10 @@ When Drizzle studio has launched you can connect using: https://local.drizzle.st
 
 The API is mounted at the `/` root path and can be accessed via cURL (or Postman/Insomnia or similar).
 
+REST JSON request bodies are limited to 10 MB, matching the raw `.cta` upload
+limit on `POST /templates/archive`; larger requests receive HTTP `413`. The
+A2A endpoint has its own 1 MB limit (see [A2A configuration](docs/a2a.md)).
+
 ## Getting Capabilities of the Server
 
 Callers should call the `/capabilities` route to get the capabilities of an APAP server (including the RI):
@@ -175,10 +179,14 @@ Example response:
   "$class": "org.accordproject.protocol@1.0.0.Capabilities",
   "features": [
     "TEMPLATE_MANAGE",
+    "TEMPLATE_LOGIC",
+    "TEMPLATE_STATEFUL",
+    "LOGIC_TYPESCRIPT",
     "SHARED_MODEL_MANAGE",
     "AGREEMENT_MANAGE",
     "AGREEMENT_CONVERT_HTML",
     "AGREEMENT_TRIGGER",
+    "AGREEMENT_STATE",
     "AGREEMENT_LEGAL_CONTEXT"
   ]
 }
@@ -1093,3 +1101,7 @@ the Postgres database.
 npm run drizzle-gen
 npx drizzle-kit push
 ```
+
+The generator compiles to `dist/scripts/drizzle-gen.js`. If an earlier run left
+a generated `scripts/drizzle-gen.js` beside the TypeScript source, delete that
+generated file so Jest loads the current TypeScript generator.

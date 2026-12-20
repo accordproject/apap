@@ -15,10 +15,12 @@ import { DevelopmentPrincipal } from '../auth/types';
 jest.mock('./agreementService', () => ({
     ...(jest.requireActual('./agreementService') as object),
     convertAgreement: jest.fn(),
+    createAgreementDrafter: jest.fn(),
 }));
 
-import { convertAgreement } from './agreementService';
+import { convertAgreement, createAgreementDrafter } from './agreementService';
 const mockedConvertAgreement = convertAgreement as jest.MockedFunction<typeof convertAgreement>;
+const mockedCreateAgreementDrafter = createAgreementDrafter as jest.MockedFunction<typeof createAgreementDrafter>;
 
 function createMockDb() {
     const mock: any = {
@@ -112,6 +114,32 @@ describe('lcpService', () => {
     });
 
     describe('resolvePublicBaseUrl', () => {
+
+        it.each([
+            'https://apap.example?version=1',
+            'https://apap.example#section',
+            'https://apap.example?',
+            'https://apap.example#',
+        ])('rejects a public base URL with query or fragment delimiters: %s', (url) => {
+            process.env.APAP_PUBLIC_BASE_URL = url;
+            expect(() => resolvePublicBaseUrl()).toThrow(
+                /APAP_PUBLIC_BASE_URL.*query strings or fragments/,
+            );
+        });
+
+        it.each([
+            'https://apap.example/path%3Fname',
+            'https://apap.example/path%23name',
+        ])('preserves encoded path delimiters: %s', (url) => {
+            process.env.APAP_PUBLIC_BASE_URL = url;
+            expect(resolvePublicBaseUrl()).toBe(url);
+        });
+
+        it('preserves query strings and fragments in standalone HTTPS URLs', () => {
+            const url = 'https://terms.example/agreement.md?version=1#section';
+            expect(assertAbsoluteHttpsUrl(url, 'LCP_TERMS_URL')).toBe(url);
+        });
+
         it('uses the configured APAP_PUBLIC_BASE_URL', () => {
             process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
             const base = resolvePublicBaseUrl();
@@ -260,7 +288,8 @@ describe('lcpService', () => {
 
         it('never sources atrHash from metadata even once frozen — the real digest wins, not the attacker-supplied one', async () => {
             const db = createMockDb();
-            mockedConvertAgreement.mockResolvedValue('the real terms');
+            const mockDraft = jest.fn<any>().mockResolvedValue('the real terms');
+            mockedCreateAgreementDrafter.mockResolvedValue(mockDraft);
             db._setReturn([{
                 id: 7,
                 agreementStatus: 'COMPLETED',
@@ -278,6 +307,7 @@ describe('lcpService', () => {
             db._setReturn([{ id: 1, agreementStatus: 'DRAFT', metadata: null }]);
             const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
             expect(doc.atrHash).toBeUndefined();
+            expect(mockedCreateAgreementDrafter).not.toHaveBeenCalled();
             expect(mockedConvertAgreement).not.toHaveBeenCalled();
         });
 
@@ -287,43 +317,49 @@ describe('lcpService', () => {
             // so atrHash is safe to claim starting there too.
             const db = createMockDb();
             for (const agreementStatus of ['SIGNING', 'COMPLETED', 'SUPERSEDED']) {
-                mockedConvertAgreement.mockResolvedValue('# Frozen terms');
+                const mockDraft = jest.fn<any>().mockResolvedValue('# Frozen terms');
+                mockedCreateAgreementDrafter.mockResolvedValue(mockDraft);
                 db._setReturn([{ id: 1, agreementStatus, metadata: null }]);
                 const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
                 expect(doc.atrHash).toBe(sha256AtrHash('# Frozen terms'));
             }
         });
 
-        it('renders at two sentinel times and the live clock before trusting the digest', async () => {
+        it('renders at two sentinel times and the live clock once from a single drafter before trusting the digest', async () => {
             const db = createMockDb();
-            mockedConvertAgreement.mockResolvedValue('# Frozen terms');
+            const mockDraft = jest.fn<any>().mockResolvedValue('# Frozen terms');
+            mockedCreateAgreementDrafter.mockResolvedValue(mockDraft);
             db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
 
             await buildAgreementLegalContext(db, 1, 'https://apap.example');
 
-            const calls = mockedConvertAgreement.mock.calls;
+            expect(mockedCreateAgreementDrafter).toHaveBeenCalledTimes(1);
+            expect(mockedConvertAgreement).not.toHaveBeenCalled();
+            const calls = mockDraft.mock.calls;
             expect(calls).toHaveLength(3);
-            const probeTimes = calls.slice(0, 2).map((call) => call[3]);
+            const probeTimes = calls.slice(0, 2).map((call) => call[1]);
             expect(new Set(probeTimes).size).toBe(2);
             for (const time of probeTimes) {
                 expect(typeof time).toBe('string');
             }
             // Third render is the live clock (no currentTime), so the digest is
             // checked against the bytes /terms actually serves.
-            expect(calls[2][3]).toBeUndefined();
+            expect(calls[2][1]).toBeUndefined();
         });
 
         it('omits the digest while the probes disagree, without rendering against the live clock', async () => {
             const db = createMockDb();
-            mockedConvertAgreement
+            const mockDraft = jest.fn<any>()
                 .mockResolvedValueOnce('Late Delivery and Penalty - 2000-01-01')
                 .mockResolvedValueOnce('Late Delivery and Penalty - 2040-06-15');
+            mockedCreateAgreementDrafter.mockResolvedValue(mockDraft);
             db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
 
             const liveRender = await buildAgreementLegalContext(db, 1, 'https://apap.example');
 
             expect(liveRender.atrHash).toBeUndefined();
-            expect(mockedConvertAgreement).toHaveBeenCalledTimes(2);
+            expect(mockedCreateAgreementDrafter).toHaveBeenCalledTimes(1);
+            expect(mockDraft).toHaveBeenCalledTimes(2);
         });
 
         it('omits the digest when a clock-conditional template only differs at the live clock', async () => {
@@ -331,16 +367,18 @@ describe('lcpService', () => {
             // Wednesday renders differently. Hashing a probe body would then
             // advertise terms that /terms never serves.
             const db = createMockDb();
-            mockedConvertAgreement
+            const mockDraft = jest.fn<any>()
                 .mockResolvedValueOnce('# Frozen terms')
                 .mockResolvedValueOnce('# Frozen terms')
                 .mockResolvedValueOnce('# Frozen terms - Wednesday');
+            mockedCreateAgreementDrafter.mockResolvedValue(mockDraft);
             db._setReturn([{ id: 1, agreementStatus: 'COMPLETED', metadata: null }]);
 
             const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
 
             expect(doc.atrHash).toBeUndefined();
-            expect(mockedConvertAgreement).toHaveBeenCalledTimes(3);
+            expect(mockedCreateAgreementDrafter).toHaveBeenCalledTimes(1);
+            expect(mockDraft).toHaveBeenCalledTimes(3);
         });
 
         it('throws AgreementNotFoundError when the agreement does not exist', async () => {
@@ -432,7 +470,7 @@ describe('lcpService', () => {
         it('mirrors the frozen agreement atrHash through the root document too', async () => {
             process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
             process.env.LCP_ROOT_AGREEMENT_ID = '3';
-            mockedConvertAgreement.mockResolvedValue('root terms');
+            mockedCreateAgreementDrafter.mockResolvedValue(jest.fn<any>().mockResolvedValue('root terms'));
             const db = createMockDb();
             db._setReturn([{ id: 3, agreementStatus: 'COMPLETED', metadata: null }]);
 
@@ -453,6 +491,64 @@ describe('lcpService', () => {
                 process.env.LCP_ROOT_AGREEMENT_ID = invalid;
                 await expect(buildServerLegalContext(db)).rejects.toThrow(/non-negative integer/);
             }
+        });
+
+
+        it.each([
+            '2147483648',
+            '9007199254740993',
+            '9'.repeat(400),
+        ])('rejects out-of-range LCP_ROOT_AGREEMENT_ID: %s', async (invalid) => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
+            process.env.LCP_ROOT_AGREEMENT_ID = invalid;
+            const db = createMockDb();
+
+            await expect(buildServerLegalContext(db))
+                .rejects.toThrow(/LCP_ROOT_AGREEMENT_ID.*2147483647/);
+
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['0', 0],
+            ['1', 1],
+            ['0003', 3],
+            ['2147483647', 2147483647],
+        ])('preserves valid LCP_ROOT_AGREEMENT_ID: %s', async (configured, expected) => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
+            process.env.LCP_ROOT_AGREEMENT_ID = configured;
+            const db = createMockDb();
+            db._setReturn([{
+                id: expected,
+                agreementStatus: 'DRAFT',
+                metadata: null,
+            }]);
+
+            const doc = await buildServerLegalContext(db);
+
+            expect(doc?.terms).toBe(
+                'https://apap.example/agreements/' + expected + '/terms'
+            );
+            expect(db.select).toHaveBeenCalledTimes(1);
+        });
+
+        it('preserves an empty LCP_ROOT_AGREEMENT_ID as unconfigured', async () => {
+            process.env.LCP_ROOT_AGREEMENT_ID = '';
+            const db = createMockDb();
+
+            expect(await buildServerLegalContext(db)).toBeUndefined();
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it('ignores an out-of-range root id when external terms are configured', async () => {
+            process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
+            process.env.LCP_ROOT_AGREEMENT_ID = '2147483648';
+            const db = createMockDb();
+
+            const doc = await buildServerLegalContext(db);
+
+            expect(doc?.terms).toBe('https://terms.example/agreement.md');
+            expect(db.select).not.toHaveBeenCalled();
         });
 
         it('prefers LCP_TERMS_URL over LCP_ROOT_AGREEMENT_ID when both are set', async () => {

@@ -1,3 +1,4 @@
+import './retrievers/allowlist';
 import { MODEL } from '../db/schema';
 import { ValidationResult } from './crud';
 import { Factory, ModelManager, Serializer } from '@accordproject/concerto-core';
@@ -50,6 +51,24 @@ export function getDefaultModelManager(): Promise<ModelManager> {
 }
 
 /**
+ * Normalizes an Agreement JSON scalar field (`data` or `state`) into a single-encoded
+ * JSON string. Objects/arrays are stringified once; existing string values are validated
+ * as JSON and preserved as-is so pre-serialized OpenAPI/round-trip payloads are not
+ * double-encoded.
+ */
+function normalizeAgreementJsonField(value: unknown, fieldName: string): string {
+    if (typeof value === 'string') {
+        try {
+            JSON.parse(value);
+        } catch {
+            throw new Error(`Invalid JSON string for Agreement.${fieldName}`);
+        }
+        return value;
+    }
+    return JSON.stringify(value);
+}
+
+/**
  * Validates a request body against a specified Concerto model type using the ModelContextProtocol schema.
  * Stringifies the Agreement model's JSON-valued data and state fields before validation.
  * 
@@ -71,12 +90,12 @@ export async function concertoValidation(typeName: string, body: any, modelManag
     try {
         // The APAP Agreement model declares data and state as JSON scalars.
         // Template-defined request fields with these names may have other types.
-        if (typeName === 'Agreement') {
+        if (typeName === 'Agreement' && body && typeof body === 'object') {
             if (body.data) {
-                body.data = JSON.stringify(body.data);
+                body.data = normalizeAgreementJsonField(body.data, 'data');
             }
             if (body.state) {
-                body.state = JSON.stringify(body.state);
+                body.state = normalizeAgreementJsonField(body.state, 'state');
             }
         }
 

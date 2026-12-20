@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { SQLWrapper, AnyColumn, desc, asc, eq, and, sql} from 'drizzle-orm';
+import { SQLWrapper, AnyColumn, desc, asc, eq, and, sql, getTableColumns } from 'drizzle-orm';
 import { toSnakeCase } from 'drizzle-orm/casing';
 // import { eq, and, asc, desc } from 'drizzle-orm/expressions';
 import { PgTable } from 'drizzle-orm/pg-core';
@@ -30,6 +30,15 @@ const SAFE_IDENTIFIER_RX = /^\w+$/;
  */
 const ALLOWED_OPERATORS = ['>=', '<=', '<>', '!=', '>', '<'] as const;
 
+/** Returns the Drizzle column for `key` on `table`, ignoring prototype and non-column own properties. */
+function getColumn(table: PgTable<any>, key: string): AnyColumn | undefined {
+	const columns = getTableColumns(table);
+	if (!columns || !Object.prototype.hasOwnProperty.call(columns, key)) {
+		return undefined;
+	}
+	return columns[key];
+}
+
 /**
  * @param req The current Express request.
  * @param queryParams Parsed pagination, sorting, and filter parameters.
@@ -40,8 +49,9 @@ const ALLOWED_OPERATORS = ['>=', '<=', '<>', '!=', '>', '<'] as const;
  * accepts inline comparison operators such as `>=`, `<=`, `!=`, `>`, and `<`.
  *
  * Security: When a `table` is provided, filter keys are validated against the
- * table's own properties
- * (preventing prototype-pollution attacks via `toString`, `__proto__`, etc.)
+ * table's Drizzle columns
+ * (preventing prototype-pollution attacks via `toString`, `__proto__`, etc.
+ * and rejecting non-column table properties such as `enableRLS`)
  * and are checked against a safe-identifier regex before being interpolated
  * with `sql.raw()`. Comparison operators are matched against an explicit
  * whitelist.
@@ -62,14 +72,12 @@ function defaultWhereClause<T extends PgTable<any>>(
 	for (const key of Object.keys(filters)) {
 		let value = filters[key];
 
-		// Prototype-pollution guard (fail-closed): use hasOwnProperty against
-		// the passed table, and reject the key outright if no table was
-		// provided. The `in` operator traverses the prototype chain, so
-		// unfiltered keys like "toString" / "constructor" / "__proto__" would
-		// pass through. Previously `if (table && ...)` meant a caller that
-		// omitted `table` silently skipped the guard, so any filter key would
-		// be interpolated. Now: no table -> no filters, ever.
-		if (!table || !Object.prototype.hasOwnProperty.call(table, key)) {
+		// Column-lookup guard (fail-closed): resolve `key` from Drizzle's table
+		// columns (ignoring prototype keys like "toString"/"__proto__" and
+		// non-column own properties like "enableRLS"), and reject outright if
+		// no table was provided.
+		const col = table ? getColumn(table, key) : undefined;
+		if (!col) {
 			continue;
 		}
 
@@ -121,13 +129,8 @@ function defaultWhereClause<T extends PgTable<any>>(
 			//
 			// Note: Custom text-like columns (e.g. citext) are not in this list
 			// and will fail-safe by skipping the ~ filter rather than crashing under ILIKE.
-			if (trimmed.startsWith('~')) {
-				const col = table ? (table as Record<string, any>)[key] : undefined;
-				const isTextColumn = col?.columnType === 'PgText' ||
-					col?.columnType === 'PgVarchar' ||
-					col?.columnType === 'PgChar';
-
-				if (!isTextColumn) {
+            	if (trimmed.startsWith('~')) {
+				if (!isTextColumn(col)) {
 					continue;
 				}
 
@@ -146,9 +149,28 @@ function defaultWhereClause<T extends PgTable<any>>(
 					continue;
 				}
 
+				if (isJsonOrArrayColumn(col)) {
+					throw new InvalidQueryParameterError(key, 'null');
+				}
+
 				const operandRaw = opMatch[2];
+				if (isEnumColumn(col)) {
+					if (operator !== '!=' && operator !== '<>') {
+						throw new InvalidQueryParameterError(key, `one of: ${col.enumValues.join(', ')}`);
+					}
+					const enumOperand = operandRaw.trim();
+					assertEnumValue(key, col, enumOperand);
+					conditions.push(sql`${column} ${sql.raw(operator)} ${enumOperand}`);
+					continue;
+				}
+
+				if (isTextColumn(col)) {
+					conditions.push(sql`${column} ${sql.raw(operator)} ${operandRaw}`);
+					continue;
+				}
+
 				const operand = parseValue(operandRaw);
-				if (isIntegerColumn(table, key)) {
+				if (isIntegerColumn(col)) {
 					assertInt4(key, operand);
 				}
 				conditions.push(sql`${column} ${sql.raw(operator)} ${operand}`);
@@ -156,9 +178,17 @@ function defaultWhereClause<T extends PgTable<any>>(
 			}
 		}
 
+		if (isJsonOrArrayColumn(col)) {
+			throw new InvalidQueryParameterError(key, 'null');
+		}
+
+		if (isEnumColumn(col)) {
+			assertEnumValue(key, col, value);
+		}
+
 		// default equality. On an integer column, a value Postgres cannot
 		// store as an integer is a client error, not a failed query (#340).
-		if (typeof value === 'string' && isIntegerColumn(table, key)) {
+		if (typeof value === 'string' && isIntegerColumn(col)) {
 			const parsed = parseValue(value);
 			assertInt4(key, parsed);
 			conditions.push(sql`${column} = ${parsed}`);
@@ -175,14 +205,45 @@ function defaultWhereClause<T extends PgTable<any>>(
 	return sql.join(conditions, sql` AND `);
 }
 
+const TEXT_COLUMN_TYPES = ['PgText', 'PgVarchar', 'PgChar'];
+const JSON_OR_ARRAY_COLUMN_TYPES = ['PgJson', 'PgJsonb', 'PgArray'];
 const INTEGER_COLUMN_TYPES = ['PgSerial', 'PgInteger'];
 const INT4_MIN = -2147483648;
 const INT4_MAX = 2147483647;
 
-/** True when `key` is a 32-bit integer column on `table`. */
-function isIntegerColumn(table: PgTable<any>, key: string): boolean {
-	const columnType = (table as any)[key]?.columnType;
-	return INTEGER_COLUMN_TYPES.includes(columnType);
+/** True when `col` is a character-based column (`text`, `varchar`, `char`). */
+function isTextColumn(col: AnyColumn): boolean {
+	return TEXT_COLUMN_TYPES.includes(col.columnType);
+}
+
+/** True when `col` is a JSON or array column that only supports `IS NULL` scalar filters. */
+function isJsonOrArrayColumn(col: AnyColumn): boolean {
+	return JSON_OR_ARRAY_COLUMN_TYPES.includes(col.columnType);
+}
+
+/** True when `col` is a PostgreSQL enum column exposing `enumValues`. */
+function isEnumColumn(col: AnyColumn): col is AnyColumn & { enumValues: readonly string[] } {
+	return col.columnType === 'PgEnumColumn' && Array.isArray((col as { enumValues?: unknown }).enumValues);
+}
+
+/**
+ * Throws a typed 400 unless `value` is a declared member of `col.enumValues`.
+ * Without this, PostgreSQL rejects unknown enum labels with 22P02 and the
+ * client gets a 500.
+ */
+function assertEnumValue(
+	key: string,
+	col: AnyColumn & { enumValues: readonly string[] },
+	value: unknown,
+): void {
+	if (typeof value !== 'string' || !col.enumValues.includes(value)) {
+		throw new InvalidQueryParameterError(key, `one of: ${col.enumValues.join(', ')}`);
+	}
+}
+
+/** True when `col` is a 32-bit integer column. */
+function isIntegerColumn(col: AnyColumn): boolean {
+	return INTEGER_COLUMN_TYPES.includes(col.columnType);
 }
 
 /**
@@ -191,11 +252,11 @@ function isIntegerColumn(table: PgTable<any>, key: string): boolean {
  * 500 that echoes the SQL (#340).
  */
 function assertInt4(key: string, operand: unknown): void {
-	const ok = typeof operand === 'number'
+	const valid = typeof operand === 'number'
 		&& Number.isInteger(operand)
 		&& operand >= INT4_MIN
 		&& operand <= INT4_MAX;
-	if (!ok) {
+	if (!valid) {
 		throw new InvalidQueryParameterError(key, 'an integer');
 	}
 }
@@ -208,6 +269,8 @@ function assertInt4(key: string, operand: unknown): void {
  */
 function parseValue(v: any) {
   const s = String(v).trim();
+
+  if (s === '') return v;
 
   if (s.toLowerCase() === 'true') return true;
   if (s.toLowerCase() === 'false') return false;
@@ -237,6 +300,7 @@ interface PaginatedResponse<T> {
 
 interface TableWithId {
     id: AnyColumn;
+    uri?: AnyColumn;
 }
 
 export type ValidationError = {
@@ -324,6 +388,44 @@ export function parseIntegerId(raw: string): number | undefined {
     return id >= 1 && id <= MAX_INTEGER_ID ? id : undefined;
 }
 
+/**
+ * Builds the row lookup for a single-resource route from its `:id` path segment.
+ * The RI keys rows by integer `id`, but `openapi.json` and the generated client
+ * address resources by the row's string `uri`, so a segment that is an absolute
+ * URI (`apap://agreements/1`, `ap://template@1.0.0#hash`) matches the `uri`
+ * column instead. Returns `undefined` when the segment is neither, which the
+ * router rejects with `400 INVALID_IDENTIFIER` (#162, #309). UUID-keyed tables
+ * keep passing the segment through as the primary key.
+ */
+export function pathIdentifierCondition<T extends PgTable<any> & TableWithId>(
+    table: T,
+    raw: string,
+): SQL | undefined {
+    if (table.id.columnType === 'PgUUID') {
+        return eq(table.id, raw);
+    }
+    const id = parseIntegerId(raw);
+    if (id !== undefined) {
+        return eq(table.id, id);
+    }
+    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+        return eq(table.uri, raw);
+    }
+    return undefined;
+}
+
+function requireIdentifierCondition<T extends PgTable<any> & TableWithId>(
+    table: T,
+    typeName: string,
+    rawId: string,
+): SQL {
+    const condition = pathIdentifierCondition(table, rawId);
+    if (!condition) {
+        throw new InvalidIdentifierError(typeName, rawId);
+    }
+    return condition;
+}
+
 function getSingleQueryParam(value: unknown): string | undefined {
     if (Array.isArray(value)) {
         return typeof value[0] === 'string' ? value[0] : undefined;
@@ -386,23 +488,44 @@ export function parseQueryParams(req: Request): QueryParams {
 }
 
 /**
+ * True when PostgreSQL supports ordering (`<` / `>`) on `col`.
+ * Plain `json` (`PgJson`) — and arrays of `json` (`json[]`, where Drizzle wraps
+ * `PgJson` inside `PgArray.baseColumn`) — have no comparison operators in
+ * PostgreSQL and fail `ORDER BY` with SQLSTATE 42883.
+ */
+function isOrderableColumn(col: AnyColumn): boolean {
+    if (col.columnType === 'PgJson') {
+        return false;
+    }
+    if (col.columnType === 'PgArray') {
+        const baseColumn = (col as { baseColumn?: AnyColumn }).baseColumn;
+        return baseColumn ? isOrderableColumn(baseColumn) : false;
+    }
+    return true;
+}
+
+/**
  * @param table The Drizzle table being queried.
  * @param sortBy The optional property name to sort by.
  * @param sortOrder The requested sort direction, defaulting to ascending.
  * @return A Drizzle order-by wrapper when the field exists on the table, otherwise `null`.
+ * @throws {InvalidQueryParameterError} When `sortBy` names a non-orderable column (such as `json` or `json[]`).
  * @details Validates the requested sort field against the table definition and
- * constructs either an ascending or descending order clause for list queries.
+ * column type, then constructs an ascending or descending order clause for list queries.
  */
 function buildOrderClause<T extends PgTable<any>>(
     table: T,
     sortBy?: string,
     sortOrder: 'asc' | 'desc' = 'asc'
 ): SQLWrapper | null {
-    if (sortBy && Object.prototype.hasOwnProperty.call(table, sortBy)) {
-        const col = table[sortBy as keyof T] as AnyColumn;
-        return sortOrder === 'desc' ? desc(col) : asc(col);
+    const col = sortBy ? getColumn(table, sortBy) : undefined;
+    if (!col) {
+        return null;
     }
-    return null;
+    if (!isOrderableColumn(col)) {
+        throw new InvalidQueryParameterError('sortBy', 'an orderable column');
+    }
+    return sortOrder === 'desc' ? desc(col) : asc(col);
 }
 
 /**
@@ -464,20 +587,20 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         next();
     });
 
-    // Reject an :id this table cannot be keyed by before any route runs (#162, #309).
-    // parseInt('1abc') returns 1, so without this guard PUT /agreements/1abc with a valid
-    // body silently updates row 1; an id above the Postgres integer range fails in the
-    // database instead. Covers custom routes such as /agreements/:id/trigger too, since
-    // they are registered on this router. UUID-keyed tables keep the existing
-    // pass-through; the DB layer surfaces malformed UUIDs.
+    // Resolve the :id segment once, before any route runs (#162, #309). The
+    // segment is an integer row id, the resource URI that openapi.json and the
+    // generated client use, or the primary key of a UUID-keyed table; anything
+    // else is rejected with 400 instead of reaching the database. The resolved
+    // condition is stored for the single-resource routes so they cannot drift
+    // from the validated identifier. Custom routes on this router (e.g.
+    // /agreements/:id/trigger) keep their own integer-only checks.
     router.param('id', (req: Request, res: Response, next, rawId: string) => {
-        if (table.id.columnType === 'PgUUID') {
-            return next();
-        }
-        if (parseIntegerId(rawId) === undefined) {
+        const condition = pathIdentifierCondition(table, rawId);
+        if (!condition) {
             const error = new InvalidIdentifierError(typeName, rawId);
             return res.status(error.statusCode).json(error.toJSON());
         }
+        res.locals.identifierCondition = condition;
         next();
     });
 
@@ -597,16 +720,17 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                         });
                     }
                     req.body = result.data;  // Use validated data
-                    if(validateBody.custom) {
-                        const result = await validateBody.custom(req.body);
-                        if (!result.success) {
-                            return res.status(400).json({
-                                error: 'Invalid request body',
-                                details: result.error.errors
-                            });
-                        }
-                        req.body = result.data;  // Use validated data
+                }
+
+                if (validateBody?.custom) {
+                    const result = await validateBody.custom(req.body);
+                    if (!result.success) {
+                        return res.status(400).json({
+                            error: 'Invalid request body',
+                            details: result.error.errors
+                        });
                     }
+                    req.body = result.data;  // Use validated data
                 }
 
                 if (transformRequest) {
@@ -639,11 +763,9 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         asyncHandler(async (req: Request, res: Response) => {
                 const queryParams = parseQueryParams(req);
                 const whereConditions = [
-                    // Check if table has UUID primary key
-                    table.id.columnType === 'PgUUID' ? 
-                        eq(table.id, req.params.id) :
-                        eq(table.id, parseInt(req.params.id))
-                ].filter(Boolean);
+                    res.locals.identifierCondition
+                        ?? requireIdentifierCondition(table, typeName, req.params.id),
+                ];
 
                 const result = await res.locals.db
                     .select()
@@ -718,10 +840,9 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 
                 const queryParams = parseQueryParams(req);
                 const whereConditions = [
-                    table.id.columnType === 'PgUUID' ?
-                        eq(table.id, req.params.id) :
-                        eq(table.id, parseInt(req.params.id))
-                ].filter(Boolean);
+                    res.locals.identifierCondition
+                        ?? requireIdentifierCondition(table, typeName, req.params.id),
+                ];
 
                 // Deliberately runs after transformRequest (not before): the guard
                 // must see the exact payload that .set(req.body) below is about to
@@ -792,10 +913,9 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
         asyncHandler(async (req: Request, res: Response) => {
                 const queryParams = parseQueryParams(req);
                 const whereConditions = [
-                    table.id.columnType === 'PgUUID' ?
-                        eq(table.id, req.params.id) :
-                        eq(table.id, parseInt(req.params.id))
-                ].filter(Boolean);
+                    res.locals.identifierCondition
+                        ?? requireIdentifierCondition(table, typeName, req.params.id),
+                ];
 
                 // Same TOCTOU rationale as the guarded PUT path above: the guard's
                 // existence-check and the delete share a transaction with a row

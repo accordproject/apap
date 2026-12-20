@@ -8,13 +8,21 @@ import agreementsRouter from './agreements';
 import sharedModelsRouter from './sharedmodels';
 import * as db from './templatebuilder';
 import * as validationModule from './concertovalidation';
-import { buildCrudRouter, parseQueryParams } from './crud';
-import { TemplateInsertSchema } from '../db/schema';
+import { buildCrudRouter, parseQueryParams, pathIdentifierCondition } from './crud';
+import { Template as RealTemplate, TemplateInsertSchema } from '../db/schema';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import { DuplicateResourceError, ServiceError } from '../services/errors';
 import { DrizzleQueryError } from 'drizzle-orm';
 
-jest.mock('../db/schema');
+jest.mock('../db/schema', () => {
+    const actual = jest.requireActual('../db/schema') as typeof import('../db/schema');
+    return {
+        ...actual,
+        TemplateInsertSchema: {
+            safeParse: jest.fn(),
+        },
+    };
+});
 jest.mock('./templatebuilder');
 jest.mock('./concertovalidation', () => {
     return {
@@ -145,14 +153,15 @@ describe('PUT /:id validation', () => {
         expect(res.body.details[0].message).toMatch(/empty/i);
     });
 
-    it('runs custom validation even when no schema is configured', async () => {
+    it('runs custom validation for POST and PUT when no schema is configured', async () => {
         // Build a dedicated app with a router that has ONLY custom validation
         // no schema key — this proves custom runs independently
         const customApp = express();
         customApp.use(express.json());
+        const insert = jest.fn().mockReturnThis();
         customApp.use((req, res, next) => {
             res.locals.db = {
-                insert: jest.fn().mockReturnThis(),
+                insert,
                 values: jest.fn().mockReturnThis(),
                 returning: jest.fn<any>().mockResolvedValue([{ id: 1 }]),
                 update: jest.fn().mockReturnThis(),
@@ -163,10 +172,15 @@ describe('PUT /:id validation', () => {
         });
 
         const valModule = require('./concertovalidation');
-        valModule.concertoValidation.mockResolvedValueOnce({
-            success: false,
-            error: { errors: [{ message: 'Custom validation failed' }] }
-        });
+        valModule.concertoValidation
+            .mockResolvedValueOnce({
+                success: false,
+                error: { errors: [{ message: 'Custom validation failed' }] }
+            })
+            .mockResolvedValueOnce({
+                success: false,
+                error: { errors: [{ message: 'Custom validation failed' }] }
+            });
 
         // `DbTemplate` is not a named export from db/schema. It's a local alias in
         // agreements.ts (`import { Template as DbTemplate }`). Re-aliasing here keeps
@@ -188,12 +202,18 @@ describe('PUT /:id validation', () => {
 
         customApp.use('/test', testRouter);
 
-        const res = await request(customApp)
+        const postResponse = await request(customApp)
+            .post('/test')
+            .send(validTemplateBody);
+        const putResponse = await request(customApp)
             .put('/test/1')
             .send(validTemplateBody);
 
-        expect(res.status).toBe(400);
-        expect(res.body.details[0].message).toBe('Custom validation failed');
+        expect(postResponse.status).toBe(400);
+        expect(postResponse.body.details[0].message).toBe('Custom validation failed');
+        expect(putResponse.status).toBe(400);
+        expect(putResponse.body.details[0].message).toBe('Custom validation failed');
+        expect(insert).not.toHaveBeenCalled();
     });
 });
 
@@ -518,6 +538,26 @@ describe('Route :id identifier validation (#162, #309)', () => {
         expect(dbMock.delete).not.toHaveBeenCalled();
     });
 
+    it('DELETE /:id rejects partial-numeric id 1abc when param middleware is bypassed', async () => {
+        const customRouter = buildCrudRouter({
+            table: require('../db/schema').Template,
+            typeName: 'Template',
+        });
+        (customRouter as any).params = {};
+        const directApp = express();
+        directApp.use((_req, res, next) => {
+            res.locals.db = dbMock;
+            next();
+        });
+        directApp.use('/direct', customRouter);
+        directApp.use(globalErrorHandler);
+
+        const res = await request(directApp).delete('/direct/1abc');
+
+        expectInvalidIdentifier(res, '1abc');
+        expect(dbMock.delete).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['decimal', '1.5'],
         ['negative', '-1'],
@@ -526,7 +566,6 @@ describe('Route :id identifier validation (#162, #309)', () => {
         ['word', 'abc'],
         ['boolean-like', 'true'],
         ['UUID', '550e8400-e29b-41d4-a716-446655440000'],
-        ['URI', encodeURIComponent('ap://helloworld@1.0.0#abc')],
         ['zero', '0'],
         ['just above the Postgres integer range', '2147483648'],
         ['far above the Postgres integer range', '99999999999'],
@@ -541,6 +580,113 @@ describe('Route :id identifier validation (#162, #309)', () => {
         const res = await request(app).get(`/templates/${id}`);
         expect(res.status).toBe(404);
         expect(dbMock.select).toHaveBeenCalled();
+    });
+});
+
+describe('URI addressing for single-resource routes', () => {
+    // openapi.json and the generated client address resources by `uri`, so the
+    // same :id slot resolves either the integer row id or the row's URI.
+    let app: express.Application;
+    let dbMock: any;
+
+    const uri = 'apap://t/1';
+    const encodedUri = encodeURIComponent(uri);
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        dbMock = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            for: jest.fn().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue([]),
+            insert: jest.fn().mockReturnThis(),
+            values: jest.fn().mockReturnThis(),
+            returning: jest.fn<any>().mockResolvedValue([{ id: 1, uri }]),
+            update: jest.fn().mockReturnThis(),
+            set: jest.fn().mockReturnThis(),
+            delete: jest.fn().mockReturnThis(),
+        };
+        dbMock.transaction = jest.fn((cb: any) => cb(dbMock));
+        app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            res.locals.db = dbMock;
+            next();
+        });
+        app.use('/templates', templatesRouter);
+    });
+
+    // The schema module is auto-mocked in this file, so column names and bind
+    // values are asserted against the real table in the unit test below. These
+    // route tests pin the behaviour that regressed: a URI reaches the database
+    // instead of being rejected with 400.
+    it('GET resolves a percent-encoded URI against the uri column', async () => {
+        dbMock.limit.mockResolvedValueOnce([{ id: 1, uri, author: 'test' }]);
+
+        const res = await request(app).get(`/templates/${encodedUri}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.uri).toBe(uri);
+        expect(dbMock.select).toHaveBeenCalled();
+    });
+
+    it('PUT resolves a percent-encoded URI against the uri column', async () => {
+        (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
+            success: true,
+            data: validTemplateBody,
+        });
+        require('./concertovalidation').concertoValidation.mockResolvedValueOnce({
+            success: true,
+            data: validTemplateBody,
+        });
+
+        const res = await request(app)
+            .put(`/templates/${encodedUri}`)
+            .send(validTemplateBody);
+
+        expect(res.status).toBe(200);
+        expect(dbMock.update).toHaveBeenCalled();
+    });
+
+    it('DELETE resolves a percent-encoded URI against the uri column', async () => {
+        const res = await request(app).delete(`/templates/${encodedUri}`);
+
+        expect(res.status).toBe(200);
+        expect(dbMock.delete).toHaveBeenCalled();
+    });
+
+    it('still rejects a segment that is neither an id nor an absolute URI', async () => {
+        const res = await request(app).get('/templates/not-a-uri');
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
+        expect(dbMock.select).not.toHaveBeenCalled();
+    });
+});
+
+describe('pathIdentifierCondition', () => {
+    const { Template: realTemplate } = jest.requireActual('../db/schema') as typeof import('../db/schema');
+
+    it('matches an integer segment on id', () => {
+        const compiled = new PgDialect().sqlToQuery(pathIdentifierCondition(realTemplate, '7'));
+
+        expect(compiled.sql).toContain('"id" = $1');
+        expect(compiled.params).toEqual([7]);
+    });
+
+    it('matches an absolute URI segment on uri', () => {
+        const compiled = new PgDialect().sqlToQuery(
+            pathIdentifierCondition(realTemplate, 'apap://t/1'),
+        );
+
+        expect(compiled.sql).toContain('"uri" = $1');
+        expect(compiled.params).toEqual(['apap://t/1']);
+    });
+
+    it('returns undefined for a segment that is neither', () => {
+        expect(pathIdentifierCondition(realTemplate, 'not-a-uri')).toBeUndefined();
+        expect(pathIdentifierCondition(realTemplate, '1abc')).toBeUndefined();
     });
 });
 
@@ -833,6 +979,8 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             ['/agreements', 'id=%3E%3D2147483648'],
             ['/agreements', 'id=%3E%3Dabc'],
             ['/agreements', 'id=%3C1.5'],
+            ['/agreements', 'id='],
+            ['/agreements', 'id=%20'],
         ])('GET %s?%s returns a typed 400 before building SQL', async (path, query) => {
             const res = await request(app).get(`${path}?${query}`);
 
@@ -868,6 +1016,87 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             expect(res.status).toBe(200);
         });
     });
+
+        describe('enum, json/array, and text operator column-type guards', () => {
+        it.each([
+            ['agreementStatus=INVALID'],
+            ['agreementStatus='],
+            ['agreementStatus=!=INVALID'],
+            ['agreementStatus=%3E%3DDRAFT'],
+            ['agreementStatus=%3CDRAFT'],
+        ])('rejects invalid enum filter GET /agreements?%s with 400 before building SQL', async (query) => {
+            const res = await request(app).get(`/agreements?${query}`);
+
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({
+                error: {
+                    code: 'INVALID_QUERY_PARAMETER',
+                    message: 'Invalid value for query parameter "agreementStatus": expected one of: DRAFT, SIGNING, COMPLETED, SUPERSEDED',
+                    details: { parameter: 'agreementStatus' },
+                },
+            });
+            expect(capturedWhereClauses).toHaveLength(0);
+        });
+
+        it.each([
+            ['agreementStatus=DRAFT', '"agreement_status" = $1', ['DRAFT']],
+            ['agreementStatus=!=DRAFT', '"agreement_status" != $1', ['DRAFT']],
+            ['agreementStatus=%3C%3ECOMPLETED', '"agreement_status" <> $1', ['COMPLETED']],
+            ['agreementStatus=null', '"agreement_status" IS NULL', []],
+        ])('allows valid enum filter GET /agreements?%s', async (query, expectedSql, expectedParams) => {
+            const res = await request(app).get(`/agreements?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual(expectedParams);
+        });
+
+        it.each([
+            ['/agreements', 'data=foo', 'data'],
+            ['/agreements', 'data=%3E%3D1', 'data'],
+            ['/templates', 'keywords=bar', 'keywords'],
+            ['/templates', 'keywords=!=bar', 'keywords'],
+        ])('rejects non-null scalar filter GET %s?%s on JSON/array column with 400', async (path, query, parameter) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({
+                error: {
+                    code: 'INVALID_QUERY_PARAMETER',
+                    message: `Invalid value for query parameter "${parameter}": expected null`,
+                    details: { parameter },
+                },
+            });
+            expect(capturedWhereClauses).toHaveLength(0);
+        });
+
+        it.each([
+            ['/agreements', 'data=null', '"data" IS NULL'],
+            ['/templates', 'keywords=null', '"keywords" IS NULL'],
+        ])('preserves IS NULL for GET %s?%s on JSON/array column', async (path, query, expectedSql) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual([]);
+        });
+
+        it.each([
+            ['version=%3E%3D1', '"version" >= $1', ['1']],
+            ['version=%3C2.0', '"version" < $1', ['2.0']],
+            ['author=!=true', '"author" != $1', ['true']],
+        ])('keeps numeric-looking and boolean-looking operator operands as strings on text columns: ?%s', async (query, expectedSql, expectedParams) => {
+            const res = await request(app).get(`/templates?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual(expectedParams);
+        });
+    });
+    
 });
 
 function createRequest(query: Request['query']): Request {
@@ -1144,5 +1373,222 @@ describe('POST / happy path', () => {
         expect(res.status).toBe(200);
         expect(dbMock.insert).toHaveBeenCalled();
         expect(dbMock.values).toHaveBeenCalled();
+    });
+});
+
+describe('table-column validation against non-column Drizzle properties', () => {
+    let app: express.Application;
+    let capturedWhereClauses: any[];
+    let capturedOrderClauses: any[];
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        capturedWhereClauses = [];
+        capturedOrderClauses = [];
+        app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            const chainable: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn(function (this: any, clause: any) {
+                    capturedWhereClauses.push(clause);
+                    return this;
+                }),
+                limit: jest.fn().mockReturnThis(),
+                offset: jest.fn().mockReturnThis(),
+                orderBy: jest.fn(function (this: any, clause: any) {
+                    capturedOrderClauses.push(clause);
+                    return this;
+                }),
+                then: jest.fn<any>().mockImplementation(function (this: any, resolve: any) {
+                    const selectArgs = (this.select as jest.Mock).mock.calls;
+                    const lastCall = selectArgs.length > 0 ? selectArgs[selectArgs.length - 1][0] as any : null;
+                    if (lastCall?.count) {
+                        return resolve([{ count: 0 }]);
+                    }
+                    return resolve([]);
+                }),
+            };
+            res.locals.db = chainable;
+            next();
+        });
+        app.use('/templates', buildCrudRouter({ table: RealTemplate, typeName: 'Template' }));
+        app.use(globalErrorHandler);
+    });
+
+    it.each([
+        'enableRLS=foo',
+        'enableRLS%5Bx%5D=1',
+        'toString=1',
+        'constructor=malicious',
+        '__proto__=malicious',
+    ])('ignores non-column filter ?%s without generating a WHERE clause or 400 error', async (query) => {
+        const res = await request(app).get(`/templates?${query}`);
+
+        expect(res.status).toBe(200);
+        expect(capturedWhereClauses.every((clause) => clause === undefined)).toBe(true);
+    });
+
+    it.each([
+        'sortBy=enableRLS&sortOrder=asc',
+        'sortBy=enableRLS&sortOrder=desc',
+        'sortBy=toString&sortOrder=asc',
+        'sortBy=constructor&sortOrder=desc',
+        'sortBy=__proto__&sortOrder=asc',
+    ])('ignores non-column sort ?%s instead of passing a non-column to asc/desc', async (query) => {
+        const res = await request(app).get(`/templates?${query}`);
+
+        expect(res.status).toBe(200);
+        expect(capturedOrderClauses).toHaveLength(0);
+    });
+
+    it('still filters and sorts normally on valid Template columns', async () => {
+        const dialect = new PgDialect();
+        const res = await request(app).get('/templates?author=Accord&sortBy=author&sortOrder=desc');
+
+        expect(res.status).toBe(200);
+        expect(capturedWhereClauses[0]).toBeDefined();
+        const compiledWhere = dialect.sqlToQuery(capturedWhereClauses[0]);
+        expect(compiledWhere.sql).toBe('"author" = $1');
+        expect(compiledWhere.params).toEqual(['Accord']);
+
+        expect(capturedOrderClauses.length).toBeGreaterThan(0);
+        const compiledOrder = dialect.sqlToQuery(capturedOrderClauses[0]);
+        expect(compiledOrder.sql).toBe('"Template"."author" desc');
+    });
+});
+
+describe('non-orderable columns in sortBy', () => {
+    let app: express.Application;
+    let dbSelectSpy: jest.Mock;
+    let capturedOrderClauses: any[];
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        capturedOrderClauses = [];
+        app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            dbSelectSpy = jest.fn().mockReturnThis();
+            const chainable: any = {
+                select: dbSelectSpy,
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                offset: jest.fn().mockReturnThis(),
+                orderBy: jest.fn(function (this: any, clause: any) {
+                    capturedOrderClauses.push(clause);
+                    return this;
+                }),
+                then: jest.fn<any>().mockImplementation(function (_resolve: any) {
+                    const selectArgs = dbSelectSpy.mock.calls;
+                    const lastCall = selectArgs.length > 0 ? selectArgs[selectArgs.length - 1][0] as any : null;
+                    if (lastCall?.count) {
+                        return _resolve([{ count: 0 }]);
+                    }
+                    return _resolve([]);
+                }),
+            };
+            res.locals.db = chainable;
+            next();
+        });
+        app.use('/templates', templatesRouter);
+        app.use('/agreements', agreementsRouter);
+        app.use('/sharedmodels', sharedModelsRouter);
+        app.use(globalErrorHandler);
+    });
+
+    it.each([
+        ['/templates', 'metadata'],
+        ['/templates', 'logo'],
+        ['/templates', 'templateModel'],
+        ['/templates', 'text'],
+        ['/templates', 'logic'],
+        ['/templates', 'sampleRequest'],
+        ['/agreements', 'data'],
+        ['/agreements', 'state'],
+        ['/agreements', 'metadata'],
+        ['/sharedmodels', 'model'],
+    ])('GET %s?sortBy=%s rejects PgJson columns with typed 400 before querying DB', async (path, column) => {
+        const res = await request(app).get(`${path}?sortBy=${column}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({
+            error: {
+                code: 'INVALID_QUERY_PARAMETER',
+                message: 'Invalid value for query parameter "sortBy": expected an orderable column',
+                details: { parameter: 'sortBy' },
+            },
+        });
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+        expect(capturedOrderClauses).toHaveLength(0);
+    });
+
+    it.each(['asc', 'desc', 'DESC'])('rejects PgJson sortBy regardless of sortOrder=%s', async (order) => {
+        const res = await request(app).get(`/agreements?sortBy=data&sortOrder=${order}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_QUERY_PARAMETER');
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        'agreementParties',
+        'signatures',
+        'historyEntries',
+        'attachments',
+    ])('GET /agreements?sortBy=%s rejects json[] columns with typed 400 before querying DB', async (column) => {
+        const res = await request(app).get(`/agreements?sortBy=${column}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_QUERY_PARAMETER');
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+    });
+
+    it('uses the first repeated sortBy parameter consistently', async () => {
+        const rejected = await request(app).get('/agreements?sortBy=data&sortBy=uri');
+        expect(rejected.status).toBe(400);
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+
+        const allowed = await request(app).get('/agreements?sortBy=uri&sortBy=data');
+        expect(allowed.status).toBe(200);
+        const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
+        expect(compiled.sql).toBe('"Agreement"."uri" asc');
+    });
+
+    it.each([
+        ['/templates', 'keywords', 'asc', '"Template"."keywords" asc'],
+        ['/agreements', 'references', 'desc', '"Agreement"."references" desc'],
+        ['/agreements', 'agreementStatus', 'asc', '"Agreement"."agreementStatus" asc'],
+        ['/sharedmodels', 'uri', 'desc', '"SharedModel"."uri" desc'],
+    ])(
+        'still sorts normally on orderable scalar, enum, and text[] columns: %s?sortBy=%s&sortOrder=%s',
+        async (path, column, order, expectedSql) => {
+            const res = await request(app).get(`${path}?sortBy=${column}&sortOrder=${order}`);
+
+            expect(res.status).toBe(200);
+            expect(capturedOrderClauses.length).toBeGreaterThan(0);
+            const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+        },
+    );
+
+    it('still falls back to default id ordering (or skips) for empty and unknown sortBy values', async () => {
+        const dialect = new PgDialect();
+
+        const emptyRes = await request(app).get('/agreements?sortBy=');
+        expect(emptyRes.status).toBe(200);
+        expect(dialect.sqlToQuery(capturedOrderClauses[0]).sql).toBe('"Agreement"."id" asc');
+
+        capturedOrderClauses = [];
+        const unknownRes = await request(app).get('/agreements?sortBy=nonexistentColumn');
+        expect(unknownRes.status).toBe(200);
+        expect(dialect.sqlToQuery(capturedOrderClauses[0]).sql).toBe('"Agreement"."id" asc');
+
+        capturedOrderClauses = [];
+        const sharedModelUnknownRes = await request(app).get('/sharedmodels?sortBy=nonexistentColumn');
+        expect(sharedModelUnknownRes.status).toBe(200);
+        expect(capturedOrderClauses).toHaveLength(0);
     });
 });
