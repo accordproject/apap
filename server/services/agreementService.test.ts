@@ -938,15 +938,12 @@ describe('agreementService', () => {
             const apTemplateA = {
                 getRequestTypes: () => ['org.example.ReqB'],
                 getModelManager: () => ({ id: 'mmA' }),
+                isStateful: () => false,
             };
             const apTemplateB = {
                 getRequestTypes: () => ['org.example.ReqB'],
                 getModelManager: () => ({ id: 'mmB' }),
-            };
-
-            const processorA = {
-                init: jest.fn(),
-                trigger: jest.fn(),
+                isStateful: () => true,
             };
             const processorB = {
                 init: jest.fn(),
@@ -956,9 +953,7 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>)
                 .mockResolvedValueOnce(apTemplateA)
                 .mockResolvedValueOnce(apTemplateB);
-            (TemplateArchiveProcessor as jest.Mock<any>)
-                .mockImplementationOnce(() => processorA)
-                .mockImplementationOnce(() => processorB);
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementationOnce(() => processorB);
 
             const valSpy = jest.spyOn(concertoValidationModule, 'concertoValidation')
                 .mockResolvedValue({ success: true, error: null } as any);
@@ -984,7 +979,8 @@ describe('agreementService', () => {
             expect(templateFromDatabase).toHaveBeenCalledTimes(2);
             expect(valSpy).toHaveBeenCalledTimes(2);
             expect(valSpy).toHaveBeenLastCalledWith('org.example.ReqB', requestBody, { id: 'mmB' });
-            expect(processorA.trigger).not.toHaveBeenCalled();
+            expect(TemplateArchiveProcessor).toHaveBeenCalledTimes(1);
+            expect(TemplateArchiveProcessor).toHaveBeenCalledWith(apTemplateB);
             expect(processorB.trigger).toHaveBeenCalledWith(lockedAgreement.data, requestBody, lockedAgreement.state);
         });
 
@@ -1029,6 +1025,7 @@ describe('agreementService', () => {
             const apTemplate = {
                 getRequestTypes: () => ['org.example.ReqB'],
                 getModelManager: () => ({ id: 'mmResource' }),
+                isStateful: () => true,
             };
             const processor = {
                 init: jest.fn(),
@@ -1143,6 +1140,7 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
                 getRequestTypes: () => ['org.example.Req'],
                 getModelManager: () => ({}),
+                isStateful: () => true,
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
@@ -1173,6 +1171,7 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
                 getRequestTypes: () => ['org.example.Req'],
                 getModelManager: () => ({}),
+                isStateful: () => true,
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
@@ -1204,6 +1203,7 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
                 getRequestTypes: () => ['org.example.Req'],
                 getModelManager: () => ({}),
+                isStateful: () => true,
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
