@@ -560,7 +560,7 @@ export const getServer = (context: PolicyContext) => {
         },
         async ({ agreementId, format }: { agreementId: string; format: 'html' | 'markdown' }): Promise<CallToolResult> => {
             try {
-                const id = await resolveAgreementId(context.db, agreementId);
+                const id = await resolveAgreementId(context, agreementId, 'agreements:convert');
                 const text = await convertAgreement(context, id, format);
                 return {
                     content: [{ type: "text", text }]
@@ -609,7 +609,7 @@ Refer to the agreement's template model to determine which fields are required o
                 );
             }
             try {
-                const id = await resolveAgreementId(context.db, agreementId);
+                const id = await resolveAgreementId(context, agreementId, 'agreements:trigger');
                 const result = await triggerAgreementService(context, id, parsedPayload);
                 return {
                     content: [{ type: "text", text: JSON.stringify(result) }]

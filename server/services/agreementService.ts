@@ -298,7 +298,11 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
  * Resolves an agreement identifier (integer ID or resource URI) to its numeric row ID
  * without reading the full row or requiring `agreements:read` authorization.
  */
-export async function resolveAgreementId(db: DbExecutor, rawId: string): Promise<number> {
+export async function resolveAgreementId(
+    context: PolicyContext,
+    rawId: string,
+    action: 'agreements:convert' | 'agreements:trigger',
+): Promise<number> {
     const id = parseIntegerId(rawId);
     if (id !== undefined) {
         return id;
@@ -306,7 +310,9 @@ export async function resolveAgreementId(db: DbExecutor, rawId: string): Promise
     if (!isUriIdentifier(rawId)) {
         throw new InvalidIdentifierError('Agreement', rawId);
     }
-    const rows = await db
+    // Authorize before revealing whether the URI exists. The operation also checks the resolved ID.
+    await authorize(context, action, { type: 'agreement', id: rawId });
+    const rows = await context.db
         .select({ id: Agreement.id })
         .from(Agreement)
         .where(eq(Agreement.uri, rawId))

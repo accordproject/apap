@@ -2728,7 +2728,6 @@ describe('URI identifier resolution in MCP tools and resources', () => {
         it('convert-agreement-to-format with URI returns INSUFFICIENT_SCOPE when agreements:convert is denied', async () => {
             const restore = denyActions('agreements:convert');
             try {
-                mockDb.limit.mockResolvedValueOnce([{ id: validAgreementRow.id }]);
                 const result = await client.callTool({
                     name: 'convert-agreement-to-format',
                     arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
@@ -2736,6 +2735,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
 
                 expect(result.isError).toBe(true);
                 const payload = JSON.parse((result.content as any[])[0].text);
+                expect(mockDb.select).not.toHaveBeenCalled();
                 expect(payload.error.code).toBe('INSUFFICIENT_SCOPE');
             } finally {
                 restore();
@@ -2745,7 +2745,6 @@ describe('URI identifier resolution in MCP tools and resources', () => {
         it('trigger-agreement with URI returns INSUFFICIENT_SCOPE when agreements:trigger is denied', async () => {
             const restore = denyActions('agreements:trigger');
             try {
-                mockDb.limit.mockResolvedValueOnce([{ id: validAgreementRow.id }]);
                 const result = await client.callTool({
                     name: 'trigger-agreement',
                     arguments: {
@@ -2756,6 +2755,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
 
                 expect(result.isError).toBe(true);
                 const payload = JSON.parse((result.content as any[])[0].text);
+                expect(mockDb.select).not.toHaveBeenCalled();
                 expect(payload.error.code).toBe('INSUFFICIENT_SCOPE');
             } finally {
                 restore();
