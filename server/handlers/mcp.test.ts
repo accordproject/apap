@@ -2424,4 +2424,122 @@ describe('Concerto MCP resource serialization (#258)', () => {
             expect(instance).toBeDefined();
         });
     });
+
+    describe('URI identifier resolution in MCP tools and resources', () => {
+        let client: Client;
+        let mockDb: any;
+
+        beforeEach(async () => {
+            mockDb = createMockDb();
+            const transports = InMemoryTransport.createLinkedPair();
+            const server = getServer(createLegacyPolicyContext(mockDb));
+            await server.connect(transports[1]);
+            client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+            await client.connect(transports[0]);
+        });
+
+        afterEach(async () => {
+            if (client) {
+                await client.close();
+            }
+        });
+
+        it('getAgreement tool resolves an agreement by URI', async () => {
+            mockDb._setReturn([validAgreementRow]);
+            const result = await client.callTool({
+                name: 'getAgreement',
+                arguments: { agreementId: validAgreementRow.uri },
+            });
+
+            expect(result.isError).toBeFalsy();
+            const parsed = JSON.parse((result.content as any[])[0].text);
+            expect(parsed.$identifier).toBe(validAgreementRow.uri);
+        });
+
+        it('getTemplate tool resolves a template by URI', async () => {
+            mockDb._setReturn([validTemplateRow]);
+            const result = await client.callTool({
+                name: 'getTemplate',
+                arguments: { templateId: validTemplateRow.uri },
+            });
+
+            expect(result.isError).toBeFalsy();
+            const parsed = JSON.parse((result.content as any[])[0].text);
+            expect(parsed.$identifier).toBe(validTemplateRow.uri);
+        });
+
+        it('apap://agreements/{agreementId} resource resolves an agreement URI', async () => {
+            mockDb._setReturn([validAgreementRow]);
+            const resourceUri = `apap://agreements/${encodeURIComponent(validAgreementRow.uri)}`;
+            const result = await client.readResource({ uri: resourceUri });
+
+            expect(result.contents[0].uri).toBe(resourceUri);
+            const parsed = JSON.parse((result.contents[0] as any).text);
+            expect(parsed.$identifier).toBe(validAgreementRow.uri);
+        });
+
+        it('apap://templates/{templateId} resource resolves a template URI', async () => {
+            mockDb._setReturn([validTemplateRow]);
+            const resourceUri = `apap://templates/${encodeURIComponent(validTemplateRow.uri)}`;
+            const result = await client.readResource({ uri: resourceUri });
+
+            expect(result.contents[0].uri).toBe(resourceUri);
+            const parsed = JSON.parse((result.contents[0] as any).text);
+            expect(parsed.$identifier).toBe(validTemplateRow.uri);
+        });
+
+        it('convert-agreement-to-format returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+            mockDb._setReturn([]);
+            const result = await client.callTool({
+                name: 'convert-agreement-to-format',
+                arguments: { agreementId: 'test://agreement/missing', format: 'markdown' },
+            });
+
+            expect(result.isError).toBe(true);
+            const payload = JSON.parse((result.content as any[])[0].text);
+            expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+        });
+
+        it('trigger-agreement returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+            mockDb._setReturn([]);
+            const result = await client.callTool({
+                name: 'trigger-agreement',
+                arguments: { agreementId: 'test://agreement/missing', payload: { $class: 'test.Request' } },
+            });
+
+            expect(result.isError).toBe(true);
+            const payload = JSON.parse((result.content as any[])[0].text);
+            expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+        });
+
+        it('convert-agreement-to-format resolves an agreement URI to its numeric id', async () => {
+            const lateDeliveryAgreement = {
+                ...validAgreementRow,
+                data: {
+                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                    clauseId: 'latedelivery-1',
+                    forceMajeure: false,
+                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                    penaltyPercentage: 7.0,
+                    capPercentage: 2.0,
+                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
+                    fractionalPart: 'days',
+                    $identifier: 'c88e5ed7-c3e0-4249-a99c-ce9278684ac8',
+                },
+            };
+            mockDb.then = jest.fn()
+                .mockImplementationOnce((onFulfilled: any) => Promise.resolve([lateDeliveryAgreement]).then(onFulfilled))
+                .mockImplementationOnce((onFulfilled: any) => Promise.resolve([lateDeliveryAgreement]).then(onFulfilled))
+                .mockImplementation((onFulfilled: any) => Promise.resolve([validTemplateRow]).then(onFulfilled));
+            mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(await createLateDeliveryTemplate());
+
+            const result = await client.callTool({
+                name: 'convert-agreement-to-format',
+                arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
+            });
+
+            expect(result.isError).toBeFalsy();
+            expect((result.content as any[])[0].text).toContain('Late Delivery and Penalty');
+        });
+    });
 });

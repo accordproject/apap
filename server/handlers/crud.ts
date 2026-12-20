@@ -389,6 +389,13 @@ export function parseIntegerId(raw: string): number | undefined {
 }
 
 /**
+ * Returns true if `raw` looks like an absolute URI (`scheme:...`).
+ */
+export function isUriIdentifier(raw: string): boolean {
+    return /^[a-z][a-z0-9+.-]*:/i.test(raw);
+}
+
+/**
  * Builds the row lookup for a single-resource route from its `:id` path segment.
  * The RI keys rows by integer `id`, but `openapi.json` and the generated client
  * address resources by the row's string `uri`, so a segment that is an absolute
@@ -408,7 +415,7 @@ export function pathIdentifierCondition<T extends PgTable<any> & TableWithId>(
     if (id !== undefined) {
         return eq(table.id, id);
     }
-    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    if (table.uri && isUriIdentifier(raw)) {
         return eq(table.uri, raw);
     }
     return undefined;
