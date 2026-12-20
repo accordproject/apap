@@ -570,9 +570,11 @@ export async function triggerAgreement(
         const lockedAgreement = lockedRows[0];
         let apTemplate = initialApTemplate;
 
+        // Hashes take precedence over URIs. For URI-bound agreements, different
+        // stored spellings can select different exact matches before URI fallback.
         if (
-            templateUriFromReference(lockedAgreement.template) !== templateUriFromReference(agreement.template) ||
-            lockedAgreement.templateHash !== agreement.templateHash
+            lockedAgreement.templateHash !== agreement.templateHash ||
+            (!lockedAgreement.templateHash && lockedAgreement.template !== agreement.template)
         ) {
             ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
             await validateTriggerRequest(apTemplate, agreementId, requestBody);
