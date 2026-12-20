@@ -79,6 +79,15 @@ export class TemplateNotFoundError extends ServiceError {
     }
 }
 
+export class SharedModelNotFoundError extends ServiceError {
+    constructor(identifier: string | number) {
+        super('SHARED_MODEL_NOT_FOUND', 404, `SharedModel not found: ${identifier}`, {
+            identifier,
+        });
+        this.name = 'SharedModelNotFoundError';
+    }
+}
+
 export class TemplateDuplicateError extends ServiceError {
     constructor(uri: string) {
         super('TEMPLATE_DUPLICATE', 409, `Template with URI already exists: ${uri}`, {
