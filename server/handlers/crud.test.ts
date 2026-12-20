@@ -153,14 +153,15 @@ describe('PUT /:id validation', () => {
         expect(res.body.details[0].message).toMatch(/empty/i);
     });
 
-    it('runs custom validation even when no schema is configured', async () => {
+    it('runs custom validation for POST and PUT when no schema is configured', async () => {
         // Build a dedicated app with a router that has ONLY custom validation
         // no schema key — this proves custom runs independently
         const customApp = express();
         customApp.use(express.json());
+        const insert = jest.fn().mockReturnThis();
         customApp.use((req, res, next) => {
             res.locals.db = {
-                insert: jest.fn().mockReturnThis(),
+                insert,
                 values: jest.fn().mockReturnThis(),
                 returning: jest.fn<any>().mockResolvedValue([{ id: 1 }]),
                 update: jest.fn().mockReturnThis(),
@@ -171,10 +172,15 @@ describe('PUT /:id validation', () => {
         });
 
         const valModule = require('./concertovalidation');
-        valModule.concertoValidation.mockResolvedValueOnce({
-            success: false,
-            error: { errors: [{ message: 'Custom validation failed' }] }
-        });
+        valModule.concertoValidation
+            .mockResolvedValueOnce({
+                success: false,
+                error: { errors: [{ message: 'Custom validation failed' }] }
+            })
+            .mockResolvedValueOnce({
+                success: false,
+                error: { errors: [{ message: 'Custom validation failed' }] }
+            });
 
         // `DbTemplate` is not a named export from db/schema. It's a local alias in
         // agreements.ts (`import { Template as DbTemplate }`). Re-aliasing here keeps
@@ -196,12 +202,18 @@ describe('PUT /:id validation', () => {
 
         customApp.use('/test', testRouter);
 
-        const res = await request(customApp)
+        const postResponse = await request(customApp)
+            .post('/test')
+            .send(validTemplateBody);
+        const putResponse = await request(customApp)
             .put('/test/1')
             .send(validTemplateBody);
 
-        expect(res.status).toBe(400);
-        expect(res.body.details[0].message).toBe('Custom validation failed');
+        expect(postResponse.status).toBe(400);
+        expect(postResponse.body.details[0].message).toBe('Custom validation failed');
+        expect(putResponse.status).toBe(400);
+        expect(putResponse.body.details[0].message).toBe('Custom validation failed');
+        expect(insert).not.toHaveBeenCalled();
     });
 });
 
@@ -1465,4 +1477,136 @@ describe('parseResourceIdentifier', () => {
             expect(parseResourceIdentifier(raw)).toBeUndefined();
         },
     );
+describe('non-orderable columns in sortBy', () => {
+    let app: express.Application;
+    let dbSelectSpy: jest.Mock;
+    let capturedOrderClauses: any[];
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        capturedOrderClauses = [];
+        app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            dbSelectSpy = jest.fn().mockReturnThis();
+            const chainable: any = {
+                select: dbSelectSpy,
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                offset: jest.fn().mockReturnThis(),
+                orderBy: jest.fn(function (this: any, clause: any) {
+                    capturedOrderClauses.push(clause);
+                    return this;
+                }),
+                then: jest.fn<any>().mockImplementation(function (_resolve: any) {
+                    const selectArgs = dbSelectSpy.mock.calls;
+                    const lastCall = selectArgs.length > 0 ? selectArgs[selectArgs.length - 1][0] as any : null;
+                    if (lastCall?.count) {
+                        return _resolve([{ count: 0 }]);
+                    }
+                    return _resolve([]);
+                }),
+            };
+            res.locals.db = chainable;
+            next();
+        });
+        app.use('/templates', templatesRouter);
+        app.use('/agreements', agreementsRouter);
+        app.use('/sharedmodels', sharedModelsRouter);
+        app.use(globalErrorHandler);
+    });
+
+    it.each([
+        ['/templates', 'metadata'],
+        ['/templates', 'logo'],
+        ['/templates', 'templateModel'],
+        ['/templates', 'text'],
+        ['/templates', 'logic'],
+        ['/templates', 'sampleRequest'],
+        ['/agreements', 'data'],
+        ['/agreements', 'state'],
+        ['/agreements', 'metadata'],
+        ['/sharedmodels', 'model'],
+    ])('GET %s?sortBy=%s rejects PgJson columns with typed 400 before querying DB', async (path, column) => {
+        const res = await request(app).get(`${path}?sortBy=${column}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({
+            error: {
+                code: 'INVALID_QUERY_PARAMETER',
+                message: 'Invalid value for query parameter "sortBy": expected an orderable column',
+                details: { parameter: 'sortBy' },
+            },
+        });
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+        expect(capturedOrderClauses).toHaveLength(0);
+    });
+
+    it.each(['asc', 'desc', 'DESC'])('rejects PgJson sortBy regardless of sortOrder=%s', async (order) => {
+        const res = await request(app).get(`/agreements?sortBy=data&sortOrder=${order}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_QUERY_PARAMETER');
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        'agreementParties',
+        'signatures',
+        'historyEntries',
+        'attachments',
+    ])('GET /agreements?sortBy=%s rejects json[] columns with typed 400 before querying DB', async (column) => {
+        const res = await request(app).get(`/agreements?sortBy=${column}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_QUERY_PARAMETER');
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+    });
+
+    it('uses the first repeated sortBy parameter consistently', async () => {
+        const rejected = await request(app).get('/agreements?sortBy=data&sortBy=uri');
+        expect(rejected.status).toBe(400);
+        expect(dbSelectSpy).not.toHaveBeenCalled();
+
+        const allowed = await request(app).get('/agreements?sortBy=uri&sortBy=data');
+        expect(allowed.status).toBe(200);
+        const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
+        expect(compiled.sql).toBe('"Agreement"."uri" asc');
+    });
+
+    it.each([
+        ['/templates', 'keywords', 'asc', '"Template"."keywords" asc'],
+        ['/agreements', 'references', 'desc', '"Agreement"."references" desc'],
+        ['/agreements', 'agreementStatus', 'asc', '"Agreement"."agreementStatus" asc'],
+        ['/sharedmodels', 'uri', 'desc', '"SharedModel"."uri" desc'],
+    ])(
+        'still sorts normally on orderable scalar, enum, and text[] columns: %s?sortBy=%s&sortOrder=%s',
+        async (path, column, order, expectedSql) => {
+            const res = await request(app).get(`${path}?sortBy=${column}&sortOrder=${order}`);
+
+            expect(res.status).toBe(200);
+            expect(capturedOrderClauses.length).toBeGreaterThan(0);
+            const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+        },
+    );
+
+    it('still falls back to default id ordering (or skips) for empty and unknown sortBy values', async () => {
+        const dialect = new PgDialect();
+
+        const emptyRes = await request(app).get('/agreements?sortBy=');
+        expect(emptyRes.status).toBe(200);
+        expect(dialect.sqlToQuery(capturedOrderClauses[0]).sql).toBe('"Agreement"."id" asc');
+
+        capturedOrderClauses = [];
+        const unknownRes = await request(app).get('/agreements?sortBy=nonexistentColumn');
+        expect(unknownRes.status).toBe(200);
+        expect(dialect.sqlToQuery(capturedOrderClauses[0]).sql).toBe('"Agreement"."id" asc');
+
+        capturedOrderClauses = [];
+        const sharedModelUnknownRes = await request(app).get('/sharedmodels?sortBy=nonexistentColumn');
+        expect(sharedModelUnknownRes.status).toBe(200);
+        expect(capturedOrderClauses).toHaveLength(0);
+    });
 });

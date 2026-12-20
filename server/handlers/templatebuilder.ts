@@ -1,9 +1,11 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
 import { CommonMarkTransformer } from '@accordproject/markdown-common';
 import AdmZip from "adm-zip";
+import path from 'path';
 import { Template } from '../db/schema';
 import { InvalidPayloadError } from '../services/errors';
 import './retrievers/allowlist';
+import { ValidationError } from '../services/errors';
 
 interface ApModelFile {
     getNamespace?(): string;
@@ -108,12 +110,33 @@ export function grammarFromText(text: Record<string, any> | null | undefined): s
 }
 
 /**
+ * Checks that a model or logic file name from a template row stays inside its
+ * folder in the rebuilt archive. AdmZip normalises entry names, so a name like
+ * `../text/grammar.tem.md` would otherwise replace another archive entry.
+ * Subfolders inside the folder (e.g. `model/model.cto`) are allowed.
+ *
+ * @param folder - The archive folder the file must stay in
+ * @param entryPath - The archive path that will be passed to `zip.addFile`
+ * @param name - The file name or code id as stored in the row
+ * @throws {InvalidPayloadError} If the path leaves the folder or uses backslashes
+ */
+export function assertInsideArchiveFolder(folder: 'model' | 'logic', entryPath: string, name: string): void {
+    const resolved = path.posix.normalize(entryPath.replace(/^\/+/, ''));
+    if (name.includes('\\') || !resolved.startsWith(`${folder}/`)) {
+        throw new InvalidPayloadError(
+            `Invalid ${folder} file name "${name}": it must stay inside the ${folder}/ folder`,
+            { folder, name },
+        );
+    }
+}
+
+/**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
  * 
  * @param db - The database template record containing the template's files and metadata
  * @returns A Promise that resolves to the reconstructed Cicero Template instance
- * @throws {Error} If the domain model type is not supported
+ * @throws {ValidationError} If the domain model type is not supported
  * 
  * @example
  * const template = await templateFromDatabase(templateRow);
@@ -147,17 +170,22 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
                 zip.addFile(`/model/model${index}.cto`, Buffer.from(data, 'utf8'));
             } else {
                 const filename = data.filename || `model${index}.cto`;
-                zip.addFile(`/model/${filename}`, Buffer.from(data.contents || '', 'utf8'));
+                const entryPath = `/model/${filename}`;
+                assertInsideArchiveFolder('model', entryPath, filename);
+                zip.addFile(entryPath, Buffer.from(data.contents || '', 'utf8'));
             }
         });
     } else {
-        throw new Error('Model type is not supported');
+        throw new ValidationError('Model type is not supported', {
+            modelClass: domainModel?.$class,
+        });
     }
 
     const logic: Record<string, any> = db.logic;
     if (logic && logic.codes) {
         logic.codes.forEach((code: any) => {
             const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
+            assertInsideArchiveFolder('logic', filePath, code.id);
             const contents = code.encoding === 'BASE64'
                 ? Buffer.from(code.value || '', 'base64')
                 : Buffer.from(code.value || '', 'utf8');

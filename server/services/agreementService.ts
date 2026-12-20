@@ -18,6 +18,18 @@ import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
 import { authorize, type PolicyContext } from './policy';
+import {
+    templateUriFromReference,
+    normalizeAgreementTemplateReference,
+    templateUriCandidates,
+    matchAnyUri,
+} from './templateUri';
+
+export {
+    templateUriFromReference,
+    normalizeAgreementTemplateReference,
+    templateUriCandidates,
+};
 
 // Slice 2 ported the CRUD lookup half. Slice 2b + 2c add the runtime half —
 // convertAgreement + triggerAgreement — which wrap the real
@@ -192,6 +204,34 @@ export function assertAgreementRecordDeletable(existing: AgreementRow): void {
 }
 
 /**
+ * Shared authorized, bounded, stably-ordered query used by both
+ * `listAgreements` (`lookahead = 0`) and `listAgreementsWithHasMore` (`lookahead = 1`).
+ */
+async function queryAgreements(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+    lookahead: 0 | 1 = 0,
+): Promise<{ rows: AgreementRow[]; limit: number }> {
+    await authorize(context, 'agreements:list', { type: 'agreement-collection' });
+    const { db } = context;
+    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
+    const offset = Math.max(0, opts.offset ?? 0);
+    // Stable pagination: without an explicit order, Postgres is free to return
+    // rows in any order between the (limit=50, offset=0) and (limit=50,
+    // offset=50) requests the paged `apap://agreements{?limit,offset}` MCP
+    // resource issues, which can duplicate or skip rows. Mirrors the
+    // asc(Agreement.id) default #225 landed for `listAgreementsPaged` so REST
+    // and MCP page over the same stable order.
+    const rows = await db
+        .select()
+        .from(Agreement)
+        .orderBy(asc(Agreement.id))
+        .limit(limit + lookahead)
+        .offset(offset);
+    return { rows, limit };
+}
+
+/**
  * Replaces: makeApiRequest(`${API_BASE_URL}/agreements`)
  *
  * Bounded on the primitive so callers cannot regress into unbounded reads.
@@ -204,17 +244,24 @@ export async function listAgreements(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
 ): Promise<AgreementRow[]> {
-    await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    const { db } = context;
-    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const offset = Math.max(0, opts.offset ?? 0);
-    // Stable pagination: without an explicit order, Postgres is free to return
-    // rows in any order between the (limit=50, offset=0) and (limit=50,
-    // offset=50) requests the paged `apap://agreements{?limit,offset}` MCP
-    // resource issues, which can duplicate or skip rows. Mirrors the
-    // asc(Agreement.id) default #225 landed for `listAgreementsPaged` so REST
-    // and MCP page over the same stable order.
-    return db.select().from(Agreement).orderBy(asc(Agreement.id)).limit(limit).offset(offset);
+    return (await queryAgreements(context, opts, 0)).rows;
+}
+
+/**
+ * Lists agreements with an exact `hasMore` signal using a `limit + 1` lookahead
+ * query, avoiding false positives when the total row count is an exact multiple
+ * of `limit`. Shares `queryAgreements` with `listAgreements` so authorization,
+ * clamping, and ordering stay in one place.
+ */
+export async function listAgreementsWithHasMore(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+): Promise<{ items: AgreementRow[]; hasMore: boolean }> {
+    const { rows, limit } = await queryAgreements(context, opts, 1);
+    return {
+        items: rows.slice(0, limit),
+        hasMore: rows.length > limit,
+    };
 }
 
 /** Lists rows for resource discovery, with room for one lookahead row. */
@@ -263,17 +310,6 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
  * preserves the URI's own percent escapes. The frozen-record and template-use guards
  * must cover both forms, including existing rows if a future writer chooses a single spelling.
  */
-export function templateUriFromReference<T extends string | null | undefined>(reference: T): T | string {
-    if (!reference || !reference.startsWith('resource:')) return reference;
-    const identifier = reference.split('#').slice(1).join('#');
-    try {
-        return decodeURIComponent(identifier);
-    } catch {
-        // A literal '%' that is not an escape: the identifier was never encoded.
-        return identifier;
-    }
-}
-
 // Agreement.template is a Concerto relationship, so the value that is stored
 // has to be `resource:{type}#{identifier}`. Callers also send the bare
 // identifiers this server documents and emits: an `http(s)://…cta` URL
@@ -283,15 +319,8 @@ export function templateUriFromReference<T extends string | null | undefined>(re
 // turns that stored value back into the bare identifier for lookup and for
 // HttpTemplateRetriever. An identifier that is already a `resource:` URI is
 // returned unchanged — re-encoding it would split callers that stored an
-// unencoded fragment from the bytes they sent.
-const TEMPLATE_RELATIONSHIP_PREFIX = 'resource:org.accordproject.protocol@1.0.0.Template#';
-const BARE_TEMPLATE_SCHEME = /^(?:https?|ap):\/\//;
-
-export function normalizeAgreementTemplateReference(reference: string): string {
-    if (reference.startsWith('resource:')) return reference;
-    if (!BARE_TEMPLATE_SCHEME.test(reference)) return reference;
-    return `${TEMPLATE_RELATIONSHIP_PREFIX}${encodeURIComponent(reference)}`;
-}
+// unencoded fragment from the bytes they sent. See `./templateUri.ts` for the
+// shared URI normalization and candidate helpers.
 
 /**
  * Validates an Agreement create/update body.
@@ -336,15 +365,24 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
         templateRow = cached[0];
     } else {
         const templateUri = templateUriFromReference(agreement.template);
+        const lookupUris = templateUriCandidates(agreement.template);
+        const whereCondition = matchAnyUri(Template.uri, lookupUris);
+        if (!whereCondition) {
+            throw new TemplateNotFoundError(templateUri ?? '');
+        }
         const found = await db
             .select()
             .from(Template)
-            .where(eq(Template.uri, templateUri))
-            .limit(1);
+            .where(whereCondition)
+            .limit(lookupUris.length);
         if (found.length === 0) {
             throw new TemplateNotFoundError(templateUri);
         }
-        templateRow = found[0];
+        templateRow = found.length === 1
+            ? found[0]
+            : lookupUris
+                .map((uri) => found.find((row) => row.uri === uri))
+                .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
     }
 
     const apTemplate = await templateFromDatabase(templateRow);
@@ -461,6 +499,40 @@ export function assertSupportedConversionFormat(
  * behaviour of rendering against the live clock, which is correct for a
  * one-off conversion but makes any template that renders `now` non-deterministic.
  */
+export type AgreementDrafter = (format: string, currentTime?: string) => Promise<string>;
+
+async function draftWithProcessor(
+    processor: TemplateArchiveProcessor,
+    agreement: AgreementRow,
+    format: string,
+    currentTime?: string,
+): Promise<string> {
+    assertSupportedConversionFormat(format);
+    try {
+        const agreementData = parseAgreementJsonObject(agreement.data, 'data');
+        return await processor.draft(agreementData, format, {}, currentTime);
+    } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        throw new AgreementConversionError(agreement.id, format, reason);
+    }
+}
+
+/**
+ * Resolves and compiles an agreement's template once so callers that render
+ * multiple variants (such as LCP reproducibility probes) can reuse one
+ * `TemplateArchiveProcessor` across `draft` calls.
+ */
+export async function createAgreementDrafter(
+    context: PolicyContext,
+    agreement: AgreementRow,
+): Promise<AgreementDrafter> {
+    await authorize(context, 'agreements:convert', { type: 'agreement', id: agreement.id });
+    const { apTemplate } = await resolveTemplateForAgreement(context.db, agreement);
+    const processor = new TemplateArchiveProcessor(apTemplate);
+    return (format: string, currentTime?: string) =>
+        draftWithProcessor(processor, agreement, format, currentTime);
+}
+
 export async function convertAgreement(
     context: PolicyContext,
     agreementId: AgreementIdentifier,
@@ -470,14 +542,7 @@ export async function convertAgreement(
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
     assertSupportedConversionFormat(format);
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
-    const processor = new TemplateArchiveProcessor(apTemplate);
-    try {
-        const agreementData = parseAgreementJsonObject(agreement.data, 'data');
-        return await processor.draft(agreementData, format, {}, currentTime);
-    } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        throw new AgreementConversionError(agreementId, format, reason);
-    }
+    return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */

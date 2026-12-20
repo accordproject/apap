@@ -10,11 +10,13 @@ export const SERVER_CAPABILITIES = {
     features: [
         'TEMPLATE_MANAGE',
         'TEMPLATE_LOGIC',
+        'TEMPLATE_STATEFUL',
         'LOGIC_TYPESCRIPT',
         'SHARED_MODEL_MANAGE',
         'AGREEMENT_MANAGE',
         'AGREEMENT_CONVERT_HTML',
         'AGREEMENT_TRIGGER',
+        'AGREEMENT_STATE',
         'AGREEMENT_LEGAL_CONTEXT',
     ],
 } as const;

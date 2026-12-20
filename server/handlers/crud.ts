@@ -509,12 +509,30 @@ export function parseQueryParams(req: Request): QueryParams {
 }
 
 /**
+ * True when PostgreSQL supports ordering (`<` / `>`) on `col`.
+ * Plain `json` (`PgJson`) — and arrays of `json` (`json[]`, where Drizzle wraps
+ * `PgJson` inside `PgArray.baseColumn`) — have no comparison operators in
+ * PostgreSQL and fail `ORDER BY` with SQLSTATE 42883.
+ */
+function isOrderableColumn(col: AnyColumn): boolean {
+    if (col.columnType === 'PgJson') {
+        return false;
+    }
+    if (col.columnType === 'PgArray') {
+        const baseColumn = (col as { baseColumn?: AnyColumn }).baseColumn;
+        return baseColumn ? isOrderableColumn(baseColumn) : false;
+    }
+    return true;
+}
+
+/**
  * @param table The Drizzle table being queried.
  * @param sortBy The optional property name to sort by.
  * @param sortOrder The requested sort direction, defaulting to ascending.
  * @return A Drizzle order-by wrapper when the field exists on the table, otherwise `null`.
+ * @throws {InvalidQueryParameterError} When `sortBy` names a non-orderable column (such as `json` or `json[]`).
  * @details Validates the requested sort field against the table definition and
- * constructs either an ascending or descending order clause for list queries.
+ * column type, then constructs an ascending or descending order clause for list queries.
  */
 function buildOrderClause<T extends PgTable<any>>(
     table: T,
@@ -522,10 +540,13 @@ function buildOrderClause<T extends PgTable<any>>(
     sortOrder: 'asc' | 'desc' = 'asc'
 ): SQLWrapper | null {
     const col = sortBy ? getColumn(table, sortBy) : undefined;
-    if (col) {
-        return sortOrder === 'desc' ? desc(col) : asc(col);
+    if (!col) {
+        return null;
     }
-    return null;
+    if (!isOrderableColumn(col)) {
+        throw new InvalidQueryParameterError('sortBy', 'an orderable column');
+    }
+    return sortOrder === 'desc' ? desc(col) : asc(col);
 }
 
 /**
@@ -721,16 +742,17 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                         });
                     }
                     req.body = result.data;  // Use validated data
-                    if(validateBody.custom) {
-                        const result = await validateBody.custom(req.body);
-                        if (!result.success) {
-                            return res.status(400).json({
-                                error: 'Invalid request body',
-                                details: result.error.errors
-                            });
-                        }
-                        req.body = result.data;  // Use validated data
+                }
+
+                if (validateBody?.custom) {
+                    const result = await validateBody.custom(req.body);
+                    if (!result.success) {
+                        return res.status(400).json({
+                            error: 'Invalid request body',
+                            details: result.error.errors
+                        });
                     }
+                    req.body = result.data;  // Use validated data
                 }
 
                 if (transformRequest) {

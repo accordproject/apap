@@ -1694,4 +1694,99 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(delDb.delete).not.toHaveBeenCalled();
         });
     });
+
+    describe('REST runtime with resource-prefixed Template URIs (README / export-template.js)', () => {
+        const resourceUri = 'resource:org.accordproject.protocol@1.0.0.Template#latedeliveryandpenalty-typescript';
+        const sampleAgreement = {
+            id: 20,
+            uri: 'apap://agreements/20',
+            template: resourceUri,
+            templateHash: null as string | null,
+            agreementStatus: 'DRAFT',
+            state: null as any,
+            data: {
+                $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                clauseId: 'latedelivery-20',
+                forceMajeure: false,
+                penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                penaltyPercentage: 7.0,
+                capPercentage: 2.0,
+                termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
+                fractionalPart: 'days',
+            },
+        };
+        const sampleTemplate = {
+            id: 9,
+            uri: resourceUri,
+            hash: null as string | null,
+            metadata: { runtime: 'typescript', template: 'clause', cicero: '0.25.0' },
+        };
+
+        let rtApp: express.Application;
+        let rtDb: any;
+
+        beforeEach(async () => {
+            jest.clearAllMocks();
+            rtApp = express();
+            rtApp.use(express.json());
+            rtDb = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn(),
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+            };
+            rtDb.transaction = jest.fn((cb: any) => cb(rtDb));
+            rtApp.use((req, res, next) => {
+                res.locals.db = rtDb;
+                next();
+            });
+            rtApp.use('/agreements', agreementsRouter);
+            rtApp.use(globalErrorHandler);
+
+            const realApTemplate = await createLateDeliveryTemplate();
+            mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(realApTemplate);
+        });
+
+        it('GET /:id/convert/html resolves a resource-prefixed Template.uri cleanly', async () => {
+            rtDb.limit
+                .mockResolvedValueOnce([sampleAgreement])
+                .mockResolvedValueOnce([sampleTemplate]);
+
+            const res = await request(rtApp).get('/agreements/20/convert/html');
+
+            expect(res.status).toBe(200);
+            expect(res.headers['content-type']).toContain('text/html');
+            expect(rtDb.from).toHaveBeenCalledWith(Agreement);
+            expect(rtDb.from).toHaveBeenCalledWith(Template);
+            expect(mockedTemplateBuilder.templateFromDatabase).toHaveBeenCalledWith(sampleTemplate);
+            expect(res.text).toContain('Late Delivery and Penalty');
+        });
+
+        it('POST /:id/trigger resolves a resource-prefixed Template.uri cleanly', async () => {
+            rtDb.limit
+                .mockResolvedValueOnce([sampleAgreement])
+                .mockResolvedValueOnce([sampleTemplate])
+                .mockResolvedValueOnce([sampleAgreement]);
+
+            const res = await request(rtApp)
+                .post('/agreements/20/trigger')
+                .send({
+                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
+                    forceMajeure: false,
+                    agreedDelivery: '2024-01-01T00:00:00Z',
+                    deliveredAt: '2024-01-15T00:00:00Z',
+                    goodsValue: 1000.00,
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.result).toHaveProperty(
+                '$class',
+                'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse',
+            );
+            expect(typeof res.body.result.penalty).toBe('number');
+        });
+    });
 });

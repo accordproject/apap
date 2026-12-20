@@ -120,6 +120,87 @@ describe('Agreement routes reject identifiers the RI cannot route by (#309)', ()
     });
 });
 
+describe('Agreement sub-routes accept the agreement URI as well as its id (#410)', () => {
+    const uri = 'apap://agreements/7';
+    const encodedUri = encodeURIComponent(uri);
+
+    function uriLookupDb(rows: Array<{ id: number }>) {
+        const db: any = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue(rows),
+        };
+        return db;
+    }
+
+    const routes: Array<[string, (app: express.Application, id: string) => request.Test, () => jest.Mock]> = [
+        ['GET /:id/terms', (app, id) => request(app).get(`/agreements/${id}/terms`), () => mockedGetAgreementTerms as any],
+        [
+            'GET /:id/legal-context',
+            (app, id) => request(app).get(`/agreements/${id}/legal-context`),
+            () => mockedBuildAgreementLegalContext as any,
+        ],
+        [
+            'GET /:id/convert/:format',
+            (app, id) => request(app).get(`/agreements/${id}/convert/markdown`),
+            () => mockedConvertAgreement as any,
+        ],
+        [
+            'POST /:id/trigger',
+            (app, id) => request(app).post(`/agreements/${id}/trigger`).send({ $class: 'test.Request' }),
+            () => triggerAgreement as any,
+        ],
+    ];
+
+    beforeEach(() => {
+        mockedGetAgreementTerms.mockResolvedValue({
+            body: '# Terms',
+            atrHash: `0x${'c'.repeat(64)}`,
+            contentType: 'text/markdown; charset=utf-8',
+        });
+        mockedBuildAgreementLegalContext.mockResolvedValue({
+            $class: 'org.accordproject.protocol@1.0.0.LegalContext',
+            terms: 'https://apap.example/agreements/7/terms',
+            termsFormat: 'markdown',
+            acceptanceRequired: false,
+            api: 'https://apap.example/agreements/7',
+        });
+        mockedConvertAgreement.mockResolvedValue('# Agreement');
+        (triggerAgreement as any).mockResolvedValue({ result: {} });
+    });
+
+    it.each(routes)('%s looks up a percent-encoded URI and passes its id to the service', async (_name, send, service) => {
+        const db = uriLookupDb([{ id: 7 }]);
+
+        const res = await send(buildApp(db), encodedUri);
+
+        expect(res.status).toBe(200);
+        expect(db.select).toHaveBeenCalledTimes(1);
+        expect(db.limit).toHaveBeenCalledWith(1);
+        expect(service()).toHaveBeenCalledTimes(1);
+        expect(service().mock.calls[0]).toContain(7);
+    });
+
+    it.each(routes)('%s returns 404 AGREEMENT_NOT_FOUND for a URI that matches no agreement', async (_name, send, service) => {
+        const res = await send(buildApp(uriLookupDb([])), encodedUri);
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('AGREEMENT_NOT_FOUND');
+        expect(service()).not.toHaveBeenCalled();
+    });
+
+    it.each(routes)('%s still uses an integer id directly, without a lookup', async (_name, send, service) => {
+        const db = uriLookupDb([]);
+
+        const res = await send(buildApp(db), '7');
+
+        expect(res.status).toBe(200);
+        expect(db.select).not.toHaveBeenCalled();
+        expect(service().mock.calls[0]).toContain(7);
+    });
+});
+
 describe('GET /agreements/:id/legal-context', () => {
     it('returns the LegalContext document as JSON with CORS enabled', async () => {
         mockedBuildAgreementLegalContext.mockResolvedValue({

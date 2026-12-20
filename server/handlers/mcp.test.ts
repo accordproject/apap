@@ -1971,7 +1971,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([templateRow]);
                 const result = await client.readResource({ uri: 'apap://templates?limit=50&offset=100' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(50);
                 expect(mockDb.offset).toHaveBeenCalledWith(100);
                 expect(result.contents).toHaveLength(1);
                 expect((result.contents[0] as any).uri).toBe('apap://templates/1');
@@ -2011,19 +2010,30 @@ describe('MCP Handler', () => {
             // shape issue, out of scope for #217).
 
             it('apap://templates?limit=1000 clamps to 100 via the service', async () => {
-                // pageOpts passes 1000 through; the service clamps to 100.
-                mockDb._setReturn([]);
-                await client.readResource({ uri: 'apap://templates?limit=1000&offset=0' });
+                // Verify the observable contract (max 100 rows returned + hasMore)
+                // without coupling the handler test to the service's +1 query detail.
+                const rows = Array.from({ length: 105 }, (_, i) => ({
+                    ...templateRow,
+                    id: i + 1,
+                    uri: `test://template/${i + 1}`,
+                }));
+                mockDb._setReturn(rows);
+                const result = await client.readResource({ uri: 'apap://templates?limit=1000&offset=0' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(100);
+                expect(result.contents).toHaveLength(100);
+                expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
             });
 
             it('apap://templates?limit=0 clamps to 1 via the service', async () => {
-                mockDb._setReturn([]);
-                await client.readResource({ uri: 'apap://templates?limit=0&offset=0' });
+                mockDb._setReturn([
+                    templateRow,
+                    { ...templateRow, id: 2, uri: 'test://template/2' },
+                ]);
+                const result = await client.readResource({ uri: 'apap://templates?limit=0&offset=0' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(1);
+                expect(result.contents).toHaveLength(1);
+                expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
             });
 
@@ -2031,7 +2041,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([templateRow]);
                 const result = await client.readResource({ uri: 'apap://templates' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(100);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
                 expect(result.contents).toHaveLength(1);
             });
@@ -2040,7 +2049,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([agreementRow]);
                 const result = await client.readResource({ uri: 'apap://agreements?limit=50&offset=100' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(50);
                 expect(mockDb.offset).toHaveBeenCalledWith(100);
                 expect(result.contents).toHaveLength(1);
                 expect((result.contents[0] as any).uri).toBe('apap://agreements/2');
@@ -2058,7 +2066,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([agreementRow]);
                 const result = await client.readResource({ uri: 'apap://agreements' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(100);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
                 expect(result.contents).toHaveLength(1);
             });
@@ -2089,36 +2096,57 @@ describe('MCP Handler', () => {
                 ).rejects.toThrow(/apap:\/\/templates\?limit=50/);
             });
 
-            // #244: paged reads carry `_meta.hasMore` so an LLM client paging
-            // over the collection can stop without probing the next page.
-            // Heuristic is `rows.length === effectiveLimit` per Satvik's
-            // "no extra query" scoping in #248/#244; the service clamps limit
-            // to [1, 100] identically to the handler's `effectiveLimit`, so
-            // the two agree on the boundary.
+            // #244: paged reads carry `_meta.hasMore` using a `limit + 1`
+            // lookahead query so exact-multiple page sizes accurately report
+            // `hasMore: false` without requiring an extra empty probe.
             describe('_meta.hasMore signal (#244)', () => {
-                it('apap://templates paged read where returned count == limit reports hasMore: true', async () => {
-                    // limit=2, DB returns 2 rows -> page filled, more may exist.
-                    mockDb._setReturn([templateRow, { ...templateRow, id: 2, uri: 'test://template/2' }]);
+                it('apap://templates paged read where returned count > limit reports hasMore: true and slices to limit', async () => {
+                    mockDb._setReturn([
+                        templateRow,
+                        { ...templateRow, id: 2, uri: 'test://template/2' },
+                        { ...templateRow, id: 3, uri: 'test://template/3' },
+                    ]);
                     const result = await client.readResource({ uri: 'apap://templates?limit=2&offset=0' });
+                    expect(result.contents).toHaveLength(2);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
                 });
 
-                it('apap://templates paged read where returned count < limit reports hasMore: false', async () => {
-                    // limit=10, DB returns 1 row -> page short, no more.
-                    mockDb._setReturn([templateRow]);
-                    const result = await client.readResource({ uri: 'apap://templates?limit=10&offset=0' });
+                it('apap://templates paged read where returned count == limit reports hasMore: false', async () => {
+                    mockDb._setReturn([templateRow, { ...templateRow, id: 2, uri: 'test://template/2' }]);
+                    const result = await client.readResource({ uri: 'apap://templates?limit=2&offset=0' });
+                    expect(result.contents).toHaveLength(2);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
                 });
 
-                it('apap://agreements paged read where returned count == limit reports hasMore: true', async () => {
+                it('apap://templates paged read where returned count < limit reports hasMore: false', async () => {
+                    mockDb._setReturn([templateRow]);
+                    const result = await client.readResource({ uri: 'apap://templates?limit=10&offset=0' });
+                    expect(result.contents).toHaveLength(1);
+                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                });
+
+                it('apap://agreements paged read where returned count > limit reports hasMore: true and slices to limit', async () => {
+                    mockDb._setReturn([
+                        agreementRow,
+                        { ...agreementRow, id: 3 },
+                        { ...agreementRow, id: 4 },
+                    ]);
+                    const result = await client.readResource({ uri: 'apap://agreements?limit=2&offset=0' });
+                    expect(result.contents).toHaveLength(2);
+                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                });
+
+                it('apap://agreements paged read where returned count == limit reports hasMore: false', async () => {
                     mockDb._setReturn([agreementRow, { ...agreementRow, id: 3 }]);
                     const result = await client.readResource({ uri: 'apap://agreements?limit=2&offset=0' });
-                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                    expect(result.contents).toHaveLength(2);
+                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
                 });
 
                 it('apap://agreements paged read where returned count < limit reports hasMore: false', async () => {
                     mockDb._setReturn([agreementRow]);
                     const result = await client.readResource({ uri: 'apap://agreements?limit=10&offset=0' });
+                    expect(result.contents).toHaveLength(1);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
                 });
             });

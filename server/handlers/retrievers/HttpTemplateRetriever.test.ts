@@ -99,6 +99,26 @@ describe('HttpTemplateRetriever', () => {
         expect(secondCallHeaders['Authorization']).toBe('Bearer secret-token-123');
     });
 
+    it('rejects encoded traversal and disallowed characters before fetching or attaching EXTERNAL_TEMPLATE_TOKEN', async () => {
+        process.env.EXTERNAL_TEMPLATE_TOKEN = 'secret-token-123';
+        const fetchMock = jest.fn();
+        globalThis.fetch = fetchMock as any;
+
+        await expect(
+            retriever.fetch('https://raw.githubusercontent.com/accordproject/..%2fattacker/repo/main/evil.cta')
+        ).rejects.toThrow('SSRF Prevention: Path traversal is not allowed.');
+
+        await expect(
+            retriever.fetch('https://raw.githubusercontent.com/accordproject/%252e%252e/attacker/repo/main/evil.cta')
+        ).rejects.toThrow('SSRF Prevention: Path traversal is not allowed.');
+
+        await expect(
+            retriever.fetch('https://templates.accordproject.org/test.cta?bad=val$')
+        ).rejects.toThrow('SSRF Prevention: Disallowed character in URL query.');
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('rejects templates exceeding the 10MB size limit via Content-Length header', async () => {
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,

@@ -6,6 +6,7 @@ import { eq, or } from 'drizzle-orm';
 import { isUniqueViolation } from '../db/errors';
 import { HttpTemplateRetriever } from './retrievers/HttpTemplateRetriever';
 import {
+    AgreementNotFoundError,
     AgreementTriggerError,
     DuplicateResourceError,
     InvalidIdentifierError,
@@ -24,6 +25,7 @@ import {
     templateUriFromReference,
     validateAgreementBody,
 } from '../services/agreementService';
+import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
 import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -74,6 +76,11 @@ router.post('/', asyncHandler(async (req, res) => {
                 const apTemplate = await loadValidatedTemplateArchive(buffer);
                 currentHash = apTemplate.getHash();
 
+                const uriCondition = matchAnyUri(DbTemplate.uri, templateUriCandidates(req.body.template));
+                const templateLookup = uriCondition
+                    ? or(eq(DbTemplate.hash, currentHash), uriCondition)
+                    : eq(DbTemplate.hash, currentHash);
+
                 // Note on OR-lookup nondeterminism (LOW): If hash H matches row R1 and URI U matches row R2
                 // (both unique constraints match different rows), limit(1) returns one nondeterministically.
                 // This state is undefined and unreachable on normal data (only possible after legacy migrations
@@ -82,7 +89,7 @@ router.post('/', asyncHandler(async (req, res) => {
                 const existing = await db
                     .select()
                     .from(DbTemplate)
-                    .where(or(eq(DbTemplate.hash, currentHash), eq(DbTemplate.uri, templateUri)))
+                    .where(templateLookup)
                     .limit(1);
                 
                 if (existing.length === 0) {
@@ -98,7 +105,7 @@ router.post('/', asyncHandler(async (req, res) => {
                             const conflictRows = await db
                                 .select()
                                 .from(DbTemplate)
-                                .where(or(eq(DbTemplate.hash, currentHash), eq(DbTemplate.uri, templateUri)))
+                                .where(templateLookup)
                                 .limit(1);
                             // Bind to the row that won the race. A row without a hash is
                             // resolved by URI, so the agreement must not keep the hash of
@@ -157,6 +164,29 @@ const crudRouter = buildCrudRouter({
     transformResponse: agreementToConcerto,
 });
 
+/**
+ * Resolves the `:id` segment of the agreement sub-routes to the agreement's integer id.
+ * Like the single-resource routes (#410), the segment is either the integer id or the
+ * agreement's `uri`, which is how `openapi.json` and the generated client fill
+ * `{agreementId}`. A URI is looked up on the `uri` column; one that matches no agreement
+ * is a 404, the same as an unknown integer id. Anything else is a 400.
+ */
+async function resolveAgreementId(db: Database, rawId: string): Promise<number> {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return id;
+    }
+    const condition = pathIdentifierCondition(Agreement, rawId);
+    if (!condition) {
+        throw new InvalidIdentifierError('Agreement', rawId);
+    }
+    const rows = await db.select({ id: Agreement.id }).from(Agreement).where(condition).limit(1);
+    if (rows.length === 0) {
+        throw new AgreementNotFoundError(rawId);
+    }
+    return rows[0].id;
+}
+
 const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
     html: 'text/html',
     markdown: 'text/markdown',
@@ -178,7 +208,7 @@ function requireAgreementIdentifier(rawId: string): ResourceIdentifier {
  * and delegates the conversion to the template engine's draft support for the requested format.
  */
 crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
-    const id = requireAgreementIdentifier(req.params.id);
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const format = req.params.format;
     assertSupportedConversionFormat(format);
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
@@ -196,7 +226,7 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
  * template archive processor, and persists the updated agreement state back to the database.
  */
 crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
-    const id = requireAgreementIdentifier(req.params.id);
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     try {
         const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
         const triggerResult = await triggerAgreement(context, id, req.body);
@@ -257,7 +287,7 @@ crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
  * the LCP "byte-identical on every serve" claim.
  */
 crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
-    const id = requireAgreementIdentifier(req.params.id);
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const terms = await getAgreementTerms(res.locals.db, id);
     res.setHeader('Content-Type', terms.contentType);
     res.setHeader('ETag', `"${terms.atrHash}"`);
@@ -281,7 +311,7 @@ crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
  * instead, discoverable via the `Link: rel="legal-context"` header set on `GET /:id`.
  */
 crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
-    const id = requireAgreementIdentifier(req.params.id);
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const baseUrl = resolvePublicBaseUrl();
     const legalContext = await buildAgreementLegalContext(res.locals.db, id, baseUrl);
     res.setHeader('Access-Control-Allow-Origin', '*');
