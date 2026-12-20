@@ -224,6 +224,9 @@ function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_
 export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
     const metadata = apTemplate.getMetadata();
     const packageJson = metadata.getPackageJson();
+    const author = typeof packageJson.author === 'string'
+        ? packageJson.author
+        : packageJson.author?.name;
     const request = metadata.getRequest();
     const templateText = apTemplate.getTemplate() || '';
 
@@ -259,7 +262,7 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
     return {
         uri: uri,
         hash: hash,
-        author: packageJson.author || 'Unknown',
+        author: typeof author === 'string' && author.trim() ? author : 'Unknown',
         version: packageJson.version || '1.0.0',
         description: packageJson.description || '',
         license: packageJson.license || 'Unknown',
