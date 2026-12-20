@@ -19,6 +19,7 @@ import type { Database } from '../db/client';
 import { ApapA2AService, type SkillInvocation } from '../services/a2aService';
 import { InvalidPayloadError, isClientSafeError, ServiceError } from '../services/errors';
 import { createPolicyContext } from '../services/policy';
+import { canBeginExecution, markExecutionStarted } from './executionLifecycle';
 
 function id(): string {
     return randomBytes(16).toString('hex');
@@ -246,6 +247,11 @@ export class ApapAgentExecutor implements AgentExecutor {
             // malformed input, or missing scope must never pass through WORKING.
             const policyContext = createPolicyContext(this.db, principal);
             const prepared = await this.service.prepare(policyContext, invocation);
+
+            if (!canBeginExecution()) {
+                return;
+            }
+
             eventBus.publish(AgentEvent.statusUpdate({
                 taskId,
                 contextId,
@@ -256,6 +262,13 @@ export class ApapAgentExecutor implements AgentExecutor {
                 },
                 metadata: { skillId: invocation.skillId },
             }));
+
+            // Guard immediately before agreement invocation so a persistence
+            // failure recorded asynchronously prevents side effects.
+            if (!canBeginExecution()) {
+                return;
+            }
+            markExecutionStarted();
 
             const result = await this.service.run(policyContext, prepared);
             eventBus.publish(AgentEvent.artifactUpdate({

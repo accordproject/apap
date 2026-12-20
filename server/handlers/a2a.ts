@@ -14,6 +14,7 @@ import type { AuthAdapter, Principal } from '../auth/types';
 import { composeAgentCardSafely } from '../a2a/agentCard';
 import { ApapAgentExecutor } from '../a2a/executor';
 import { PostgresTaskStore } from '../a2a/postgresTaskStore';
+import { withExecutionLifecycle } from '../a2a/executionLifecycle';
 import { ApapA2AService } from '../services/a2aService';
 
 export interface A2AComponents {
@@ -86,7 +87,14 @@ export function createA2AComponents(
     }));
     router.use(createA2AAuthMiddleware(adapter, { rejectUnauthenticated: config.isProduction }));
     router.use(express.json({ limit: '1mb' }));
-    router.post('/', jsonRpcHandler({ requestHandler, userBuilder: authenticatedUserBuilder }));
+    const handleJsonRpc = jsonRpcHandler({
+        requestHandler,
+        userBuilder: authenticatedUserBuilder,
+    });
+
+    router.post('/', (req, res, next) =>
+        withExecutionLifecycle(() => handleJsonRpc(req, res, next)),
+    );
 
     return {
         router,

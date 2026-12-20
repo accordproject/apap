@@ -1,4 +1,4 @@
-ALTER TYPE "public"."FeatureType" ADD VALUE 'AGREEMENT_LEGAL_CONTEXT' BEFORE 'AGREEMENT_SIGNING';--> statement-breakpoint
+ALTER TYPE "public"."FeatureType" ADD VALUE IF NOT EXISTS 'AGREEMENT_LEGAL_CONTEXT' BEFORE 'AGREEMENT_SIGNING';--> statement-breakpoint
 CREATE TABLE "A2ATask" (
 	"tenant_key" text NOT NULL,
 	"owner_key" text NOT NULL,

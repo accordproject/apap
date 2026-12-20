@@ -22,6 +22,10 @@ import type { Database } from '../db/client';
 import { A2ATask } from '../db/taskSchema';
 import type { Principal } from '../auth/types';
 import { ServiceError } from '../services/errors';
+import {
+    recordPersistenceFailure,
+    requiresOutcomeUncertaintyWarning,
+} from './executionLifecycle';
 
 export interface PostgresTaskStoreOptions {
     maxTasks: number;
@@ -108,18 +112,22 @@ export class PostgresTaskStore implements TaskStore {
         try {
             await this.persist(task, context);
         } catch (error) {
+            recordPersistenceFailure();
             const known = error instanceof ServiceError;
             const reason = known
                 ? error.message
                 : 'Task persistence failed.';
+            const suffix = requiresOutcomeUncertaintyWarning()
+                ? '. The operation outcome may be uncertain. ' +
+                  'Check the task and agreement state before retrying.'
+                : '.';
             // A storage error is not proof that the underlying agreement
             // operation was rolled back. Never expose raw SQL parameters.
             throw new ServiceError(
                 known ? error.code : 'TASKSTORE_WRITE_FAILED',
                 known ? error.statusCode : 500,
-                reason + ' Task ID: ' + task.id +
-                '. The operation outcome may be uncertain. ' +
-                'Check the task and agreement state before retrying.',
+                reason + ' Task ID: ' + task.id + suffix,
+                known ? error.details : undefined,
             );
         }
     }
@@ -212,6 +220,7 @@ export class PostgresTaskStore implements TaskStore {
         try {
             return await this.readTask(taskId, context);
         } catch (error) {
+            recordPersistenceFailure();
             if (error instanceof ServiceError) throw error;
             throw new ServiceError(
                 'TASKSTORE_READ_FAILED',

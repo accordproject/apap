@@ -173,6 +173,15 @@ A2A_TASK_STORE_RETENTION_MS=86400000
 | A2A_TASK_STORE_MAX_PAYLOAD_BYTES | 1048576 | Maximum serialized task size |
 | A2A_TASK_STORE_RETENTION_MS | 86400000 | Terminal task retention in milliseconds |
 
+Task ownership isolation does not provide independent capacity quotas.
+The configured task count limit is shared across all organizations and
+principals using the same task store. Terminal task retention applies
+only to terminal tasks; nonterminal tasks do not expire automatically.
+Operators should monitor shared capacity and abandoned tasks. Deployments
+requiring independent tenant capacity guarantees need additional quota
+controls, which are not provided by this task store.
+
+
 Storage limits must be positive safe integers. The PostgreSQL backend
 rejects new tasks when capacity is exhausted and permits updates to
 existing tasks subject to the payload limit.
