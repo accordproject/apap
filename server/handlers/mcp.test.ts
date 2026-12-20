@@ -2022,7 +2022,15 @@ describe('MCP Handler', () => {
 
                 expect(result.contents).toHaveLength(100);
                 expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                const nextOffset = (result as { _meta?: { nextOffset?: number } })._meta?.nextOffset;
+                expect(nextOffset).toBe(100);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
+
+                mockDb._setReturn(rows.slice(100));
+                const next = await client.readResource({ uri: `apap://templates?limit=1000&offset=${nextOffset}` });
+                expect(next.contents).toHaveLength(5);
+                expect((next.contents[0] as any).uri).toBe('apap://templates/101');
+                expect((next as { _meta?: { hasMore?: boolean; nextOffset?: number } })._meta).toEqual({ hasMore: false });
             });
 
             it('apap://templates?limit=0 clamps to 1 via the service', async () => {
@@ -2034,6 +2042,7 @@ describe('MCP Handler', () => {
 
                 expect(result.contents).toHaveLength(1);
                 expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBe(1);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
             });
 
@@ -2109,6 +2118,7 @@ describe('MCP Handler', () => {
                     const result = await client.readResource({ uri: 'apap://templates?limit=2&offset=0' });
                     expect(result.contents).toHaveLength(2);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBe(2);
                 });
 
                 it('apap://templates paged read where returned count == limit reports hasMore: false', async () => {
@@ -2116,6 +2126,7 @@ describe('MCP Handler', () => {
                     const result = await client.readResource({ uri: 'apap://templates?limit=2&offset=0' });
                     expect(result.contents).toHaveLength(2);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBeUndefined();
                 });
 
                 it('apap://templates paged read where returned count < limit reports hasMore: false', async () => {
@@ -2134,6 +2145,7 @@ describe('MCP Handler', () => {
                     const result = await client.readResource({ uri: 'apap://agreements?limit=2&offset=0' });
                     expect(result.contents).toHaveLength(2);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBe(2);
                 });
 
                 it('apap://agreements paged read where returned count == limit reports hasMore: false', async () => {
@@ -2141,6 +2153,7 @@ describe('MCP Handler', () => {
                     const result = await client.readResource({ uri: 'apap://agreements?limit=2&offset=0' });
                     expect(result.contents).toHaveLength(2);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBeUndefined();
                 });
 
                 it('apap://agreements paged read where returned count < limit reports hasMore: false', async () => {

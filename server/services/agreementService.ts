@@ -204,7 +204,7 @@ async function queryAgreements(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
     lookahead: 0 | 1 = 0,
-): Promise<{ rows: AgreementRow[]; limit: number }> {
+): Promise<{ rows: AgreementRow[]; limit: number; offset: number }> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
     const { db } = context;
     const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
@@ -221,7 +221,7 @@ async function queryAgreements(
         .orderBy(asc(Agreement.id))
         .limit(limit + lookahead)
         .offset(offset);
-    return { rows, limit };
+    return { rows, limit, offset };
 }
 
 /**
@@ -244,16 +244,19 @@ export async function listAgreements(
  * Lists agreements with an exact `hasMore` signal using a `limit + 1` lookahead
  * query, avoiding false positives when the total row count is an exact multiple
  * of `limit`. Shares `queryAgreements` with `listAgreements` so authorization,
- * clamping, and ordering stay in one place.
+ * clamping, and ordering stay in one place. `nextOffset` uses the effective
+ * page size and is present only when another page exists.
  */
 export async function listAgreementsWithHasMore(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
-): Promise<{ items: AgreementRow[]; hasMore: boolean }> {
-    const { rows, limit } = await queryAgreements(context, opts, 1);
+): Promise<{ items: AgreementRow[]; hasMore: boolean; nextOffset?: number }> {
+    const { rows, limit, offset } = await queryAgreements(context, opts, 1);
+    const hasMore = rows.length > limit;
     return {
         items: rows.slice(0, limit),
-        hasMore: rows.length > limit,
+        hasMore,
+        ...(hasMore ? { nextOffset: offset + limit } : {}),
     };
 }
 

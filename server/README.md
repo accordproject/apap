@@ -1092,6 +1092,13 @@ npx @modelcontextprotocol/inspector
 3. Enter `http://localhost:9000/mcp` (adjust the port if your RI uses another one).
 4. Click **Connect** to browse the available resources and tools.
 
+Paged template and agreement reads use resource URIs such as
+`apap://templates?limit=100&offset=0`. When the response has
+`_meta.hasMore: true` read the next page with `_meta.nextOffset` as the new
+`offset`. The server caps `limit` at 100 so advancing by the requested limit
+can skip items when the request exceeds that cap. The final page has
+`_meta.hasMore: false` and no `nextOffset`.
+
 # Updating RI When Protocol Changes
 
 When the protocol (model) changes we need to regenerate the Drizzle ORM code (under `./db/schema.ts`) that is used for persistence and then push the modified database schema to
