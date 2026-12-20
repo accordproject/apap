@@ -201,9 +201,9 @@ const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
  * and delegates the conversion to the template engine's draft support for the requested format.
  */
 crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
-    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const format = req.params.format;
     assertSupportedConversionFormat(format);
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
     const draftResult = await convertAgreement(context, id, format);
     res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
