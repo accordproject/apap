@@ -31,6 +31,13 @@ import { authorize, type PolicyContext } from './policy';
 // utility directory is a follow-up refactor.
 
 type AgreementRow = typeof Agreement.$inferSelect;
+export type AgreementIdentifier = number | string;
+
+function agreementWhereClause(identifier: AgreementIdentifier): SQL {
+    return typeof identifier === 'number'
+        ? eq(Agreement.id, identifier)
+        : eq(Agreement.uri, identifier);
+}
 
 // Once signing has finished (COMPLETED) or the agreement has been
 // superseded (SUPERSEDED), the agreement's record is frozen: deal terms
@@ -344,12 +351,12 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
     return { template: templateRow, apTemplate };
 }
 
-async function resolveAgreementRuntime(context: PolicyContext, agreementId: number) {
+async function resolveAgreementRuntime(context: PolicyContext, agreementId: AgreementIdentifier) {
     const { db } = context;
     const agreementRows = await db
         .select()
         .from(Agreement)
-        .where(eq(Agreement.id, agreementId))
+        .where(agreementWhereClause(agreementId))
         .limit(1);
     if (agreementRows.length === 0) {
         throw new AgreementNotFoundError(String(agreementId));
@@ -371,7 +378,7 @@ function mostSpecificRequestTypes(apTemplate: any, requestTypes: string[]): stri
     return requestTypes.filter((fqn) => !extended.has(fqn));
 }
 
-async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<void> {
+async function validateTriggerRequest(apTemplate: any, agreementId: AgreementIdentifier, requestBody: any): Promise<void> {
     if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
         throw new InvalidPayloadError('Request payload must include a $class discriminator', {
             agreementId,
@@ -456,7 +463,7 @@ export function assertSupportedConversionFormat(
  */
 export async function convertAgreement(
     context: PolicyContext,
-    agreementId: number,
+    agreementId: AgreementIdentifier,
     format: string,
     currentTime?: string,
 ): Promise<string> {
@@ -476,7 +483,7 @@ export async function convertAgreement(
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
-    agreementId: number,
+    agreementId: AgreementIdentifier,
     requestBody: any,
 ): Promise<any> {
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
@@ -497,7 +504,7 @@ export async function triggerAgreement(
         const lockedRows = await tx
             .select()
             .from(Agreement)
-            .where(eq(Agreement.id, agreementId))
+            .where(agreementWhereClause(agreementId))
             .for('update')
             .limit(1);
         if (lockedRows.length === 0) {
@@ -534,7 +541,7 @@ export async function triggerAgreement(
             await tx
                 .update(Agreement)
                 .set({ state: triggerResult.state })
-                .where(eq(Agreement.id, agreementId));
+                .where(eq(Agreement.id, lockedAgreement.id));
         }
 
         return triggerResult;

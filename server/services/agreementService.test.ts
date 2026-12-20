@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
     listAgreements,
     listAgreementsPaged,
@@ -968,6 +969,109 @@ describe('agreementService', () => {
             expect(processor.init).not.toHaveBeenCalled();
             expect(processor.trigger).not.toHaveBeenCalled();
             expect(txDb.update).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('URI identifier lookups for convertAgreement and triggerAgreement', () => {
+        const dialect = new PgDialect();
+        const templateRow = { id: 10, uri: 'ap://template@1.0.0#aaa', hash: null as string | null };
+
+        beforeEach(() => {
+            (templateFromDatabase as jest.Mock).mockReset();
+            (TemplateArchiveProcessor as jest.Mock).mockReset();
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('convertAgreement resolves an agreement by URI and throws AgreementNotFoundError with the URI when missing', async () => {
+            const agreement = agreementRow(5, { uri: 'apap://agreements/custom-5', data: { $class: 'foo' } });
+            const selectQueue = [[agreement], [templateRow]];
+            const whereClauses: any[] = [];
+            const customDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn(function (this: any, clause: any) {
+                    whereClauses.push(clause);
+                    return this;
+                }),
+                limit: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({});
+            const draftMock = jest.fn<any>().mockResolvedValue('<p>ok</p>');
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => ({ draft: draftMock }));
+
+            const result = await convertAgreement(context(customDb), 'apap://agreements/custom-5', 'html');
+
+            expect(result).toBe('<p>ok</p>');
+            expect(dialect.sqlToQuery(whereClauses[0])).toMatchObject({
+                sql: '"Agreement"."uri" = $1',
+                params: ['apap://agreements/custom-5'],
+            });
+
+            await expect(convertAgreement(context(customDb), 'apap://agreements/missing', 'html'))
+                .rejects.toThrow(new AgreementNotFoundError('apap://agreements/missing'));
+        });
+
+        it('triggerAgreement resolves and locks by URI, then updates state by lockedAgreement.id', async () => {
+            const agreement = agreementRow(5, {
+                uri: 'apap://agreements/custom-5',
+                template: templateRow.uri,
+                templateHash: null,
+                data: { $class: 'org.example.TemplateModel' },
+                state: { $class: 'org.example.State', count: 1 },
+            });
+            const requestBody = { $class: 'org.example.Req', value: 1 };
+            const processor = {
+                init: jest.fn(),
+                trigger: jest.fn<any>().mockResolvedValue({ result: { ok: true }, state: { $class: 'org.example.State', count: 2 } }),
+            };
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                getRequestTypes: () => ['org.example.Req'],
+                getModelManager: () => ({}),
+            });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const selectQueue = [[agreement], [templateRow], [agreement]];
+            const whereClauses: any[] = [];
+            const txDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn(function (this: any, clause: any) {
+                    whereClauses.push(clause);
+                    return this;
+                }),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
+
+            const result = await triggerAgreement(context(txDb), 'apap://agreements/custom-5', requestBody);
+
+            expect(result).toEqual({ result: { ok: true }, state: { $class: 'org.example.State', count: 2 } });
+            // Initial read + locked FOR UPDATE read both filter by Agreement.uri
+            expect(dialect.sqlToQuery(whereClauses[0])).toMatchObject({
+                sql: '"Agreement"."uri" = $1',
+                params: ['apap://agreements/custom-5'],
+            });
+            expect(dialect.sqlToQuery(whereClauses[2])).toMatchObject({
+                sql: '"Agreement"."uri" = $1',
+                params: ['apap://agreements/custom-5'],
+            });
+            // Final state update targets the locked row's primary key id
+            expect(dialect.sqlToQuery(whereClauses[3])).toMatchObject({
+                sql: '"Agreement"."id" = $1',
+                params: [5],
+            });
         });
     });
 });

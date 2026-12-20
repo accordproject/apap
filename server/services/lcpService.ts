@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Database } from '../db/client';
 import { Agreement } from '../db/schema';
 import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
-import { convertAgreement } from './agreementService';
+import { convertAgreement, type AgreementIdentifier } from './agreementService';
 import { createPublicPolicyContext } from './policy';
 
 // Statuses under which `Agreement.data` — what /agreements/:id/terms
@@ -173,7 +173,7 @@ export function resolvePublicBaseUrl(): string {
  */
 export async function getAgreementTerms(
     db: Database,
-    agreementId: number,
+    agreementId: AgreementIdentifier,
     format: string = DEFAULT_TERMS_FORMAT,
     currentTime?: string,
 ): Promise<AgreementTerms> {
@@ -311,10 +311,13 @@ export function advisoryLegalContextFromMetadata(metadata: unknown): AdvisoryFie
  */
 export async function buildAgreementLegalContext(
     db: Database,
-    agreementId: number,
+    agreementId: AgreementIdentifier,
     baseUrl: string,
 ): Promise<LegalContextDocument> {
-    const rows = await db.select().from(Agreement).where(eq(Agreement.id, agreementId)).limit(1);
+    const whereClause = typeof agreementId === 'number'
+        ? eq(Agreement.id, agreementId)
+        : eq(Agreement.uri, agreementId);
+    const rows = await db.select().from(Agreement).where(whereClause).limit(1);
     if (rows.length === 0) {
         throw new AgreementNotFoundError(String(agreementId));
     }
@@ -322,19 +325,19 @@ export async function buildAgreementLegalContext(
     const advisory = advisoryLegalContextFromMetadata(agreement.metadata);
 
     const atrHash = agreement.agreementStatus !== DRAFT_STATUS
-        ? await reproducibleTermsDigest(db, agreementId)
+        ? await reproducibleTermsDigest(db, agreement.id)
         : undefined;
 
     return {
         $class: LEGAL_CONTEXT_CLASS,
-        terms: new URL(`/agreements/${agreementId}/terms`, baseUrl).toString(),
+        terms: new URL(`/agreements/${agreement.id}/terms`, baseUrl).toString(),
         termsFormat: DEFAULT_TERMS_FORMAT,
         atrHash,
         acceptanceRequired: advisory.acceptanceRequired,
         disputeResolution: withClass(advisory.disputeResolution, DISPUTE_RESOLUTION_CLASS),
         returns: advisory.returns,
         contact: withClass(advisory.contact, CONTACT_CLASS),
-        api: new URL(`/agreements/${agreementId}`, baseUrl).toString(),
+        api: new URL(`/agreements/${agreement.id}`, baseUrl).toString(),
     };
 }
 

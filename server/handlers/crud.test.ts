@@ -8,7 +8,7 @@ import agreementsRouter from './agreements';
 import sharedModelsRouter from './sharedmodels';
 import * as db from './templatebuilder';
 import * as validationModule from './concertovalidation';
-import { buildCrudRouter, parseQueryParams, pathIdentifierCondition } from './crud';
+import { buildCrudRouter, parseQueryParams, parseResourceIdentifier, pathIdentifierCondition } from './crud';
 import { Template as RealTemplate, TemplateInsertSchema } from '../db/schema';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import { DuplicateResourceError, ServiceError } from '../services/errors';
@@ -1445,4 +1445,24 @@ describe('table-column validation against non-column Drizzle properties', () => 
         const compiledOrder = dialect.sqlToQuery(capturedOrderClauses[0]);
         expect(compiledOrder.sql).toBe('"Template"."author" desc');
     });
+});
+
+describe('parseResourceIdentifier', () => {
+    it.each([
+        ['1', 1],
+        ['42', 42],
+        ['2147483647', 2147483647],
+        ['apap://agreements/1', 'apap://agreements/1'],
+        ['urn:uuid:1234', 'urn:uuid:1234'],
+        ['https://example.org/agreements/1', 'https://example.org/agreements/1'],
+    ])('parses valid identifier %j as %j', (raw, expected) => {
+        expect(parseResourceIdentifier(raw)).toBe(expected);
+    });
+
+    it.each(['', '0', '-1', 'abc', 'true', '1abc', '2147483648'])(
+        'rejects invalid identifier %j with undefined',
+        (raw) => {
+            expect(parseResourceIdentifier(raw)).toBeUndefined();
+        },
+    );
 });

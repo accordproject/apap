@@ -375,6 +375,10 @@ interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
 /** Largest value of a Postgres `integer` (`serial`) column. */
 export const MAX_INTEGER_ID = 2147483647;
 
+export type ResourceIdentifier = number | string;
+
+const RESOURCE_URI_RX = /^[a-z][a-z0-9+.-]*:/i;
+
 /**
  * Parses a path identifier for an integer-keyed table: a decimal integer from 1 to
  * MAX_INTEGER_ID, or `undefined` for anything else. `parseInt` would read `1abc` as 1,
@@ -386,6 +390,23 @@ export function parseIntegerId(raw: string): number | undefined {
     }
     const id = Number(raw);
     return id >= 1 && id <= MAX_INTEGER_ID ? id : undefined;
+}
+
+/**
+ * Parses a path identifier that may be either a positive 32-bit integer row ID
+ * or an absolute URI (`apap://agreements/1`, `ap://template@1.0.0#hash`).
+ * Returns `undefined` for anything else so handlers can reject it with
+ * `400 INVALID_IDENTIFIER`.
+ */
+export function parseResourceIdentifier(raw: string): ResourceIdentifier | undefined {
+    const id = parseIntegerId(raw);
+    if (id !== undefined) {
+        return id;
+    }
+    if (RESOURCE_URI_RX.test(raw)) {
+        return raw;
+    }
+    return undefined;
 }
 
 /**
@@ -404,12 +425,12 @@ export function pathIdentifierCondition<T extends PgTable<any> & TableWithId>(
     if (table.id.columnType === 'PgUUID') {
         return eq(table.id, raw);
     }
-    const id = parseIntegerId(raw);
-    if (id !== undefined) {
-        return eq(table.id, id);
+    const identifier = parseResourceIdentifier(raw);
+    if (typeof identifier === 'number') {
+        return eq(table.id, identifier);
     }
-    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
-        return eq(table.uri, raw);
+    if (typeof identifier === 'string' && table.uri) {
+        return eq(table.uri, identifier);
     }
     return undefined;
 }
@@ -572,7 +593,8 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
     // else is rejected with 400 instead of reaching the database. The resolved
     // condition is stored for the single-resource routes so they cannot drift
     // from the validated identifier. Custom routes on this router (e.g.
-    // /agreements/:id/trigger) keep their own integer-only checks.
+    // /agreements/:id/trigger) resolve the same identifier rules via
+    // parseResourceIdentifier.
     router.param('id', (req: Request, res: Response, next, rawId: string) => {
         const condition = pathIdentifierCondition(table, rawId);
         if (!condition) {

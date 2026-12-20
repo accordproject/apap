@@ -204,6 +204,21 @@ describe('lcpService', () => {
             const db = createMockDb();
             await expect(getAgreementTerms(db, 999)).rejects.toThrow(AgreementNotFoundError);
         });
+
+        it('forwards URI identifiers directly to convertAgreement', async () => {
+            mockedConvertAgreement.mockResolvedValue('# URI Terms');
+            const db = createMockDb();
+
+            const result = await getAgreementTerms(db, 'apap://agreements/custom-5');
+
+            expect(result.body).toBe('# URI Terms');
+            expect(mockedConvertAgreement).toHaveBeenCalledWith(
+                { db, principal: expect.any(DevelopmentPrincipal) },
+                'apap://agreements/custom-5',
+                'markdown',
+                undefined,
+            );
+        });
     });
 
     describe('advisoryLegalContextFromMetadata', () => {
@@ -410,6 +425,37 @@ describe('lcpService', () => {
             const doc = await buildAgreementLegalContext(db, 1, 'https://apap.example');
             expect(doc.disputeResolution).toBeUndefined();
             expect(doc.contact).toBeUndefined();
+        });
+
+        it('resolves by agreement URI and emits canonical numeric terms/api URLs and atrHash', async () => {
+            const db = createMockDb();
+            mockedConvertAgreement.mockResolvedValue('# Frozen terms');
+            db._setReturn([{
+                id: 7,
+                uri: 'apap://agreements/custom-7',
+                agreementStatus: 'COMPLETED',
+                metadata: null,
+            }]);
+
+            const doc = await buildAgreementLegalContext(db, 'apap://agreements/custom-7', 'https://apap.example');
+
+            expect(doc.terms).toBe('https://apap.example/agreements/7/terms');
+            expect(doc.api).toBe('https://apap.example/agreements/7');
+            expect(doc.atrHash).toBe(sha256AtrHash('# Frozen terms'));
+            expect(mockedConvertAgreement).toHaveBeenCalledWith(
+                { db, principal: expect.any(DevelopmentPrincipal) },
+                7,
+                'markdown',
+                expect.any(String),
+            );
+        });
+
+        it('throws AgreementNotFoundError with the URI when no agreement matches', async () => {
+            const db = createMockDb();
+            db._setReturn([]);
+            await expect(
+                buildAgreementLegalContext(db, 'apap://agreements/missing', 'https://apap.example'),
+            ).rejects.toThrow(new AgreementNotFoundError('apap://agreements/missing'));
         });
     });
 

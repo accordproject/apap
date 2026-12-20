@@ -1,6 +1,6 @@
 import express from 'express';
 import { Agreement, AgreementInsertSchema, Template as DbTemplate } from '../db/schema';
-import { buildCrudRouter, parseIntegerId } from './crud';
+import { buildCrudRouter, parseResourceIdentifier, type ResourceIdentifier } from './crud';
 import { extractTemplateForDatabase } from './templatebuilder';
 import { eq, or } from 'drizzle-orm';
 import { isUniqueViolation } from '../db/errors';
@@ -162,6 +162,14 @@ const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
     markdown: 'text/markdown',
 };
 
+function requireAgreementIdentifier(rawId: string): ResourceIdentifier {
+    const identifier = parseResourceIdentifier(rawId);
+    if (identifier === undefined) {
+        throw new InvalidIdentifierError('Agreement', rawId);
+    }
+    return identifier;
+}
+
 /**
  * @param req The Express request containing the agreement id and output format.
  * @param res The Express response used to return the converted agreement draft.
@@ -170,10 +178,7 @@ const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
  * and delegates the conversion to the template engine's draft support for the requested format.
  */
 crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const id = requireAgreementIdentifier(req.params.id);
     const format = req.params.format;
     assertSupportedConversionFormat(format);
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
@@ -191,10 +196,7 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
  * template archive processor, and persists the updated agreement state back to the database.
  */
 crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const id = requireAgreementIdentifier(req.params.id);
     try {
         const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
         const triggerResult = await triggerAgreement(context, id, req.body);
@@ -255,10 +257,7 @@ crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
  * the LCP "byte-identical on every serve" claim.
  */
 crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const id = requireAgreementIdentifier(req.params.id);
     const terms = await getAgreementTerms(res.locals.db, id);
     res.setHeader('Content-Type', terms.contentType);
     res.setHeader('ETag', `"${terms.atrHash}"`);
@@ -282,10 +281,7 @@ crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
  * instead, discoverable via the `Link: rel="legal-context"` header set on `GET /:id`.
  */
 crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const id = requireAgreementIdentifier(req.params.id);
     const baseUrl = resolvePublicBaseUrl();
     const legalContext = await buildAgreementLegalContext(res.locals.db, id, baseUrl);
     res.setHeader('Access-Control-Allow-Origin', '*');
