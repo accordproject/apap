@@ -59,6 +59,7 @@ import {
 } from './concertoSerialization';
 import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
+import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { ProtocolError, ProtocolErrorCode, InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
 import { validateAgreementBody } from '../services/agreementService';
 import {
@@ -2424,122 +2425,381 @@ describe('Concerto MCP resource serialization (#258)', () => {
             expect(instance).toBeDefined();
         });
     });
+});
 
-    describe('URI identifier resolution in MCP tools and resources', () => {
-        let client: Client;
-        let mockDb: any;
+describe('URI identifier resolution in MCP tools and resources', () => {
+    const validAgreementRow: Record<string, any> = {
+        id: 42,
+        uri: 'test://agreement/42',
+        template: 'resource:org.accordproject.protocol@1.0.0.Template#test://template/10',
+        templateHash: 'abcdef0123456789',
+        agreementStatus: 'DRAFT',
+        data: { price: 100, currency: 'USD' },
+        state: { currentStep: 'drafting' },
+        signatures: null,
+        attachments: null,
+    };
 
-        beforeEach(async () => {
-            mockDb = createMockDb();
-            const transports = InMemoryTransport.createLinkedPair();
-            const server = getServer(createLegacyPolicyContext(mockDb));
-            await server.connect(transports[1]);
-            client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
-            await client.connect(transports[0]);
+    const validTemplateRow: Record<string, any> = {
+        id: 10,
+        uri: 'test://template/10',
+        hash: 'fedcba9876543210',
+        author: 'Test Author',
+        version: '1.0.0',
+        license: 'Apache-2.0',
+        metadata: {
+            $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
+            runtime: 'node',
+            template: 'test',
+            cicero: '0.22.0',
+        },
+        templateModel: {
+            $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+            typeName: 'org.accordproject.test.TestModel',
+        },
+        text: {
+            $class: 'org.accordproject.protocol@1.0.0.Text',
+            templateText: 'Contract text',
+        },
+        logo: null,
+        sampleRequest: { sample: 'value' },
+    };
+
+    let client: Client;
+    let mockDb: any;
+
+    function createTriggerModelTemplate() {
+        const mm = new ModelManager();
+        mm.addCTOModel('namespace test@1.0.0\ntransaction Request { o String msg }', 'test.cto');
+        return {
+            getRequestTypes: () => ['test@1.0.0.Request'],
+            getModelManager: () => mm,
+        } as any;
+    }
+
+    beforeEach(async () => {
+        mockDb = createMockDb();
+        const transports = InMemoryTransport.createLinkedPair();
+        const server = getServer(createLegacyPolicyContext(mockDb));
+        await server.connect(transports[1]);
+        client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+        await client.connect(transports[0]);
+    });
+
+    afterEach(async () => {
+        jest.restoreAllMocks();
+        if (client) {
+            await client.close();
+        }
+    });
+
+    it('getAgreement tool resolves an agreement by URI', async () => {
+        mockDb._setReturn([validAgreementRow]);
+        const result = await client.callTool({
+            name: 'getAgreement',
+            arguments: { agreementId: validAgreementRow.uri },
         });
 
-        afterEach(async () => {
-            if (client) {
-                await client.close();
+        expect(result.isError).toBeFalsy();
+        const parsed = JSON.parse((result.content as any[])[0].text);
+        expect(parsed.$identifier).toBe(validAgreementRow.uri);
+    });
+
+    it('getTemplate tool resolves a template by URI', async () => {
+        mockDb._setReturn([validTemplateRow]);
+        const result = await client.callTool({
+            name: 'getTemplate',
+            arguments: { templateId: validTemplateRow.uri },
+        });
+
+        expect(result.isError).toBeFalsy();
+        const parsed = JSON.parse((result.content as any[])[0].text);
+        expect(parsed.$identifier).toBe(validTemplateRow.uri);
+    });
+
+    it('getAgreement tool returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'getAgreement',
+            arguments: { agreementId: 'test://agreement/missing' },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+    });
+
+    it('getTemplate tool returns TEMPLATE_NOT_FOUND when template URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'getTemplate',
+            arguments: { templateId: 'test://template/missing' },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('TEMPLATE_NOT_FOUND');
+    });
+
+    it('apap://agreements/{agreementId} resource resolves an agreement URI', async () => {
+        mockDb._setReturn([validAgreementRow]);
+        const resourceUri = `apap://agreements/${encodeURIComponent(validAgreementRow.uri)}`;
+        const result = await client.readResource({ uri: resourceUri });
+
+        expect(result.contents[0].uri).toBe(resourceUri);
+        const parsed = JSON.parse((result.contents[0] as any).text);
+        expect(parsed.$identifier).toBe(validAgreementRow.uri);
+    });
+
+    it('apap://templates/{templateId} resource resolves a template URI', async () => {
+        mockDb._setReturn([validTemplateRow]);
+        const resourceUri = `apap://templates/${encodeURIComponent(validTemplateRow.uri)}`;
+        const result = await client.readResource({ uri: resourceUri });
+
+        expect(result.contents[0].uri).toBe(resourceUri);
+        const parsed = JSON.parse((result.contents[0] as any).text);
+        expect(parsed.$identifier).toBe(validTemplateRow.uri);
+    });
+
+    it('apap://agreements/{agreementId} resource returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const resourceUri = `apap://agreements/${encodeURIComponent('test://agreement/missing')}`;
+        await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'AGREEMENT_NOT_FOUND' } },
+        });
+    });
+
+    it('apap://templates/{templateId} resource returns TEMPLATE_NOT_FOUND when template URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const resourceUri = `apap://templates/${encodeURIComponent('test://template/missing')}`;
+        await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'TEMPLATE_NOT_FOUND' } },
+        });
+    });
+
+    it('apap://agreements/{agreementId} rejects malformed percent-encoding (%ZZ)', async () => {
+        await expect(client.readResource({ uri: 'apap://agreements/%ZZ' })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'INVALID_IDENTIFIER' } },
+        });
+    });
+
+    it('apap://templates/{templateId} rejects malformed percent-encoding (%E0%A4%A)', async () => {
+        await expect(client.readResource({ uri: 'apap://templates/%E0%A4%A' })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'INVALID_IDENTIFIER' } },
+        });
+    });
+
+    it('convert-agreement-to-format returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'convert-agreement-to-format',
+            arguments: { agreementId: 'test://agreement/missing', format: 'markdown' },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+    });
+
+    it('trigger-agreement returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'trigger-agreement',
+            arguments: { agreementId: 'test://agreement/missing', payload: { $class: 'test.Request' } },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+    });
+
+    it('convert-agreement-to-format resolves an agreement URI via id-only projection', async () => {
+        mockDb.limit
+            .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+            .mockResolvedValueOnce([validAgreementRow])
+            .mockResolvedValueOnce([validTemplateRow]);
+        mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+        jest.spyOn(TemplateArchiveProcessor.prototype, 'draft').mockResolvedValue('Rendered markdown');
+
+        const result = await client.callTool({
+            name: 'convert-agreement-to-format',
+            arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
+        });
+
+        expect(result.isError).toBeFalsy();
+        expect((result.content as any[])[0].text).toBe('Rendered markdown');
+        expect(mockDb.select).toHaveBeenNthCalledWith(1, { id: Agreement.id });
+    });
+
+    it('trigger-agreement succeeds with an agreement URI via id-only projection', async () => {
+        mockDb.limit
+            .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+            .mockResolvedValueOnce([validAgreementRow])
+            .mockResolvedValueOnce([validTemplateRow])
+            .mockResolvedValueOnce([validAgreementRow]);
+        mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(createTriggerModelTemplate());
+        const triggerSpy = jest
+            .spyOn(TemplateArchiveProcessor.prototype, 'trigger')
+            .mockResolvedValue({ result: { ok: true }, state: { count: 1 } } as any);
+
+        const result = await client.callTool({
+            name: 'trigger-agreement',
+            arguments: {
+                agreementId: validAgreementRow.uri,
+                payload: { $class: 'test@1.0.0.Request', msg: 'hello' },
+            },
+        });
+
+        expect(result.isError).toBeFalsy();
+        const parsed = JSON.parse((result.content as any[])[0].text);
+        expect(parsed).toEqual({ result: { ok: true }, state: { count: 1 } });
+        expect(triggerSpy).toHaveBeenCalledTimes(1);
+        expect(mockDb.select).toHaveBeenNthCalledWith(1, { id: Agreement.id });
+    });
+
+    describe('scope authorization parity for URI identifiers', () => {
+        const denyActions = (...denied: string[]) =>
+            registerAuthorizationPolicy({
+                authorize(_context, action) {
+                    if (denied.includes(action)) {
+                        throw new ServiceError(
+                            'INSUFFICIENT_SCOPE',
+                            403,
+                            'The authenticated principal is not authorized for this operation.',
+                            { action },
+                        );
+                    }
+                },
+            });
+
+        it('convert-agreement-to-format with URI succeeds without agreements:read', async () => {
+            const restore = denyActions('agreements:read');
+            try {
+                mockDb.limit
+                    .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+                    .mockResolvedValueOnce([validAgreementRow])
+                    .mockResolvedValueOnce([validTemplateRow]);
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+                jest.spyOn(TemplateArchiveProcessor.prototype, 'draft').mockResolvedValue('Rendered markdown');
+
+                const result = await client.callTool({
+                    name: 'convert-agreement-to-format',
+                    arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
+                });
+
+                expect(result.isError).toBeFalsy();
+                expect((result.content as any[])[0].text).toBe('Rendered markdown');
+            } finally {
+                restore();
             }
         });
 
-        it('getAgreement tool resolves an agreement by URI', async () => {
-            mockDb._setReturn([validAgreementRow]);
-            const result = await client.callTool({
-                name: 'getAgreement',
-                arguments: { agreementId: validAgreementRow.uri },
-            });
+        it('trigger-agreement with URI succeeds without agreements:read', async () => {
+            const restore = denyActions('agreements:read');
+            try {
+                mockDb.limit
+                    .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+                    .mockResolvedValueOnce([validAgreementRow])
+                    .mockResolvedValueOnce([validTemplateRow])
+                    .mockResolvedValueOnce([validAgreementRow]);
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(createTriggerModelTemplate());
+                jest
+                    .spyOn(TemplateArchiveProcessor.prototype, 'trigger')
+                    .mockResolvedValue({ result: { ok: true }, state: { count: 1 } } as any);
 
-            expect(result.isError).toBeFalsy();
-            const parsed = JSON.parse((result.content as any[])[0].text);
-            expect(parsed.$identifier).toBe(validAgreementRow.uri);
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: {
+                        agreementId: validAgreementRow.uri,
+                        payload: { $class: 'test@1.0.0.Request', msg: 'hello' },
+                    },
+                });
+
+                expect(result.isError).toBeFalsy();
+            } finally {
+                restore();
+            }
         });
 
-        it('getTemplate tool resolves a template by URI', async () => {
-            mockDb._setReturn([validTemplateRow]);
-            const result = await client.callTool({
-                name: 'getTemplate',
-                arguments: { templateId: validTemplateRow.uri },
-            });
+        it('convert-agreement-to-format with URI returns INSUFFICIENT_SCOPE when agreements:convert is denied', async () => {
+            const restore = denyActions('agreements:convert');
+            try {
+                mockDb.limit.mockResolvedValueOnce([{ id: validAgreementRow.id }]);
+                const result = await client.callTool({
+                    name: 'convert-agreement-to-format',
+                    arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
+                });
 
-            expect(result.isError).toBeFalsy();
-            const parsed = JSON.parse((result.content as any[])[0].text);
-            expect(parsed.$identifier).toBe(validTemplateRow.uri);
+                expect(result.isError).toBe(true);
+                const payload = JSON.parse((result.content as any[])[0].text);
+                expect(payload.error.code).toBe('INSUFFICIENT_SCOPE');
+            } finally {
+                restore();
+            }
         });
 
-        it('apap://agreements/{agreementId} resource resolves an agreement URI', async () => {
-            mockDb._setReturn([validAgreementRow]);
-            const resourceUri = `apap://agreements/${encodeURIComponent(validAgreementRow.uri)}`;
-            const result = await client.readResource({ uri: resourceUri });
+        it('trigger-agreement with URI returns INSUFFICIENT_SCOPE when agreements:trigger is denied', async () => {
+            const restore = denyActions('agreements:trigger');
+            try {
+                mockDb.limit.mockResolvedValueOnce([{ id: validAgreementRow.id }]);
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: {
+                        agreementId: validAgreementRow.uri,
+                        payload: { $class: 'test.Request', msg: 'hello' },
+                    },
+                });
 
-            expect(result.contents[0].uri).toBe(resourceUri);
-            const parsed = JSON.parse((result.contents[0] as any).text);
-            expect(parsed.$identifier).toBe(validAgreementRow.uri);
+                expect(result.isError).toBe(true);
+                const payload = JSON.parse((result.content as any[])[0].text);
+                expect(payload.error.code).toBe('INSUFFICIENT_SCOPE');
+            } finally {
+                restore();
+            }
         });
 
-        it('apap://templates/{templateId} resource resolves a template URI', async () => {
-            mockDb._setReturn([validTemplateRow]);
-            const resourceUri = `apap://templates/${encodeURIComponent(validTemplateRow.uri)}`;
-            const result = await client.readResource({ uri: resourceUri });
+        it('getAgreement tool and resource with URI require agreements:read', async () => {
+            const restore = denyActions('agreements:read');
+            try {
+                const toolRes = await client.callTool({
+                    name: 'getAgreement',
+                    arguments: { agreementId: validAgreementRow.uri },
+                });
+                expect(toolRes.isError).toBe(true);
+                expect(JSON.parse((toolRes.content as any[])[0].text).error.code).toBe('INSUFFICIENT_SCOPE');
 
-            expect(result.contents[0].uri).toBe(resourceUri);
-            const parsed = JSON.parse((result.contents[0] as any).text);
-            expect(parsed.$identifier).toBe(validTemplateRow.uri);
+                const resourceUri = `apap://agreements/${encodeURIComponent(validAgreementRow.uri)}`;
+                await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+                    code: ProtocolErrorCode.InvalidRequest,
+                    data: { error: { code: 'INSUFFICIENT_SCOPE' } },
+                });
+            } finally {
+                restore();
+            }
         });
 
-        it('convert-agreement-to-format returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
-            mockDb._setReturn([]);
-            const result = await client.callTool({
-                name: 'convert-agreement-to-format',
-                arguments: { agreementId: 'test://agreement/missing', format: 'markdown' },
-            });
+        it('getTemplate tool and resource with URI require templates:read', async () => {
+            const restore = denyActions('templates:read');
+            try {
+                const toolRes = await client.callTool({
+                    name: 'getTemplate',
+                    arguments: { templateId: validTemplateRow.uri },
+                });
+                expect(toolRes.isError).toBe(true);
+                expect(JSON.parse((toolRes.content as any[])[0].text).error.code).toBe('INSUFFICIENT_SCOPE');
 
-            expect(result.isError).toBe(true);
-            const payload = JSON.parse((result.content as any[])[0].text);
-            expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
-        });
-
-        it('trigger-agreement returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
-            mockDb._setReturn([]);
-            const result = await client.callTool({
-                name: 'trigger-agreement',
-                arguments: { agreementId: 'test://agreement/missing', payload: { $class: 'test.Request' } },
-            });
-
-            expect(result.isError).toBe(true);
-            const payload = JSON.parse((result.content as any[])[0].text);
-            expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
-        });
-
-        it('convert-agreement-to-format resolves an agreement URI to its numeric id', async () => {
-            const lateDeliveryAgreement = {
-                ...validAgreementRow,
-                data: {
-                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
-                    clauseId: 'latedelivery-1',
-                    forceMajeure: false,
-                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
-                    penaltyPercentage: 7.0,
-                    capPercentage: 2.0,
-                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                    fractionalPart: 'days',
-                    $identifier: 'c88e5ed7-c3e0-4249-a99c-ce9278684ac8',
-                },
-            };
-            mockDb.then = jest.fn()
-                .mockImplementationOnce((onFulfilled: any) => Promise.resolve([lateDeliveryAgreement]).then(onFulfilled))
-                .mockImplementationOnce((onFulfilled: any) => Promise.resolve([lateDeliveryAgreement]).then(onFulfilled))
-                .mockImplementation((onFulfilled: any) => Promise.resolve([validTemplateRow]).then(onFulfilled));
-            mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(await createLateDeliveryTemplate());
-
-            const result = await client.callTool({
-                name: 'convert-agreement-to-format',
-                arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
-            });
-
-            expect(result.isError).toBeFalsy();
-            expect((result.content as any[])[0].text).toContain('Late Delivery and Penalty');
+                const resourceUri = `apap://templates/${encodeURIComponent(validTemplateRow.uri)}`;
+                await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+                    code: ProtocolErrorCode.InvalidRequest,
+                    data: { error: { code: 'INSUFFICIENT_SCOPE' } },
+                });
+            } finally {
+                restore();
+            }
         });
     });
 });

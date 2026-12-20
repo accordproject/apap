@@ -27,13 +27,14 @@ import {
     InvalidIdentifierError,
     InvalidPayloadError,
 } from '../services/errors';
-import { isUriIdentifier, parseIntegerId } from './crud';
+import { isUriIdentifier, parseIntegerId } from '../services/identifiers';
 import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById, getTemplateByUri } from '../services/templateService';
 import {
     listAgreementsWithHasMore,
     listAgreementsForDiscovery,
     getAgreementById,
     getAgreementByUri,
+    resolveAgreementId,
     convertAgreement,
     triggerAgreement as triggerAgreementService,
 } from '../services/agreementService';
@@ -236,18 +237,6 @@ async function fetchTemplateByIdentifier(context: PolicyContext, rawId: string) 
         return getTemplateByUri(context, rawId);
     }
     throw new InvalidIdentifierError('Template', rawId);
-}
-
-/**
- * Resolves an agreement identifier (integer ID or resource URI) to its numeric row ID.
- */
-async function resolveAgreementId(context: PolicyContext, rawId: string): Promise<number> {
-    const id = parseIntegerId(rawId);
-    if (id !== undefined) {
-        return id;
-    }
-    const agreement = await fetchAgreementByIdentifier(context, rawId);
-    return agreement.id;
 }
 
 /**
@@ -571,7 +560,7 @@ export const getServer = (context: PolicyContext) => {
         },
         async ({ agreementId, format }: { agreementId: string; format: 'html' | 'markdown' }): Promise<CallToolResult> => {
             try {
-                const id = await resolveAgreementId(context, agreementId);
+                const id = await resolveAgreementId(context.db, agreementId);
                 const text = await convertAgreement(context, id, format);
                 return {
                     content: [{ type: "text", text }]
@@ -620,7 +609,7 @@ Refer to the agreement's template model to determine which fields are required o
                 );
             }
             try {
-                const id = await resolveAgreementId(context, agreementId);
+                const id = await resolveAgreementId(context.db, agreementId);
                 const result = await triggerAgreementService(context, id, parsedPayload);
                 return {
                     content: [{ type: "text", text: JSON.stringify(result) }]
