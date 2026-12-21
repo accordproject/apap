@@ -57,7 +57,7 @@ async function queryTemplates(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
     lookahead: 0 | 1 = 0,
-): Promise<{ rows: TemplateRow[]; limit: number }> {
+): Promise<{ rows: TemplateRow[]; limit: number; offset: number }> {
     await authorize(context, 'templates:list', { type: 'template-collection' });
     const { db } = context;
     const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
@@ -74,7 +74,7 @@ async function queryTemplates(
         .orderBy(asc(Template.id))
         .limit(limit + lookahead)
         .offset(offset);
-    return { rows, limit };
+    return { rows, limit, offset };
 }
 
 /**
@@ -97,16 +97,19 @@ export async function listTemplates(
  * Lists templates with an exact `hasMore` signal using a `limit + 1` lookahead
  * query, avoiding false positives when the total row count is an exact multiple
  * of `limit`. Shares `queryTemplates` with `listTemplates` so authorization,
- * clamping, and ordering stay in one place.
+ * clamping, and ordering stay in one place. `nextOffset` uses the effective
+ * page size and is present only when another page exists.
  */
 export async function listTemplatesWithHasMore(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
-): Promise<{ items: TemplateRow[]; hasMore: boolean }> {
-    const { rows, limit } = await queryTemplates(context, opts, 1);
+): Promise<{ items: TemplateRow[]; hasMore: boolean; nextOffset?: number }> {
+    const { rows, limit, offset } = await queryTemplates(context, opts, 1);
+    const hasMore = rows.length > limit;
     return {
         items: rows.slice(0, limit),
-        hasMore: rows.length > limit,
+        hasMore,
+        ...(hasMore ? { nextOffset: offset + limit } : {}),
     };
 }
 

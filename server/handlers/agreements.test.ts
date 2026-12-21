@@ -67,6 +67,28 @@ async function createLateDeliveryTemplate(): Promise<ApTemplate> {
     return template;
 }
 
+describe('Agreements Router - GET /:id/convert/:format', () => {
+    it.each(['pdf', 'txt'])('rejects %s before resolving an agreement URI', async (format) => {
+        const select = jest.fn(() => {
+            throw new Error('Unsupported conversion must not query the database');
+        });
+        const app = express();
+        app.use((_req, res, next) => {
+            res.locals.db = { select };
+            next();
+        });
+        app.use('/agreements', agreementsRouter);
+        app.use(globalErrorHandler);
+
+        const identifier = encodeURIComponent('https://example.com/agreements/example');
+        const response = await request(app).get(`/agreements/${identifier}/convert/${format}`);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toMatchObject({ error: { code: 'INVALID_PAYLOAD' } });
+        expect(select).not.toHaveBeenCalled();
+    });
+});
+
 describe('Agreements Router - POST /:id/trigger', () => {
     const triggerPath = '/agreements/{agreementId}/trigger';
     const operationId = 'triggerAgreement';

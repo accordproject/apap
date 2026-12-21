@@ -73,9 +73,15 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         } finally { builder.mockRestore(); }
     });
 
-    it('returns a successful stateless trigger result without writing agreement state', async () => {
+    const priorTemplateState = { $class: 'org.previous@1.0.0.PreviousState', count: 2 };
+    it.each([
+        ['no persisted state', null],
+        ['an empty state', {}],
+        ['retained state from another template', priorTemplateState],
+        ['serialized retained state from another template', JSON.stringify(priorTemplateState)],
+    ])('executes a stateless trigger with %s without writing agreement state', async (_description, state) => {
         const input = { $class: 'org.test@1.0.0.MyRequest', data: 'hello', state: 'ready' };
-        const agreement = { id: 1, template: 'local://test', data: { $class: 'org.test@1.0.0.TemplateModel', clauseId: 'c1', name: 'A' }, state: {} };
+        const agreement = { id: 1, template: 'local://test', data: { $class: 'org.test@1.0.0.TemplateModel', clauseId: 'c1', name: 'A' }, state };
         const db: any = {
             select: jest.fn().mockReturnThis(),
             from: jest.fn().mockReturnThis(),

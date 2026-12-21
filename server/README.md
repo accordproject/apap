@@ -181,6 +181,7 @@ Example response:
     "TEMPLATE_MANAGE",
     "TEMPLATE_LOGIC",
     "TEMPLATE_STATEFUL",
+    "LOGIC_ES2015",
     "LOGIC_TYPESCRIPT",
     "SHARED_MODEL_MANAGE",
     "AGREEMENT_MANAGE",
@@ -1091,6 +1092,13 @@ npx @modelcontextprotocol/inspector
 2. Select **Streamable HTTP** as the transport.
 3. Enter `http://localhost:9000/mcp` (adjust the port if your RI uses another one).
 4. Click **Connect** to browse the available resources and tools.
+
+Paged template and agreement reads use resource URIs such as
+`apap://templates?limit=100&offset=0`. When the response has
+`_meta.hasMore: true` read the next page with `_meta.nextOffset` as the new
+`offset`. The server caps `limit` at 100 so advancing by the requested limit
+can skip items when the request exceeds that cap. The final page has
+`_meta.hasMore: false` and no `nextOffset`.
 
 # Updating RI When Protocol Changes
 

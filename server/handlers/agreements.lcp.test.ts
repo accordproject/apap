@@ -290,6 +290,59 @@ describe('GET /agreements/:id Link headers', () => {
             '</v1/agreements/1/legal-context>; rel="legal-context", </v1/agreements/1/terms>; rel="terms-of-service"',
         );
     });
+
+    it('advertises the links on an agreement fetched by its URI, keeping the encoded URI', async () => {
+        const encodedUri = encodeURIComponent('apap://agreements/7');
+        const app = buildApp(crudMockDb([{ id: 7, uri: 'apap://agreements/7' }]));
+
+        const res = await request(app).get(`/agreements/${encodedUri}`);
+
+        expect(res.status).toBe(200);
+        expect(res.headers['link']).toBe(
+            `</agreements/${encodedUri}/legal-context>; rel="legal-context", ` +
+                `</agreements/${encodedUri}/terms>; rel="terms-of-service"`,
+        );
+    });
+
+    it('does not set a Link header when no agreement has the URI', async () => {
+        const app = buildApp(crudMockDb([]));
+
+        const res = await request(app).get(`/agreements/${encodeURIComponent('apap://agreements/404')}`);
+
+        expect(res.status).toBe(404);
+        expect(res.headers['link']).toBeUndefined();
+    });
+
+    it('does not set a Link header when the identifier is neither an id nor a URI', async () => {
+        const app = buildApp(crudMockDb([{ id: 1 }]));
+
+        const res = await request(app).get('/agreements/not-an-identifier');
+
+        expect(res.status).toBe(400);
+        expect(res.headers['link']).toBeUndefined();
+    });
+
+    it('advertises a legal-context link that resolves for a URI-addressed agreement', async () => {
+        mockedBuildAgreementLegalContext.mockResolvedValue({
+            $class: 'org.accordproject.protocol@1.0.0.LegalContext',
+            terms: 'https://apap.example/agreements/7/terms',
+            termsFormat: 'markdown',
+            acceptanceRequired: false,
+            api: 'https://apap.example/agreements/7',
+        });
+        // The CRUD GET replaces the row it read with the Concerto form, so each query
+        // gets its own copy of the row.
+        const db = crudMockDb([]);
+        db.limit.mockImplementation(async () => [{ id: 7, uri: 'apap://agreements/7' }]);
+        const app = buildApp(db);
+
+        const res = await request(app).get(`/agreements/${encodeURIComponent('apap://agreements/7')}`);
+        const legalContextLink = /<([^>]+)>; rel="legal-context"/.exec(res.headers['link'])?.[1];
+        const followed = await request(app).get(legalContextLink as string);
+
+        expect(followed.status).toBe(200);
+        expect(mockedBuildAgreementLegalContext).toHaveBeenCalledWith(expect.anything(), 7, 'https://apap.example');
+    });
 });
 
 describe('GET /agreements/:id/convert/:format', () => {

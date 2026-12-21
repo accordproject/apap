@@ -2,10 +2,11 @@ import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-c
 import { CommonMarkTransformer } from '@accordproject/markdown-common';
 import AdmZip from "adm-zip";
 import path from 'path';
-import { Template } from '../db/schema';
-import { InvalidPayloadError } from '../services/errors';
+import type { DbExecutor } from '../db/client';
+import { SharedModel, Template } from '../db/schema';
+import { InvalidPayloadError, SharedModelNotFoundError, ValidationError } from '../services/errors';
+import { matchAnyUri, sharedModelUriCandidates, templateUriFromReference } from '../services/templateUri';
 import './retrievers/allowlist';
-import { ValidationError } from '../services/errors';
 
 interface ApModelFile {
     getNamespace?(): string;
@@ -34,6 +35,7 @@ interface ApTemplateInstance {
     getScriptManager(): {
         getScripts(): ApScript[];
     };
+    getStateTypes(): string[];
 }
 
 /**
@@ -74,11 +76,19 @@ export function templateNameFromUri(uri: string): string {
         }
     }
 
-    // `resource:...#name` identifies the template after the fragment; every
-    // other shape puts it in the last path segment.
+    // Keep the legacy fallback for resource identifiers and malformed URIs.
     let name = uri.includes('#')
         ? uri.split('#').pop() || ''
         : uri.split('/').pop() || '';
+
+    if (/^https?:\/\//i.test(uri)) {
+        try {
+            name = new URL(uri).pathname.split('/').pop() || '';
+            name = decodeURIComponent(name);
+        } catch {
+            // Keep the raw segment when it contains an invalid percent escape.
+        }
+    }
 
     name = name.replace(/\.cta$/i, '');
     name = name.replace(/^[a-z][a-z0-9+.\-]*:/i, '');
@@ -130,18 +140,50 @@ export function assertInsideArchiveFolder(folder: 'model' | 'logic', entryPath: 
     }
 }
 
+async function resolveSharedModelDomainModel(
+    dbExecutor: DbExecutor,
+    sharedModelRef: string,
+): Promise<Record<string, any> | undefined> {
+    const bareUri = templateUriFromReference(sharedModelRef) || sharedModelRef;
+    const lookupUris = sharedModelUriCandidates(sharedModelRef);
+    const whereCondition = matchAnyUri(SharedModel.uri, lookupUris);
+    if (!whereCondition) {
+        throw new SharedModelNotFoundError(bareUri);
+    }
+
+    const found = await dbExecutor
+        .select()
+        .from(SharedModel)
+        .where(whereCondition)
+        .limit(lookupUris.length);
+
+    if (found.length === 0) {
+        throw new SharedModelNotFoundError(bareUri);
+    }
+
+    const sharedModelRow = found.length === 1
+        ? found[0]
+        : lookupUris
+            .map((uri) => found.find((row) => row.uri === uri))
+            .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
+
+    return sharedModelRow.model as Record<string, any> | undefined;
+}
+
 /**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
  * 
  * @param db - The database template record containing the template's files and metadata
+ * @param dbExecutor - Optional database handle used to resolve `templateModel.sharedModel` when inline `model` is omitted
  * @returns A Promise that resolves to the reconstructed Cicero Template instance
- * @throws {ValidationError} If the domain model type is not supported
+ * @throws {ValidationError} If the domain model type is missing or not supported
+ * @throws {SharedModelNotFoundError} If a referenced `SharedModel` does not exist
  * 
  * @example
  * const template = await templateFromDatabase(templateRow);
  */
-export async function templateFromDatabase(db: typeof Template | any): Promise<ApTemplate> {
+export async function templateFromDatabase(db: typeof Template | any, dbExecutor?: DbExecutor): Promise<ApTemplate> {
     const zip = new AdmZip();
     
     const uriString = db.uri ? db.uri.toString() : '';
@@ -161,10 +203,24 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
     const text: Record<string, any> = db.text;
     zip.addFile("/text/grammar.tem.md", Buffer.from(grammarFromText(text), 'utf8'));
     
-    const templateModel: Record<string, any> = db.templateModel;
-    const domainModel: Record<string, any> = templateModel.model;
-    
-    if (domainModel.$class === 'org.accordproject.protocol@1.0.0.CtoModel') {
+    const templateModel = db.templateModel as Record<string, any> | null | undefined;
+    let domainModel: Record<string, any> | undefined = templateModel?.model ?? undefined;
+
+    if (domainModel == null && typeof templateModel?.sharedModel === 'string' && templateModel.sharedModel.trim().length > 0) {
+        if (!dbExecutor) {
+            throw new ValidationError('SharedModel reference requires a database connection to resolve', {
+                sharedModel: templateModel.sharedModel,
+            });
+        }
+        domainModel = await resolveSharedModelDomainModel(dbExecutor, templateModel.sharedModel);
+    }
+
+    if (domainModel?.$class === 'org.accordproject.protocol@1.0.0.CtoModel') {
+        if (!Array.isArray(domainModel.ctoFiles)) {
+            throw new ValidationError('Model type is not supported', {
+                modelClass: domainModel.$class,
+            });
+        }
         domainModel.ctoFiles.forEach((data: any, index: number) => {
             if (typeof data === 'string') {
                 zip.addFile(`/model/model${index}.cto`, Buffer.from(data, 'utf8'));
@@ -182,8 +238,11 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
     }
 
     const logic: Record<string, any> = db.logic;
-    if (logic && logic.codes) {
+    if (logic && Array.isArray(logic.codes)) {
         logic.codes.forEach((code: any) => {
+            if (!code || typeof code.id !== 'string' || code.id.length === 0) {
+                throw new InvalidPayloadError('Logic code entry must have a non-empty string id');
+            }
             const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
             assertInsideArchiveFolder('logic', filePath, code.id);
             const contents = code.encoding === 'BASE64'
@@ -224,6 +283,9 @@ function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_
 export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
     const metadata = apTemplate.getMetadata();
     const packageJson = metadata.getPackageJson();
+    const author = typeof packageJson.author === 'string'
+        ? packageJson.author
+        : packageJson.author?.name;
     const request = metadata.getRequest();
     const templateText = apTemplate.getTemplate() || '';
 
@@ -255,11 +317,12 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
             value: file.contents || ''
         };
     });
+    const stateType = apTemplate.getStateTypes()[0];
     
     return {
         uri: uri,
         hash: hash,
-        author: packageJson.author || 'Unknown',
+        author: typeof author === 'string' && author.trim() ? author : 'Unknown',
         version: packageJson.version || '1.0.0',
         description: packageJson.description || '',
         license: packageJson.license || 'Unknown',
@@ -283,6 +346,6 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
             } 
         },
         text: { templateText: templateText },
-        logic: { codes: logicCodes }
+        logic: stateType ? { stateType, codes: logicCodes } : { codes: logicCodes }
     };
 }

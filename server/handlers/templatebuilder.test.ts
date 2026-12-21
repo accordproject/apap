@@ -40,7 +40,8 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                     getIdentifier: () => 'logic/main.ts',
                     contents: 'function execute() { return true; }'
                 }]
-            })
+            }),
+            getStateTypes: () => ['org.test.model@1.0.0.TemplateState']
         };
 
         const testUri = 'https://templates.accordproject.org/full-feature@2.5.0.cta';
@@ -76,6 +77,23 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.logic.codes[0].value).toContain('function execute()');
         expect(result.logic.codes[0].type).toBe('TYPESCRIPT');
         expect(result.logic.codes[0].encoding).toBe('PLAIN_TEXT');
+        expect(result.logic.stateType).toBe('org.test.model@1.0.0.TemplateState');
+    });
+
+    it.each([
+        [{ name: 'Accord Project Team', email: 'team@example.com' }, 'Accord Project Team'],
+        [{ email: 'team@example.com' }, 'Unknown'],
+        [{ name: 42 }, 'Unknown'],
+    ])('extracts a string author from package metadata %p', (author, expected) => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({ getPackageJson: () => ({ author }), getRequest: () => null }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://example@1.0.0', 'hash').author).toBe(expected);
     });
 
     it('maps JavaScript scripts to ES2015 and wasm scripts to WASM_BYTES/BASE64', () => {
@@ -91,12 +109,14 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                     { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
                     { getIdentifier: () => 'logic/main.wasm', contents: 'AGFzbQ==' },
                 ]
-            })
+            }),
+            getStateTypes: () => [] as string[]
         };
 
         const result = extractTemplateForDatabase(mockTemplateInstance as any, 'ap://x@1.0.0#abc', 'abc');
 
         expect(result.sampleRequest).toBeNull();
+        expect(result.logic).not.toHaveProperty('stateType');
         expect(result.logic.codes).toEqual([
             expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
             expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
@@ -126,6 +146,14 @@ describe('Template Builder - templateNameFromUri', () => {
         // The URI POST /agreements assigns when it fetches a remote template.
         expect(templateNameFromUri('https://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta'))
             .toBe('latedeliveryandpenalty');
+    });
+
+    it.each([
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta?version=2',
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta#release-notes',
+        'https://templates.accordproject.org/archives/late-delivery%401.0.0.cta?ref=archive/preview',
+    ])('derives a remote name from the archive pathname in %s', (uri) => {
+        expect(templateNameFromUri(uri)).toBe('late-delivery');
     });
 
     it('uses the fragment of a resource URI', () => {

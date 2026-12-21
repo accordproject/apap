@@ -321,7 +321,7 @@ export type ValidationResult = {
 
 export type InsertValidator = {
     schema?: z.ZodSchema,
-    custom?: (body:any) => Promise<ValidationResult>,
+    custom?: (body:any, db?: any) => Promise<ValidationResult>,
 }
 
 /**
@@ -532,9 +532,11 @@ function isOrderableColumn(col: AnyColumn): boolean {
  * @return A Drizzle order-by wrapper when the field exists on the table, otherwise `null`.
  * @throws {InvalidQueryParameterError} When `sortBy` names a non-orderable column (such as `json` or `json[]`).
  * @details Validates the requested sort field against the table definition and
- * column type, then constructs an ascending or descending order clause for list queries.
+ * column type, then constructs an ascending or descending order clause for list
+ * queries. Non-unique sort columns get `asc(id)` appended as a tie-breaker so
+ * `limit`/`offset` pagination cannot repeat or skip rows across pages.
  */
-function buildOrderClause<T extends PgTable<any>>(
+function buildOrderClause<T extends PgTable<any> & TableWithId>(
     table: T,
     sortBy?: string,
     sortOrder: 'asc' | 'desc' = 'asc'
@@ -546,7 +548,11 @@ function buildOrderClause<T extends PgTable<any>>(
     if (!isOrderableColumn(col)) {
         throw new InvalidQueryParameterError('sortBy', 'an orderable column');
     }
-    return sortOrder === 'desc' ? desc(col) : asc(col);
+    const primaryOrder = sortOrder === 'desc' ? desc(col) : asc(col);
+    if (col === table.id) {
+        return primaryOrder;
+    }
+    return sql`${primaryOrder}, ${asc(table.id)}`;
 }
 
 /**
@@ -745,7 +751,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (validateBody?.custom) {
-                    const result = await validateBody.custom(req.body);
+                    const result = await validateBody.custom(req.body, res.locals.db);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
@@ -846,7 +852,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 
                 // Run custom validation independently (not nested inside schema check)
                 if (validateBody?.custom) {
-                    const customResult = await validateBody.custom(req.body);
+                    const customResult = await validateBody.custom(req.body, res.locals.db);
                     if (!customResult.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',

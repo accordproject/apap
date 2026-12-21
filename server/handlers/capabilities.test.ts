@@ -78,6 +78,15 @@ describe('GET /capabilities', () => {
         ]));
     });
 
+    it('advertises support for executing ES2015 template logic', async () => {
+        const res = await request(buildApp()).get('/capabilities').expect(200);
+
+        expect(res.body.features).toEqual(expect.arrayContaining([
+            'TEMPLATE_LOGIC',
+            'LOGIC_ES2015',
+        ]));
+    });
+
     it('advertises stateful templates and agreement state', async () => {
         const res = await request(buildApp()).get('/capabilities').expect(200);
 

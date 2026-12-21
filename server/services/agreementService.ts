@@ -22,6 +22,7 @@ import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
     templateUriCandidates,
+    templateNeedsSharedModel,
     matchAnyUri,
 } from './templateUri';
 
@@ -211,7 +212,7 @@ async function queryAgreements(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
     lookahead: 0 | 1 = 0,
-): Promise<{ rows: AgreementRow[]; limit: number }> {
+): Promise<{ rows: AgreementRow[]; limit: number; offset: number }> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
     const { db } = context;
     const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
@@ -228,7 +229,7 @@ async function queryAgreements(
         .orderBy(asc(Agreement.id))
         .limit(limit + lookahead)
         .offset(offset);
-    return { rows, limit };
+    return { rows, limit, offset };
 }
 
 /**
@@ -251,16 +252,19 @@ export async function listAgreements(
  * Lists agreements with an exact `hasMore` signal using a `limit + 1` lookahead
  * query, avoiding false positives when the total row count is an exact multiple
  * of `limit`. Shares `queryAgreements` with `listAgreements` so authorization,
- * clamping, and ordering stay in one place.
+ * clamping, and ordering stay in one place. `nextOffset` uses the effective
+ * page size and is present only when another page exists.
  */
 export async function listAgreementsWithHasMore(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
-): Promise<{ items: AgreementRow[]; hasMore: boolean }> {
-    const { rows, limit } = await queryAgreements(context, opts, 1);
+): Promise<{ items: AgreementRow[]; hasMore: boolean; nextOffset?: number }> {
+    const { rows, limit, offset } = await queryAgreements(context, opts, 1);
+    const hasMore = rows.length > limit;
     return {
         items: rows.slice(0, limit),
-        hasMore: rows.length > limit,
+        hasMore,
+        ...(hasMore ? { nextOffset: offset + limit } : {}),
     };
 }
 
@@ -385,7 +389,9 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
                 .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
     }
 
-    const apTemplate = await templateFromDatabase(templateRow);
+    const apTemplate = templateNeedsSharedModel(templateRow)
+        ? await templateFromDatabase(templateRow, db)
+        : await templateFromDatabase(templateRow);
     return { template: templateRow, apTemplate };
 }
 
@@ -555,7 +561,6 @@ export async function triggerAgreement(
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
     await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
-    let processor = new TemplateArchiveProcessor(initialApTemplate);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
@@ -576,25 +581,29 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        let apTemplate = initialApTemplate;
 
+        // Hashes take precedence over URIs. For URI-bound agreements, different
+        // stored spellings can select different exact matches before URI fallback.
         if (
-            templateUriFromReference(lockedAgreement.template) !== templateUriFromReference(agreement.template) ||
-            lockedAgreement.templateHash !== agreement.templateHash
+            lockedAgreement.templateHash !== agreement.templateHash ||
+            (!lockedAgreement.templateHash && lockedAgreement.template !== agreement.template)
         ) {
-            const { apTemplate: refreshedTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement);
-            await validateTriggerRequest(refreshedTemplate, agreementId, requestBody);
-            processor = new TemplateArchiveProcessor(refreshedTemplate);
+            ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
+            await validateTriggerRequest(apTemplate, agreementId, requestBody);
         }
 
+        const processor = new TemplateArchiveProcessor(apTemplate);
         let triggerResult;
         try {
             const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
-            let currentState = lockedAgreement.state;
-            if (currentState == null) {
-                const initResult = await processor.init(agreementData);
-                currentState = initResult.state;
-            } else {
-                currentState = parseAgreementJsonObject(currentState, 'state');
+            let currentState: unknown;
+            // A stateless template needs neither initialization nor persisted state.
+            if (apTemplate.isStateful()) {
+                const storedState = lockedAgreement.state;
+                currentState = storedState == null
+                    ? (await processor.init(agreementData)).state
+                    : parseAgreementJsonObject(storedState, 'state');
             }
             triggerResult = await processor.trigger(agreementData, requestBody, currentState);
         } catch (err) {

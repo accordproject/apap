@@ -1455,7 +1455,7 @@ describe('table-column validation against non-column Drizzle properties', () => 
 
         expect(capturedOrderClauses.length).toBeGreaterThan(0);
         const compiledOrder = dialect.sqlToQuery(capturedOrderClauses[0]);
-        expect(compiledOrder.sql).toBe('"Template"."author" desc');
+        expect(compiledOrder.sql).toBe('"Template"."author" desc, "Template"."id" asc');
     });
 });
 
@@ -1574,16 +1574,31 @@ describe('non-orderable columns in sortBy', () => {
         const allowed = await request(app).get('/agreements?sortBy=uri&sortBy=data');
         expect(allowed.status).toBe(200);
         const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
-        expect(compiled.sql).toBe('"Agreement"."uri" asc');
+        expect(compiled.sql).toBe('"Agreement"."uri" asc, "Agreement"."id" asc');
     });
 
     it.each([
-        ['/templates', 'keywords', 'asc', '"Template"."keywords" asc'],
-        ['/agreements', 'references', 'desc', '"Agreement"."references" desc'],
-        ['/agreements', 'agreementStatus', 'asc', '"Agreement"."agreementStatus" asc'],
-        ['/sharedmodels', 'uri', 'desc', '"SharedModel"."uri" desc'],
+        ['/templates', 'keywords', 'asc', '"Template"."keywords" asc, "Template"."id" asc'],
+        ['/agreements', 'references', 'desc', '"Agreement"."references" desc, "Agreement"."id" asc'],
+        ['/agreements', 'agreementStatus', 'asc', '"Agreement"."agreementStatus" asc, "Agreement"."id" asc'],
+        ['/sharedmodels', 'uri', 'desc', '"SharedModel"."uri" desc, "SharedModel"."id" asc'],
     ])(
-        'still sorts normally on orderable scalar, enum, and text[] columns: %s?sortBy=%s&sortOrder=%s',
+        'appends the id tie-breaker for orderable scalar, enum, and text[] columns: %s?sortBy=%s&sortOrder=%s',
+        async (path, column, order, expectedSql) => {
+            const res = await request(app).get(`${path}?sortBy=${column}&sortOrder=${order}`);
+
+            expect(res.status).toBe(200);
+            expect(capturedOrderClauses.length).toBeGreaterThan(0);
+            const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+        },
+    );
+
+    it.each([
+        ['/templates', 'id', 'desc', '"Template"."id" desc'],
+        ['/agreements', 'id', 'asc', '"Agreement"."id" asc'],
+    ])(
+        'does not duplicate the id tie-breaker when sorting by id: %s?sortBy=%s&sortOrder=%s',
         async (path, column, order, expectedSql) => {
             const res = await request(app).get(`${path}?sortBy=${column}&sortOrder=${order}`);
 

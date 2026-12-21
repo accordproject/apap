@@ -252,6 +252,15 @@ describe('templateService', () => {
             const result = await listTemplatesWithHasMore(context(db), { limit: 2, offset: 0 });
             expect(result.hasMore).toBe(true);
             expect(result.items).toEqual(rows.slice(0, 2));
+            expect(result.nextOffset).toBe(2);
+        });
+
+        it('uses the clamped page size and offset for nextOffset', async () => {
+            db._setReturn(Array.from({ length: 101 }, (_, i) => toTemplateRow(lateDeliveryTemplate, i + 1)));
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 1000, offset: -5 });
+            expect(result.items).toHaveLength(100);
+            expect(result.nextOffset).toBe(100);
         });
 
         it('clamps limit to [1, 100] with +1 lookahead and clamps negative offset to 0', async () => {
@@ -416,6 +425,9 @@ describe('templateService', () => {
             // and Code.type/encoding used to be missing.
             expect(insertedValues.templateModel.typeName).toBe(
                 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+            );
+            expect(insertedValues.logic.stateType).toBe(
+                'org.accordproject.runtime@0.2.0.State',
             );
             expect(insertedValues.logic.codes).toEqual(expect.arrayContaining([
                 expect.objectContaining({ type: 'TYPESCRIPT', encoding: 'PLAIN_TEXT' }),
