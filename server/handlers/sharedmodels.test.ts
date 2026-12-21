@@ -69,7 +69,45 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
 
         expect(response.status).toBe(400);
         expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
-        expect(response.body.details).toContain('SSRF Prevention: Transitive import domain or URL not allowed: https://evil-attacker.com/malicious.cto');
+        expect(response.body.details).toContain(
+            'SSRF Prevention: Transitive import domain or URL not allowed: https://evil-attacker.com/malicious.cto'
+        );
+    });
+
+    it('should not classify an upstream failure for an allowlisted transitive import as SSRF', async () => {
+        const rootCto = `
+            namespace org.accordproject.safe@1.0.0
+            import org.accordproject.dependency@1.0.0.Dependency
+                from https://models.accordproject.org/dependency.cto
+
+            concept SafeAsset {
+                o String name
+            }
+        `;
+
+        (global as any).fetch = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+            if (url === 'https://models.accordproject.org/safe.cto') {
+                return createMockResponse(rootCto);
+            }
+
+            if (url === 'https://models.accordproject.org/dependency.cto') {
+                return {
+                    ok: false,
+                    status: 503,
+                    statusText: 'Service Unavailable',
+                };
+            }
+
+            return originalFetch(url, options);
+        });
+
+        const response = await request(app)
+            .post('/sharedmodels')
+            .send({ uri: 'https://models.accordproject.org/safe.cto' });
+
+        expect(response.status).toBe(400);
+        expect(response.body.details).toContain('503');
+        expect(response.body.details).not.toContain('SSRF Prevention');
     });
 
     it('should fetch and insert a valid external model successfully', async () => {
