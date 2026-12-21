@@ -125,13 +125,17 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         if (env.PUBLIC_BASE_URL.includes('#')) {
             throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain a fragment.');
         }
+        const protocol = new URL(env.PUBLIC_BASE_URL).protocol;
+        if (isProduction && protocol !== 'https:') {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
+        }
+        if (protocol !== 'http:' && protocol !== 'https:') {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTP or HTTPS.');
+        }
     }
 
     const publicBaseUrl = (env.PUBLIC_BASE_URL ?? localHttpOrigin(env.HOST, env.PORT))
         .replace(/\/+$/, '');
-    if (isProduction && new URL(publicBaseUrl).protocol !== 'https:') {
-        throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
-    }
 
     let hs256: A2AHs256Config | undefined;
     if (authAdapter === 'hs256') {
