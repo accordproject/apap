@@ -40,7 +40,8 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                     getIdentifier: () => 'logic/main.ts',
                     contents: 'function execute() { return true; }'
                 }]
-            })
+            }),
+            getStateTypes: () => ['org.test.model@1.0.0.TemplateState']
         };
 
         const testUri = 'https://templates.accordproject.org/full-feature@2.5.0.cta';
@@ -76,6 +77,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.logic.codes[0].value).toContain('function execute()');
         expect(result.logic.codes[0].type).toBe('TYPESCRIPT');
         expect(result.logic.codes[0].encoding).toBe('PLAIN_TEXT');
+        expect(result.logic.stateType).toBe('org.test.model@1.0.0.TemplateState');
     });
 
     it('maps JavaScript scripts to ES2015 and wasm scripts to WASM_BYTES/BASE64', () => {
@@ -91,12 +93,14 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                     { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
                     { getIdentifier: () => 'logic/main.wasm', contents: 'AGFzbQ==' },
                 ]
-            })
+            }),
+            getStateTypes: () => [] as string[]
         };
 
         const result = extractTemplateForDatabase(mockTemplateInstance as any, 'ap://x@1.0.0#abc', 'abc');
 
         expect(result.sampleRequest).toBeNull();
+        expect(result.logic).not.toHaveProperty('stateType');
         expect(result.logic.codes).toEqual([
             expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
             expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),

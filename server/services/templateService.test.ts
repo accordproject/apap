@@ -417,6 +417,9 @@ describe('templateService', () => {
             expect(insertedValues.templateModel.typeName).toBe(
                 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
             );
+            expect(insertedValues.logic.stateType).toBe(
+                'org.accordproject.runtime@0.2.0.State',
+            );
             expect(insertedValues.logic.codes).toEqual(expect.arrayContaining([
                 expect.objectContaining({ type: 'TYPESCRIPT', encoding: 'PLAIN_TEXT' }),
             ]));
