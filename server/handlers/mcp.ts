@@ -41,8 +41,7 @@ import { authorize, createLegacyPolicyContext } from '../services/policy';
 import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
 
 const HOST = process.env.HOST || 'localhost';
-const PORT = parseInt(process.env.PORT || '9000', 10);
-const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, PORT);
+const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, process.env.PORT);
 
 // Get API authorization header from environment variable (optional)
 const API_AUTH_HEADER = process.env.APAP_API_AUTH_HEADER;

@@ -72,11 +72,21 @@ function positiveInt(
     return value;
 }
 
+/** Parse the HTTP listener port and use the default when it is unset. */
+export function parseHttpPort(value?: string | number): number {
+    const decimal = String(value ?? '').trim() || '9000';
+    const port = Number(decimal);
+    if (!/^\d+$/.test(decimal) || port < 1 || port > 65535) {
+        throw new Error('HTTP configuration error: PORT must be a decimal integer from 1 to 65535.');
+    }
+    return port;
+}
+
 /** Builds the default local HTTP origin for the server's bind address. */
-export function localHttpOrigin(host = 'localhost', port: string | number = 9000): string {
+export function localHttpOrigin(host = 'localhost', port?: string | number): string {
     const bindHost = host || 'localhost';
     const address = isIPv6(bindHost) ? `[${bindHost}]` : bindHost;
-    return `http://${address}:${port === '' ? 9000 : port}`;
+    return `http://${address}:${parseHttpPort(port)}`;
 }
 
 function missingJwtVariables(env: z.infer<typeof envSchema>): string[] {

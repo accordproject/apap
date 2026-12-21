@@ -1,6 +1,17 @@
 import { loadA2AConfig } from './config';
 
 describe('loadA2AConfig', () => {
+    test.each(['9000junk', '65536', '0', '9000.5'])('rejects invalid HTTP port %s', (PORT) => {
+        expect(() => loadA2AConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'none', PORT }))
+            .toThrow(/PORT.*1.*65535/);
+    });
+
+    test('uses the same decimal port in the public URL that the HTTP listener binds', () => {
+        expect(loadA2AConfig({
+            NODE_ENV: 'test', AUTH_ADAPTER: 'none', PORT: ' 09001 ',
+        }).publicBaseUrl).toBe('http://localhost:9001');
+    });
+
     test('uses the explicit local unauthenticated development configuration', () => {
         expect(loadA2AConfig({ NODE_ENV: 'development', AUTH_ADAPTER: 'none' })).toMatchObject({
             authAdapter: 'none',
