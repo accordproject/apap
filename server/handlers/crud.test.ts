@@ -274,17 +274,77 @@ describe('DELETE /:id', () => {
             next();
         });
         notFoundApp.use('/templates', templatesRouter);
+        notFoundApp.use(globalErrorHandler);
 
         const res = await request(notFoundApp)
             .delete('/templates/999');
         expect(res.status).toBe(404);
-        expect(res.body.error).toBe('Not found');
+        expect(res.body).toEqual({
+            error: { code: 'TEMPLATE_NOT_FOUND', message: 'Template not found: 999', details: { identifier: '999' } },
+        });
     });
 
     it('returns 200 when resource exists and is deleted', async () => {
         const res = await request(app)
             .delete('/templates/1');
         expect(res.status).toBe(200);
+    });
+});
+
+describe('typed 404s from single-resource routes', () => {
+    // A /:id route that matches no row answers with the same typed error body as the
+    // service routes, e.g. GET /agreements/:id/terms gives AGREEMENT_NOT_FOUND.
+    function emptyApp(typeName: string) {
+        const db: any = {
+            select: jest.fn().mockReturnThis(), from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(), limit: jest.fn<any>().mockResolvedValue([]),
+            update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(),
+            delete: jest.fn().mockReturnThis(), returning: jest.fn<any>().mockResolvedValue([]),
+        };
+        db.transaction = jest.fn((cb: any) => cb(db));
+        const app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => { res.locals.db = db; next(); });
+        app.use('/test', buildCrudRouter({ table: RealTemplate, typeName }));
+        app.use(globalErrorHandler);
+        return app;
+    }
+
+    const send = {
+        get: (app: express.Application, id: string) => request(app).get(`/test/${id}`),
+        put: (app: express.Application, id: string) => request(app).put(`/test/${id}`).send({ uri: 'urn:test' }),
+        delete: (app: express.Application, id: string) => request(app).delete(`/test/${id}`),
+    };
+
+    it.each([
+        ['Agreement', 'AGREEMENT_NOT_FOUND'],
+        ['Template', 'TEMPLATE_NOT_FOUND'],
+        ['SharedModel', 'SHARED_MODEL_NOT_FOUND'],
+    ])('%s routes answer an unknown id with %s', async (typeName, code) => {
+        for (const method of ['get', 'put', 'delete'] as const) {
+            const res = await send[method](emptyApp(typeName), '999');
+            expect(res.status).toBe(404);
+            expect(res.body).toEqual({
+                error: { code, message: `${typeName} not found: 999`, details: { identifier: '999' } },
+            });
+        }
+    });
+
+    it('reports an unknown URI as the identifier the client sent', async () => {
+        const uri = 'apap://agreements/404';
+        const res = await request(emptyApp('Agreement')).get(`/test/${encodeURIComponent(uri)}`);
+        expect(res.status).toBe(404);
+        expect(res.body.error).toEqual({
+            code: 'AGREEMENT_NOT_FOUND', message: `Agreement not found: ${uri}`, details: { identifier: uri },
+        });
+    });
+
+    it('uses a generic NOT_FOUND for other resource types', async () => {
+        const res = await request(emptyApp('Widget')).get('/test/999');
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual({
+            error: { code: 'NOT_FOUND', message: 'Widget not found: 999', details: { identifier: '999' } },
+        });
     });
 });
 
