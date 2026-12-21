@@ -35,6 +35,7 @@ interface ApTemplateInstance {
     getScriptManager(): {
         getScripts(): ApScript[];
     };
+    getStateTypes(): string[];
 }
 
 /**
@@ -316,6 +317,7 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
             value: file.contents || ''
         };
     });
+    const stateType = apTemplate.getStateTypes()[0];
     
     return {
         uri: uri,
@@ -344,6 +346,6 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
             } 
         },
         text: { templateText: templateText },
-        logic: { codes: logicCodes }
+        logic: stateType ? { stateType, codes: logicCodes } : { codes: logicCodes }
     };
 }
