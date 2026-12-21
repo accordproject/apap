@@ -395,7 +395,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
         return a.every((item, i) => deepEqual(item, b[i]));
     }
     const aKeys = Object.keys(a as Record<string, unknown>);
-    const bKeys = Object.keys(b as Record<string, unknown>);
+    // Rows stored from untagged input have no nested `$class`; Concerto adds it on PUT.
+    // Skip the incoming one only then. A stored `$class` is still compared.
+    const bKeys = Object.keys(b as Record<string, unknown>).filter((key) => key !== '$class' || aKeys.includes(key));
     if (aKeys.length !== bKeys.length) return false;
     return aKeys.every((key) =>
         Object.prototype.hasOwnProperty.call(b, key) &&
