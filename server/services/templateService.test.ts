@@ -735,6 +735,49 @@ describe('templateService', () => {
             ).toThrow(TemplateImmutableError);
         });
 
+        it('treats equivalent sharedModel URI spellings in templateModel as unchanged, and rejects real changes', () => {
+            const prefix = 'resource:org.accordproject.protocol@1.0.0.SharedModel#';
+            const rawUrl = 'https://models.accordproject.org/clause.cto';
+            const sharedRow = toTemplateRow({
+                ...lateDeliveryTemplate,
+                templateModel: {
+                    $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                    typeName: 'org.example.TemplateModel',
+                    sharedModel: `${prefix}${encodeURIComponent(rawUrl)}`,
+                },
+            }, 1);
+
+            expect(() =>
+                assertTemplateContentImmutable(sharedRow, {
+                    templateModel: {
+                        $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                        typeName: 'org.example.TemplateModel',
+                        sharedModel: `${prefix}${rawUrl}`,
+                    },
+                }),
+            ).not.toThrow();
+
+            expect(() =>
+                assertTemplateContentImmutable(sharedRow, {
+                    templateModel: {
+                        $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                        typeName: 'org.example.TemplateModel',
+                        sharedModel: `${prefix}https://models.accordproject.org/other.cto`,
+                    },
+                }),
+            ).toThrow(TemplateImmutableError);
+
+            expect(() =>
+                assertTemplateContentImmutable(sharedRow, {
+                    templateModel: {
+                        $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                        typeName: 'org.example.OtherModel',
+                        sharedModel: `${prefix}${rawUrl}`,
+                    },
+                }),
+            ).toThrow(TemplateImmutableError);
+        });
+
         it('rejects even a cosmetic-looking field like displayName — there is no allowlist', () => {
             expect(() =>
                 assertTemplateContentImmutable(row, { displayName: 'New Name' }),

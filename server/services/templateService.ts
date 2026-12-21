@@ -17,7 +17,7 @@ import {
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
-import { matchAnyUri, templateUriCandidates } from './templateUri';
+import { matchAnyUri, templateUriCandidates, templateUriFromReference } from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -406,6 +406,26 @@ function deepEqual(a: unknown, b: unknown): boolean {
     );
 }
 
+function templateModelsEquivalent(existingModel: unknown, updatedModel: unknown): boolean {
+    if (deepEqual(existingModel, updatedModel)) return true;
+    if (
+        !existingModel || typeof existingModel !== 'object' || Array.isArray(existingModel) ||
+        !updatedModel || typeof updatedModel !== 'object' || Array.isArray(updatedModel)
+    ) {
+        return false;
+    }
+    const existingObj = existingModel as Record<string, unknown>;
+    const updatedObj = updatedModel as Record<string, unknown>;
+    if (
+        typeof existingObj.sharedModel !== 'string' ||
+        typeof updatedObj.sharedModel !== 'string' ||
+        templateUriFromReference(existingObj.sharedModel) !== templateUriFromReference(updatedObj.sharedModel)
+    ) {
+        return false;
+    }
+    return deepEqual({ ...existingObj, sharedModel: updatedObj.sharedModel }, updatedObj);
+}
+
 /**
  * Guard for the generic CRUD PUT route (see crud.ts's `guardUpdate` hook).
  * Templates have no first-class versioning: `version` is a free-text field
@@ -428,6 +448,7 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
         // skip a no-op resend would look like it changed `$class` and every
         // PUT would 409. Mirrors agreementService.ts's immutability guard.
         if (key === '$class' || key === '$identifier') continue;
+        if (key === 'templateModel' && templateModelsEquivalent(existing.templateModel, updates[key])) continue;
         if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
         throw new TemplateImmutableError(existing.id);
     }
