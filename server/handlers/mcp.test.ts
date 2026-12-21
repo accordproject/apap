@@ -1086,6 +1086,30 @@ describe('MCP Handler', () => {
             }
         });
 
+        it('releases a session reservation when handleRequest resolves without initializing a session', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 103,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+            };
+
+            const rejectedResponse = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json')
+                .send(initPayload);
+            expect(rejectedResponse.status).toBe(406);
+            expect(Object.keys(transports)).toHaveLength(0);
+
+            const retryResponse = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send(initPayload);
+            expect(retryResponse.status).toBe(200);
+            expect(Object.keys(transports)).toHaveLength(1);
+        });
+
         it('evicts expired sessions before rejecting at MCP_MAX_SESSIONS', async () => {
             process.env.MCP_MAX_SESSIONS = '1';
             const closeMock = jest.fn();
