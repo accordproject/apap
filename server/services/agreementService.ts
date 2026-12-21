@@ -173,6 +173,24 @@ export function assertAgreementRecordMutable(existing: AgreementRow, updates: Re
         throw new AgreementRecordImmutableError(existing.id, status, 'data');
     }
 
+    // Signatures are append-only in every mutable status so callers cannot
+    // erase or alter recorded signatures via PUT and then bypass
+    // assertAgreementRecordDeletable's retention check on DELETE.
+    if (
+        Array.isArray(existing.signatures) &&
+        existing.signatures.length > 0 &&
+        Object.prototype.hasOwnProperty.call(updates, 'signatures')
+    ) {
+        const nextSignatures = updates.signatures;
+        if (
+            !Array.isArray(nextSignatures) ||
+            nextSignatures.length < existing.signatures.length ||
+            existing.signatures.some((sig, index) => !deepEqual(sig, nextSignatures[index]))
+        ) {
+            throw new AgreementRecordImmutableError(existing.id, status, 'signatures');
+        }
+    }
+
     // Runtime resolves cached agreements by hash. PUT cannot rebind that hash.
     if (
         existing.templateHash != null &&

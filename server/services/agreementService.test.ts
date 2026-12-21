@@ -720,6 +720,72 @@ describe('agreementService', () => {
             });
         });
 
+        it('allows appending new signatures while preserving existing ones in SIGNING and DRAFT', () => {
+            for (const agreementStatus of ['DRAFT', 'SIGNING'] as const) {
+                const existing = agreementRow(1, {
+                    agreementStatus,
+                    data: { price: 10 },
+                    signatures: [{ signatory: 'party-1', signature: 'sig-1' }],
+                });
+
+                expect(() =>
+                    assertAgreementRecordMutable(existing, {
+                        signatures: [
+                            { signature: 'sig-1', signatory: 'party-1' },
+                            { signatory: 'party-2', signature: 'sig-2' },
+                        ],
+                    }),
+                ).not.toThrow();
+            }
+        });
+
+        it.each([
+            ['clearing to empty array', []],
+            ['clearing to null', null],
+            ['removing an existing signature', [{ signatory: 'party-2', signature: 'sig-2' }]],
+            ['mutating an existing signature', [{ signatory: 'party-1', signature: 'tampered' }]],
+            ['reordering existing signatures', [
+                { signatory: 'party-2', signature: 'sig-2' },
+                { signatory: 'party-1', signature: 'sig-1' },
+            ]],
+        ])('rejects %s in SIGNING and DRAFT', (_label, nextSignatures) => {
+            for (const agreementStatus of ['DRAFT', 'SIGNING'] as const) {
+                const existing = agreementRow(1, {
+                    agreementStatus,
+                    data: { price: 10 },
+                    signatures: [
+                        { signatory: 'party-1', signature: 'sig-1' },
+                        { signatory: 'party-2', signature: 'sig-2' },
+                    ],
+                });
+
+                let caught: unknown;
+                try {
+                    assertAgreementRecordMutable(existing, { signatures: nextSignatures });
+                } catch (err) {
+                    caught = err;
+                }
+                expect(caught).toBeInstanceOf(AgreementRecordImmutableError);
+                expect(caught).toMatchObject({
+                    code: 'AGREEMENT_RECORD_IMMUTABLE',
+                    statusCode: 409,
+                    details: { field: 'signatures', status: agreementStatus },
+                });
+            }
+        });
+
+        it('allows updates that omit signatures even when signatures already exist', () => {
+            const existing = agreementRow(1, {
+                agreementStatus: 'SIGNING',
+                data: { price: 10 },
+                signatures: [{ signatory: 'party-1', signature: 'sig-1' }],
+            });
+
+            expect(() =>
+                assertAgreementRecordMutable(existing, { description: 'note' }),
+            ).not.toThrow();
+        });
+
         it('still allows signatures/agreementParties to change while SIGNING (only data is frozen)', () => {
             const existing = agreementRow(1, {
                 agreementStatus: 'SIGNING',
