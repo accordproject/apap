@@ -11,6 +11,7 @@ export const SERVER_CAPABILITIES = {
         'TEMPLATE_MANAGE',
         'TEMPLATE_LOGIC',
         'TEMPLATE_STATEFUL',
+        'LOGIC_ES2015',
         'LOGIC_TYPESCRIPT',
         'SHARED_MODEL_MANAGE',
         'AGREEMENT_MANAGE',
