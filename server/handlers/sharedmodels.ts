@@ -74,8 +74,9 @@ router.post('/', asyncHandler(async (req, res, next) => {
             const namespaces = modelManager.getNamespaces();
             const ctoFiles = namespaces
                 .map((ns: string) => modelManager.getModelFile(ns))
-                .filter((mf: any) => mf && !mf.isSystemModelFile())
+                .filter((mf: any) => mf && !mf.isSystemModelFile() && typeof mf.getDefinitions?.() === 'string')
                 .map((mf: any) => ({
+                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
                     filename: mf.getName ? mf.getName() : `${mf.getNamespace()}.cto`,
                     contents: mf.getDefinitions()
                 }));

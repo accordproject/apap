@@ -132,10 +132,22 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
         expect(response.status).toBe(200);
         expect(response.body.success).toBe(true);
         expect(response.body.model).toBeDefined();
-        await concertoValidation('SharedModel', {
+        expect(response.body.model.ctoFiles).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                    filename: 'external.cto',
+                }),
+            ])
+        );
+        for (const ctoFile of response.body.model.ctoFiles) {
+            expect(ctoFile.$class).toBe('org.accordproject.protocol@1.0.0.CtoFile');
+        }
+        const validationResult = await concertoValidation('SharedModel', {
             uri: 'https://models.accordproject.org/valid.cto',
             model: response.body.model
         });
+        expect(validationResult.success).toBe(true);
     });
 
     it('should reject URLs containing user credentials', async () => {
