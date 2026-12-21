@@ -321,7 +321,7 @@ export type ValidationResult = {
 
 export type InsertValidator = {
     schema?: z.ZodSchema,
-    custom?: (body:any) => Promise<ValidationResult>,
+    custom?: (body:any, db?: any) => Promise<ValidationResult>,
 }
 
 /**
@@ -729,7 +729,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (validateBody?.custom) {
-                    const result = await validateBody.custom(req.body);
+                    const result = await validateBody.custom(req.body, res.locals.db);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
@@ -830,7 +830,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 
                 // Run custom validation independently (not nested inside schema check)
                 if (validateBody?.custom) {
-                    const customResult = await validateBody.custom(req.body);
+                    const customResult = await validateBody.custom(req.body, res.locals.db);
                     if (!customResult.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',

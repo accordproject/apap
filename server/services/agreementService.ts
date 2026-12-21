@@ -22,6 +22,7 @@ import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
     templateUriCandidates,
+    templateNeedsSharedModel,
     matchAnyUri,
 } from './templateUri';
 
@@ -378,7 +379,9 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
                 .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
     }
 
-    const apTemplate = await templateFromDatabase(templateRow);
+    const apTemplate = templateNeedsSharedModel(templateRow)
+        ? await templateFromDatabase(templateRow, db)
+        : await templateFromDatabase(templateRow);
     return { template: templateRow, apTemplate };
 }
 
