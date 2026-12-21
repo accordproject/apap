@@ -336,4 +336,33 @@ describe('MCP Auth & Session Binding', () => {
         evictExpiredSessions(Date.now() + 60 * 60 * 1000);
         expect(sessionPrincipals[sid2]).toBeUndefined();
     });
+
+    test('prefers req.mcpPrincipal over pre-existing legacy res.locals.policyContext when db was absent during auth', async () => {
+        const adapter = new JwtAdapter({
+            secret: TEST_SECRET,
+            issuer: TEST_ISSUER,
+            audience: TEST_AUDIENCE,
+        });
+        const mockDb = createTestDb();
+        const app = express();
+        app.use(express.json());
+        // Simulate legacy policyContext set without res.locals.db so createMcpAuthMiddleware
+        // cannot overwrite res.locals.policyContext directly.
+        app.use((_req, res, next) => {
+            res.locals.policyContext = createLegacyPolicyContext(mockDb);
+            next();
+        });
+        app.use('/', createMcpRouter({ authAdapter: adapter, rejectUnauthenticated: true }));
+
+        const token = await signJwt({ sub: 'real-agent', orgId: 'org-9', scopes: ['apap:templates:read'] });
+        const initRes = await request(app)
+            .post('/mcp')
+            .set('Authorization', `Bearer ${token}`)
+            .set('Accept', 'application/json, text/event-stream')
+            .send(INITIALIZE_BODY);
+
+        expect(initRes.status).toBe(200);
+        const sid = initRes.headers['mcp-session-id'];
+        expect(sessionPrincipals[sid]).toBe(JSON.stringify(['org-9', 'real-agent']));
+    });
 });

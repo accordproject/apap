@@ -886,10 +886,9 @@ export function createMcpRouter(options: McpRouterOptions = {}): express.Router 
         }
 
         const authenticatedPrincipal = (req as AuthenticatedA2ARequest).mcpPrincipal;
-        const context = res.locals.policyContext
-            ?? (authenticatedPrincipal
-                ? createPolicyContext(res.locals.db, authenticatedPrincipal)
-                : createLegacyPolicyContext(res.locals.db));
+        const context = authenticatedPrincipal
+            ? createPolicyContext(res.locals.db, authenticatedPrincipal)
+            : (res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db));
         const currentPrincipal = context.principal;
 
         try {
