@@ -7,6 +7,7 @@ import { SharedModel, Template } from '../db/schema';
 import { InvalidPayloadError, SharedModelNotFoundError, ValidationError } from '../services/errors';
 import { matchAnyUri, sharedModelUriCandidates, templateUriFromReference } from '../services/templateUri';
 import './retrievers/allowlist';
+import { toJsonScalar } from './concertoSerialization';
 
 interface ApModelFile {
     getNamespace?(): string;
@@ -199,6 +200,19 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
     };
     
     zip.addFile("package.json", Buffer.from(JSON.stringify(packageJson), 'utf8'));
+
+    if (db.sampleRequest != null) {
+        let requestJson: string | undefined = toJsonScalar(db.sampleRequest);
+        try {
+            JSON.parse(requestJson);
+        } catch {
+            // Older rows could carry non-JSON strings in this optional field.
+            requestJson = undefined;
+        }
+        if (requestJson !== undefined) {
+            zip.addFile('request.json', Buffer.from(requestJson, 'utf8'));
+        }
+    }
 
     const text: Record<string, any> = db.text;
     zip.addFile("/text/grammar.tem.md", Buffer.from(grammarFromText(text), 'utf8'));
