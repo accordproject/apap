@@ -33,11 +33,44 @@ interface ApTemplateInstance {
     getModelManager(): {
         getModels(): ApModelFile[];
         getNamespaces(): string[];
+        getType?(fqn: string): {
+            getAllSuperTypeDeclarations(): Array<{ getFullyQualifiedName(): string }>;
+        };
     };
     getScriptManager(): {
         getScripts(): ApScript[];
     };
     getStateTypes(): string[];
+}
+
+const RUNTIME_STATE_BASE_RE = /^org\.accordproject\.runtime@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.State$/;
+
+/**
+ * Selects the template's most specific custom state type, mirroring
+ * `mostSpecificRequestTypes` in `agreementService.ts`.
+ *
+ * `@accordproject/cicero-core`'s `Template.getStateTypes()` does not exclude
+ * the generic runtime base class `org.accordproject.runtime@*.State`, so it
+ * returns `[baseState, customState]` for stateful templates and `[baseState]`
+ * for stateless templates that import the runtime model.
+ */
+function selectMostSpecificStateType(apTemplate: ApTemplateInstance): string | undefined {
+    const stateTypes = apTemplate.getStateTypes();
+    if (!Array.isArray(stateTypes) || stateTypes.length === 0) return undefined;
+
+    const customStateTypes = stateTypes.filter((fqn) => !RUNTIME_STATE_BASE_RE.test(fqn));
+    if (customStateTypes.length === 0) return undefined;
+    if (customStateTypes.length === 1) return customStateTypes[0];
+
+    const modelManager = apTemplate.getModelManager();
+    if (typeof modelManager?.getType !== 'function') return customStateTypes[0];
+
+    const extended = new Set(
+        customStateTypes.flatMap((fqn) =>
+            modelManager.getType!(fqn).getAllSuperTypeDeclarations().map((d) => d.getFullyQualifiedName()),
+        ),
+    );
+    return customStateTypes.find((fqn) => !extended.has(fqn)) ?? customStateTypes[0];
 }
 
 /**
@@ -295,7 +328,7 @@ function stateTypeOf(apTemplate: ApTemplateInstance): string | undefined {
     if (!apTemplate.getModelManager().getNamespaces().includes(RUNTIME_NAMESPACE)) {
         return undefined;
     }
-    return apTemplate.getStateTypes()[0];
+    return selectMostSpecificStateType(apTemplate);
 }
 
 /**

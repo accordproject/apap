@@ -7,6 +7,7 @@ import express from 'express';
 import OpenAPIBackend from 'openapi-backend';
 import request from 'supertest';
 import templatesRouter from '../handlers/templates';
+import { extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import {
     listTemplates,
@@ -427,7 +428,7 @@ describe('templateService', () => {
                 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
             );
             expect(insertedValues.logic.stateType).toBe(
-                'org.accordproject.runtime@0.2.0.State',
+                'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyState',
             );
             expect(insertedValues.logic.codes).toEqual(expect.arrayContaining([
                 expect.objectContaining({ type: 'TYPESCRIPT', encoding: 'PLAIN_TEXT' }),
@@ -900,6 +901,74 @@ describe('templateService', () => {
             db._setReturn([{ count: 42 }]);
             const result = await listTemplatesPaged(context(db), { limit: 10, offset: 0 });
             expect(result.total).toBe(42);
+        });
+    });
+
+    describe('extractTemplateForDatabase stateType selection', () => {
+        const baseTemplate = (stateTypes: string[], superTypes?: Record<string, string[]>) => ({
+            getMetadata: () => ({ getPackageJson: () => ({}), getRequest: (): null => null }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({
+                getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel',
+            }),
+            getModelManager: () => ({
+                getModels: () => [] as any[],
+                getNamespaces: () => ['org.accordproject.runtime@0.2.0'],
+                ...(superTypes
+                    ? {
+                        getType: (fqn: string) => ({
+                            getAllSuperTypeDeclarations: () =>
+                                (superTypes[fqn] ?? []).map((s) => ({ getFullyQualifiedName: () => s })),
+                        }),
+                    }
+                    : {}),
+            }),
+            getScriptManager: () => ({ getScripts: () => [] as any[] }),
+            getStateTypes: () => stateTypes,
+        });
+
+        it('prefers the custom state type over the generic runtime State base type', () => {
+            const result = extractTemplateForDatabase(
+                baseTemplate([
+                    'org.accordproject.runtime@0.2.0.State',
+                    'org.test.model@1.0.0.CustomState',
+                ]),
+                'ap://x@1.0.0#abc',
+                'abc',
+            );
+            expect(result.logic.stateType).toBe('org.test.model@1.0.0.CustomState');
+        });
+
+        it('omits stateType when only the generic runtime State base type is present', () => {
+            const result = extractTemplateForDatabase(
+                baseTemplate(['org.accordproject.runtime@0.2.0.State']),
+                'ap://x@1.0.0#abc',
+                'abc',
+            );
+            expect(result.logic).not.toHaveProperty('stateType');
+        });
+
+        it('selects the most specific state type when one custom state type extends another', () => {
+            const result = extractTemplateForDatabase(
+                baseTemplate(
+                    [
+                        'org.accordproject.runtime@0.2.0.State',
+                        'org.test.model@1.0.0.BaseState',
+                        'org.test.model@1.0.0.SubState',
+                    ],
+                    {
+                        'org.accordproject.runtime@0.2.0.State': [],
+                        'org.test.model@1.0.0.BaseState': ['org.accordproject.runtime@0.2.0.State'],
+                        'org.test.model@1.0.0.SubState': [
+                            'org.test.model@1.0.0.BaseState',
+                            'org.accordproject.runtime@0.2.0.State',
+                        ],
+                    },
+                ),
+                'ap://x@1.0.0#abc',
+                'abc',
+            );
+            expect(result.logic.stateType).toBe('org.test.model@1.0.0.SubState');
         });
     });
 });

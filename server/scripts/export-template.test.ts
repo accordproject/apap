@@ -23,7 +23,8 @@ describe('export-template CLI', () => {
                 timeout: 30_000,
             });
 
-            const { logic: { codes } } = JSON.parse(readFileSync(destination, 'utf8'));
+            const { logic: { codes, stateType } } = JSON.parse(readFileSync(destination, 'utf8'));
+            expect(stateType).toBe('io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyState');
             expect(codes).toContainEqual(expect.objectContaining({
                 id: 'logic/generatedRules.ts',
                 type: 'TYPESCRIPT',

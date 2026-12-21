@@ -12,6 +12,27 @@ const fs = require('fs');
 const path = require('path');
 const { Template } = require('@accordproject/cicero-core');
 
+const RUNTIME_STATE_BASE_RE = /^org\.accordproject\.runtime@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.State$/;
+
+function selectMostSpecificStateType(template) {
+  const stateTypes = template.getStateTypes();
+  if (!Array.isArray(stateTypes) || stateTypes.length === 0) return undefined;
+
+  const customStateTypes = stateTypes.filter((fqn) => !RUNTIME_STATE_BASE_RE.test(fqn));
+  if (customStateTypes.length === 0) return undefined;
+  if (customStateTypes.length === 1) return customStateTypes[0];
+
+  const modelManager = template.getModelManager();
+  if (!modelManager || typeof modelManager.getType !== 'function') return customStateTypes[0];
+
+  const extended = new Set(
+    customStateTypes.flatMap((fqn) =>
+      modelManager.getType(fqn).getAllSuperTypeDeclarations().map((d) => d.getFullyQualifiedName()),
+    ),
+  );
+  return customStateTypes.find((fqn) => !extended.has(fqn)) || customStateTypes[0];
+}
+
 async function main() {
   const [,, templateDir, outputFile] = process.argv;
   if (!templateDir || !outputFile) {
@@ -75,10 +96,10 @@ async function main() {
         codes: codes
       };
       
-      // Get state type if defined
-      const stateTypes = template.getStateTypes();
-      if (stateTypes) {
-        logic.stateType = stateTypes[0];
+      // Get most specific custom state type if defined
+      const stateType = selectMostSpecificStateType(template);
+      if (stateType) {
+        logic.stateType = stateType;
       }
     }
     
