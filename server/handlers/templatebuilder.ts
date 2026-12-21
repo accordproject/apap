@@ -75,11 +75,19 @@ export function templateNameFromUri(uri: string): string {
         }
     }
 
-    // `resource:...#name` identifies the template after the fragment; every
-    // other shape puts it in the last path segment.
+    // Keep the legacy fallback for resource identifiers and malformed URIs.
     let name = uri.includes('#')
         ? uri.split('#').pop() || ''
         : uri.split('/').pop() || '';
+
+    if (/^https?:\/\//i.test(uri)) {
+        try {
+            name = new URL(uri).pathname.split('/').pop() || '';
+            name = decodeURIComponent(name);
+        } catch {
+            // Keep the raw segment when it contains an invalid percent escape.
+        }
+    }
 
     name = name.replace(/\.cta$/i, '');
     name = name.replace(/^[a-z][a-z0-9+.\-]*:/i, '');

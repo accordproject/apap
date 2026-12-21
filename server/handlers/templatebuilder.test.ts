@@ -144,6 +144,14 @@ describe('Template Builder - templateNameFromUri', () => {
             .toBe('latedeliveryandpenalty');
     });
 
+    it.each([
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta?version=2',
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta#release-notes',
+        'https://templates.accordproject.org/archives/late-delivery%401.0.0.cta?ref=archive/preview',
+    ])('derives a remote name from the archive pathname in %s', (uri) => {
+        expect(templateNameFromUri(uri)).toBe('late-delivery');
+    });
+
     it('uses the fragment of a resource URI', () => {
         expect(templateNameFromUri('resource:org.accordproject.protocol@1.0.0.Template#dan2'))
             .toBe('dan2');
