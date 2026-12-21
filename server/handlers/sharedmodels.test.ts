@@ -132,22 +132,54 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
         expect(response.status).toBe(200);
         expect(response.body.success).toBe(true);
         expect(response.body.model).toBeDefined();
-        expect(response.body.model.ctoFiles).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
-                    filename: 'external.cto',
-                }),
-            ])
-        );
-        for (const ctoFile of response.body.model.ctoFiles) {
-            expect(ctoFile.$class).toBe('org.accordproject.protocol@1.0.0.CtoFile');
-        }
+        expect(response.body.model.ctoFiles).toHaveLength(1);
+        expect(response.body.model.ctoFiles).toEqual([
+            expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                filename: 'external.cto',
+            }),
+        ]);
+        expect(response.body.model.ctoFiles.some((f: { filename: string }) => f.filename === 'concerto_decorator_1.0.0.cto')).toBe(false);
         const validationResult = await concertoValidation('SharedModel', {
             uri: 'https://models.accordproject.org/valid.cto',
             model: response.body.model
         });
         expect(validationResult.success).toBe(true);
+    });
+
+    it('keeps transitive imports while excluding Concerto built-in decorator models', async () => {
+        const rootCto = `
+            namespace org.accordproject.root@1.0.0
+            import org.accordproject.dep@1.0.0.Dep from https://models.accordproject.org/dep.cto
+            @template
+            concept RootClause { o Dep dep }
+        `;
+        const depCto = `
+            namespace org.accordproject.dep@1.0.0
+            concept Dep { o String id }
+        `;
+
+        (global as any).fetch = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+            if (url === 'https://models.accordproject.org/root.cto') return createMockResponse(rootCto);
+            if (url === 'https://models.accordproject.org/dep.cto') return createMockResponse(depCto);
+            return originalFetch(url, options);
+        });
+
+        const response = await request(app)
+            .post('/sharedmodels')
+            .send({ uri: 'https://models.accordproject.org/root.cto' });
+
+        expect(response.status).toBe(200);
+        expect(response.body.model.ctoFiles).toEqual([
+            expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                filename: 'external.cto',
+            }),
+            expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                filename: 'https://models.accordproject.org/dep.cto',
+            }),
+        ]);
     });
 
     it('should reject URLs containing user credentials', async () => {
