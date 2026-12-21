@@ -551,7 +551,6 @@ export async function triggerAgreement(
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
     await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
-    let processor = new TemplateArchiveProcessor(initialApTemplate);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
@@ -572,25 +571,29 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        let apTemplate = initialApTemplate;
 
+        // Hashes take precedence over URIs. For URI-bound agreements, different
+        // stored spellings can select different exact matches before URI fallback.
         if (
-            templateUriFromReference(lockedAgreement.template) !== templateUriFromReference(agreement.template) ||
-            lockedAgreement.templateHash !== agreement.templateHash
+            lockedAgreement.templateHash !== agreement.templateHash ||
+            (!lockedAgreement.templateHash && lockedAgreement.template !== agreement.template)
         ) {
-            const { apTemplate: refreshedTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement);
-            await validateTriggerRequest(refreshedTemplate, agreementId, requestBody);
-            processor = new TemplateArchiveProcessor(refreshedTemplate);
+            ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
+            await validateTriggerRequest(apTemplate, agreementId, requestBody);
         }
 
+        const processor = new TemplateArchiveProcessor(apTemplate);
         let triggerResult;
         try {
             const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
-            let currentState = lockedAgreement.state;
-            if (currentState == null) {
-                const initResult = await processor.init(agreementData);
-                currentState = initResult.state;
-            } else {
-                currentState = parseAgreementJsonObject(currentState, 'state');
+            let currentState: unknown;
+            // A stateless template needs neither initialization nor persisted state.
+            if (apTemplate.isStateful()) {
+                const storedState = lockedAgreement.state;
+                currentState = storedState == null
+                    ? (await processor.init(agreementData)).state
+                    : parseAgreementJsonObject(storedState, 'state');
             }
             triggerResult = await processor.trigger(agreementData, requestBody, currentState);
         } catch (err) {
