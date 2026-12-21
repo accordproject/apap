@@ -70,6 +70,7 @@ router.post('/', asyncHandler(async (req, res, next) => {
             const ctoText = await retriever.fetchModel(uri);
 
             const modelManager = new ModelManager({ addMetamodel: true });
+            const builtInNamespaces = new Set(modelManager.getNamespaces());
             modelManager.addCTOModel(ctoText, 'external.cto', true);
 
             const fileDownloader = new FileDownloader(new SecureFileLoader(modelManager), getExternalImports);
@@ -77,6 +78,7 @@ router.post('/', asyncHandler(async (req, res, next) => {
 
             const namespaces = modelManager.getNamespaces();
             const ctoFiles = namespaces
+                .filter((ns: string) => !builtInNamespaces.has(ns))
                 .map((ns: string) => modelManager.getModelFile(ns))
                 .filter((mf: any) => mf && !mf.isSystemModelFile() && typeof mf.getDefinitions?.() === 'string')
                 .map((mf: any) => ({
