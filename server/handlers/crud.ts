@@ -12,9 +12,35 @@ import { count } from 'drizzle-orm';
 // import { getUserRoles } from '../auth0/client';
 import { asyncHandler } from '../middleware/errorHandler';
 import { isUniqueViolation } from '../db/errors';
-import { DuplicateResourceError, InvalidIdentifierError, InvalidQueryParameterError, ServiceError } from '../services/errors';
+import {
+    AgreementNotFoundError,
+    DuplicateResourceError,
+    InvalidIdentifierError,
+    InvalidQueryParameterError,
+    ServiceError,
+    SharedModelNotFoundError,
+    TemplateNotFoundError,
+} from '../services/errors';
 import type { PolicyContext } from '../services/policy';
 import { createLegacyPolicyContext } from '../services/policy';
+
+/**
+ * The typed 404 for a `/:id` route that matched no row, so single-resource reads, updates
+ * and deletes answer with the same `{ error: { code, message, details } }` body as the
+ * service routes (for example `GET /agreements/:id/terms` gives `AGREEMENT_NOT_FOUND`).
+ */
+export function resourceNotFoundError(typeName: string, identifier: string): ServiceError {
+    switch (typeName) {
+        case 'Agreement':
+            return new AgreementNotFoundError(identifier);
+        case 'Template':
+            return new TemplateNotFoundError(identifier);
+        case 'SharedModel':
+            return new SharedModelNotFoundError(identifier);
+        default:
+            return new ServiceError('NOT_FOUND', 404, `${typeName} not found: ${identifier}`, { identifier });
+    }
+}
 
 /**
  * Regex that matches only characters safe for a SQL column identifier.
@@ -780,7 +806,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     .limit(1);
 
                 if (!result.length) {
-                    return res.status(404).json({ error: 'Not found' });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
 
                 // Enhance single user response with roles
@@ -903,7 +929,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (!updated.length) {
-                    return res.status(404).json({ error: 'Not found' });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
 
                 if (transformResponse) {
@@ -955,10 +981,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (!result.length) {
-                    return res.status(404).json({ 
-                        error: 'Not found',
-                        details: [{ message: `Resource with id ${req.params.id} does not exist` }]
-                    });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
                 res.json({ status: 'deleted' });
         }));
