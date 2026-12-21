@@ -372,22 +372,32 @@ describe('Agreement sub-routes accept {uri} path identifiers', () => {
     const uri = 'apap://agreements/1';
     const encodedUri = encodeURIComponent(uri);
 
-    it('GET /:uri/terms forwards the decoded URI to getAgreementTerms', async () => {
+    function uriLookupDb(rows: Array<{ id: number }>) {
+        const db: any = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue(rows),
+        };
+        return db;
+    }
+
+    it('GET /:uri/terms resolves the URI and calls getAgreementTerms with its id', async () => {
         mockedGetAgreementTerms.mockResolvedValue({
             body: '# Terms',
             atrHash: `0x${'c'.repeat(64)}`,
             contentType: 'text/markdown; charset=utf-8',
         });
-        const app = buildApp({});
+        const app = buildApp(uriLookupDb([{ id: 1 }]));
 
         const res = await request(app).get(`/agreements/${encodedUri}/terms`);
 
         expect(res.status).toBe(200);
         expect(res.text).toBe('# Terms');
-        expect(mockedGetAgreementTerms).toHaveBeenCalledWith(expect.anything(), uri);
+        expect(mockedGetAgreementTerms).toHaveBeenCalledWith(expect.anything(), 1);
     });
 
-    it('GET /:uri/legal-context forwards the decoded URI to buildAgreementLegalContext', async () => {
+    it('GET /:uri/legal-context resolves the URI and calls buildAgreementLegalContext with its id', async () => {
         mockedBuildAgreementLegalContext.mockResolvedValue({
             $class: 'org.accordproject.protocol@1.0.0.LegalContext',
             terms: 'https://apap.example/agreements/1/terms',
@@ -395,7 +405,7 @@ describe('Agreement sub-routes accept {uri} path identifiers', () => {
             acceptanceRequired: false,
             api: 'https://apap.example/agreements/1',
         });
-        const app = buildApp({});
+        const app = buildApp(uriLookupDb([{ id: 1 }]));
 
         const res = await request(app).get(`/agreements/${encodedUri}/legal-context`);
 
@@ -403,26 +413,26 @@ describe('Agreement sub-routes accept {uri} path identifiers', () => {
         expect(res.body.terms).toBe('https://apap.example/agreements/1/terms');
         expect(mockedBuildAgreementLegalContext).toHaveBeenCalledWith(
             expect.anything(),
-            uri,
+            1,
             'https://apap.example',
         );
     });
 
-    it('GET /:uri/convert/:format forwards the decoded URI to convertAgreement', async () => {
+    it('GET /:uri/convert/:format resolves the URI and calls convertAgreement with its id', async () => {
         mockedConvertAgreement.mockResolvedValue('<html><body>Draft</body></html>');
-        const app = buildApp({});
+        const app = buildApp(uriLookupDb([{ id: 1 }]));
 
         const res = await request(app).get(`/agreements/${encodedUri}/convert/html`);
 
         expect(res.status).toBe(200);
         expect(res.text).toBe('<html><body>Draft</body></html>');
-        expect(mockedConvertAgreement).toHaveBeenCalledWith(expect.anything(), uri, 'html');
+        expect(mockedConvertAgreement).toHaveBeenCalledWith(expect.anything(), 1, 'html');
     });
 
-    it('POST /:uri/trigger forwards the decoded URI to triggerAgreement', async () => {
+    it('POST /:uri/trigger resolves the URI and calls triggerAgreement with its id', async () => {
         const triggerPayload = { $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest' };
         mockedTriggerAgreement.mockResolvedValue({ result: { penalty: 4 } });
-        const app = buildApp({});
+        const app = buildApp(uriLookupDb([{ id: 1 }]));
 
         const res = await request(app)
             .post(`/agreements/${encodedUri}/trigger`)
@@ -430,23 +440,22 @@ describe('Agreement sub-routes accept {uri} path identifiers', () => {
 
         expect(res.status).toBe(200);
         expect(res.body).toEqual({ result: { penalty: 4 } });
-        expect(mockedTriggerAgreement).toHaveBeenCalledWith(expect.anything(), uri, triggerPayload);
+        expect(mockedTriggerAgreement).toHaveBeenCalledWith(expect.anything(), 1, triggerPayload);
     });
 
     it('accepts URN identifiers like urn:uuid:... on sub-routes', async () => {
         const urn = 'urn:uuid:12345678-1234-1234-1234-1234567890ab';
         mockedConvertAgreement.mockResolvedValue('# Markdown');
-        const app = buildApp({});
+        const app = buildApp(uriLookupDb([{ id: 1 }]));
 
         const res = await request(app).get(`/agreements/${urn}/convert/markdown`);
 
         expect(res.status).toBe(200);
-        expect(mockedConvertAgreement).toHaveBeenCalledWith(expect.anything(), urn, 'markdown');
+        expect(mockedConvertAgreement).toHaveBeenCalledWith(expect.anything(), 1, 'markdown');
     });
 
     it('propagates 404 AGREEMENT_NOT_FOUND when a URI does not match any agreement', async () => {
-        mockedTriggerAgreement.mockRejectedValue(new AgreementNotFoundError(uri));
-        const app = buildApp({});
+        const app = buildApp(uriLookupDb([]));
 
         const res = await request(app)
             .post(`/agreements/${encodedUri}/trigger`)
@@ -454,5 +463,6 @@ describe('Agreement sub-routes accept {uri} path identifiers', () => {
 
         expect(res.status).toBe(404);
         expect(res.body.error.code).toBe('AGREEMENT_NOT_FOUND');
+        expect(mockedTriggerAgreement).not.toHaveBeenCalled();
     });
 });

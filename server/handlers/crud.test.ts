@@ -1477,6 +1477,8 @@ describe('parseResourceIdentifier', () => {
             expect(parseResourceIdentifier(raw)).toBeUndefined();
         },
     );
+});
+
 describe('non-orderable columns in sortBy', () => {
     let app: express.Application;
     let dbSelectSpy: jest.Mock;

@@ -1,6 +1,7 @@
 import express from 'express';
 import { Agreement, AgreementInsertSchema, Template as DbTemplate } from '../db/schema';
-import { buildCrudRouter, parseResourceIdentifier, type ResourceIdentifier } from './crud';
+import type { Database } from '../db/client';
+import { buildCrudRouter, parseIntegerId, pathIdentifierCondition } from './crud';
 import { extractTemplateForDatabase } from './templatebuilder';
 import { eq, or } from 'drizzle-orm';
 import { isUniqueViolation } from '../db/errors';
@@ -191,14 +192,6 @@ const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
     html: 'text/html',
     markdown: 'text/markdown',
 };
-
-function requireAgreementIdentifier(rawId: string): ResourceIdentifier {
-    const identifier = parseResourceIdentifier(rawId);
-    if (identifier === undefined) {
-        throw new InvalidIdentifierError('Agreement', rawId);
-    }
-    return identifier;
-}
 
 /**
  * @param req The Express request containing the agreement id and output format.

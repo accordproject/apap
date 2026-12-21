@@ -441,7 +441,8 @@ describe('lcpService', () => {
 
         it('resolves by agreement URI and emits canonical numeric terms/api URLs and atrHash', async () => {
             const db = createMockDb();
-            mockedConvertAgreement.mockResolvedValue('# Frozen terms');
+            const mockDraft = jest.fn<any>().mockResolvedValue('# Frozen terms');
+            mockedCreateAgreementDrafter.mockResolvedValue(mockDraft);
             db._setReturn([{
                 id: 7,
                 uri: 'apap://agreements/custom-7',
@@ -454,12 +455,16 @@ describe('lcpService', () => {
             expect(doc.terms).toBe('https://apap.example/agreements/7/terms');
             expect(doc.api).toBe('https://apap.example/agreements/7');
             expect(doc.atrHash).toBe(sha256AtrHash('# Frozen terms'));
-            expect(mockedConvertAgreement).toHaveBeenCalledWith(
+            expect(mockedCreateAgreementDrafter).toHaveBeenCalledWith(
                 { db, principal: expect.any(DevelopmentPrincipal) },
-                7,
-                'markdown',
-                expect.any(String),
+                {
+                    id: 7,
+                    uri: 'apap://agreements/custom-7',
+                    agreementStatus: 'COMPLETED',
+                    metadata: null,
+                },
             );
+            expect(mockDraft).toHaveBeenCalledTimes(3);
         });
 
         it('throws AgreementNotFoundError with the URI when no agreement matches', async () => {
