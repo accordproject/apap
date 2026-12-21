@@ -78,6 +78,22 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.logic.codes[0].encoding).toBe('PLAIN_TEXT');
     });
 
+    it.each([
+        [{ name: 'Accord Project Team', email: 'team@example.com' }, 'Accord Project Team'],
+        [{ email: 'team@example.com' }, 'Unknown'],
+        [{ name: 42 }, 'Unknown'],
+    ])('extracts a string author from package metadata %p', (author, expected) => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({ getPackageJson: () => ({ author }), getRequest: () => null }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://example@1.0.0', 'hash').author).toBe(expected);
+    });
+
     it('maps JavaScript scripts to ES2015 and wasm scripts to WASM_BYTES/BASE64', () => {
         const mockTemplateInstance = {
             getMetadata: () => ({ getPackageJson: () => ({}), getRequest: (): null => null }),
