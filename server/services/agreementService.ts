@@ -226,8 +226,6 @@ async function queryAgreements(
 }
 
 /**
- * Replaces: makeApiRequest(`${API_BASE_URL}/agreements`)
- *
  * Bounded on the primitive so callers cannot regress into unbounded reads.
  * Defaults match the ≤100 cap the existing REST `parseQueryParams` already
  * applies, so the `apap://agreements` MCP resource path stays token-budget-
@@ -274,7 +272,6 @@ export async function listAgreementsForDiscovery(
         .limit(Math.min(101, limit));
 }
 
-/** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}`) */
 export async function getAgreementById(context: PolicyContext, id: number): Promise<AgreementRow> {
     await authorize(context, 'agreements:read', { type: 'agreement', id });
     const { db } = context;
@@ -490,8 +487,6 @@ export function assertSupportedConversionFormat(
 }
 
 /**
- * Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/convert/${format}`)
- *
  * `currentTime`, when supplied, is what the template engine binds to `now`
  * (see TemplateArchiveProcessor.draft). Callers that need reproducible bytes
  * — the LCP terms artifact — must pass it; omitting it preserves the existing
@@ -544,7 +539,6 @@ export async function convertAgreement(
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
-/** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
     agreementId: number,

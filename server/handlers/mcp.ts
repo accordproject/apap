@@ -1,4 +1,3 @@
-import { localHttpOrigin } from '../config';
 import express, { Request, Response } from 'express';
 import {
     McpServer,
@@ -19,11 +18,6 @@ import { InMemoryEventStore } from './inmemoryeventstore';
 import { MODEL } from '../db/schema';
 import {
     ServiceError,
-    TemplateNotFoundError,
-    AgreementNotFoundError,
-    AgreementConversionError,
-    AgreementTriggerError,
-    UpstreamApiError,
     InvalidIdentifierError,
     InvalidPayloadError,
 } from '../services/errors';
@@ -39,13 +33,6 @@ import {
 import type { PolicyContext } from '../services/policy';
 import { authorize, createLegacyPolicyContext } from '../services/policy';
 import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
-
-const HOST = process.env.HOST || 'localhost';
-const PORT = parseInt(process.env.PORT || '9000', 10);
-const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, PORT);
-
-// Get API authorization header from environment variable (optional)
-const API_AUTH_HEADER = process.env.APAP_API_AUTH_HEADER;
 
 // Forward-looking cache hints for MCP `ReadResourceResult.contents[]`, mirroring
 // the shape proposed in SEP-2549 ("CacheableResult") in the MCP 2026-07-28 RC:
@@ -95,29 +82,6 @@ export const SERVER_INSTRUCTIONS = [
 // required to serve the `apap://schema/protocol.cto` resource.
 export const PROTOCOL_CTO = Buffer.from(MODEL, 'base64').toString('utf-8');
 
-/**
- * @param url The APAP REST endpoint to call.
- * @param options Optional fetch options such as method, headers, and request body.
- * @return The fetch response returned by the local APAP REST API.
- * @details Builds a JSON-based request to the local REST API and attaches the
- * optional static authorization header from `APAP_API_AUTH_HEADER` when it is configured.
- */
-async function makeApiRequest(url: string, options: RequestInit = {}) {
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...(options.headers as Record<string, string> || {}),
-    };
-
-    if (API_AUTH_HEADER) {
-        headers['Authorization'] = API_AUTH_HEADER;
-    }
-
-    return fetch(url, {
-        ...options,
-        headers,
-    });
-}
-
 // Parses `{ limit, offset }` from RFC 6570 form-style template variables into
 // safe integers for the paged resource callbacks (#217). Non-numeric, partial,
 // or absent values become `undefined` so the service layer applies its own
@@ -138,7 +102,7 @@ export function pageOpts(variables: Record<string, string | string[]> | undefine
     return { limit: pick(variables?.limit), offset: pick(variables?.offset) };
 }
 
-// Builds a meaningful error message from a failed API response so that MCP clients
+// Builds a meaningful error message from a failed HTTP response so that MCP clients
 // can tell apart a 404 (resource missing) from a 400 (bad input) or a 500 (server issue).
 // Without this, every failure just says "Failed to load ..." which is impossible to debug.
 export async function buildApiErrorMessage(result: globalThis.Response, context: string): Promise<string> {
@@ -211,8 +175,8 @@ async function withResourceError<T>(fn: () => Promise<T>): Promise<T> {
  * @param uri The MCP resource URI being resolved.
  * @param variables Object containing the agreementId extracted from the resource template variables.
  * @return A MCP resource payload containing the requested agreement as JSON content.
- * @details Resolves a single agreement by calling the local REST API and converts
- * the REST response into the `contents` structure expected by the MCP SDK.
+ * @details Resolves a single agreement through the agreement service and converts
+ * the result into the `contents` structure expected by the MCP SDK.
  */
 async function getAgreement(context: PolicyContext, uri: string, variables: { agreementId: string }) {
     const { agreementId } = variables;
@@ -238,8 +202,8 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
 
 /**
  * @param uri The MCP resource URI for the templates collection.
- * @return A MCP resource payload containing all templates returned by the REST API.
- * @details Loads the template collection from the local REST API and maps each
+ * @return An MCP resource payload containing the matching templates.
+ * @details Loads the template collection through the template service and maps each
  * database row into an MCP `contents` entry with an `apap://templates/{id}` URI.
  */
 // Direct service call, no HTTP loop. `listTemplatesWithHasMore` shares the
@@ -273,8 +237,8 @@ async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: nu
 
 /**
  * @param uri The MCP resource URI for the agreements collection.
- * @return A MCP resource payload containing all agreements returned by the REST API.
- * @details Loads the agreement collection from the local REST API and serializes
+ * @return An MCP resource payload containing the matching agreements.
+ * @details Loads the agreement collection through the agreement service and serializes
  * each item into the MCP resource format expected by agreement resources.
  */
 async function getAgreements(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
