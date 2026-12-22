@@ -47,8 +47,6 @@ type TemplateRow = typeof Template.$inferSelect;
 type TemplateInsert = typeof Template.$inferInsert;
 
 /**
- * Replaces: makeApiRequest(`${API_BASE_URL}/templates`)
- *
  * Bounded on the primitive so callers cannot regress into unbounded reads.
  * Defaults match the ≤100 cap the existing REST `parseQueryParams` already
  * applies, so the MCP resource path stays token-budget-safe under the
@@ -85,7 +83,6 @@ export async function listTemplatesForDiscovery(
         .limit(Math.min(101, limit));
 }
 
-/** Replaces: makeApiRequest(`${API_BASE_URL}/templates/${id}`) */
 export async function getTemplateById(context: PolicyContext, id: number): Promise<TemplateRow> {
     await authorize(context, 'templates:read', { type: 'template', id });
     const { db } = context;

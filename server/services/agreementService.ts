@@ -166,8 +166,6 @@ export function assertAgreementRecordMutable(existing: AgreementRow, updates: Re
 }
 
 /**
- * Replaces: makeApiRequest(`${API_BASE_URL}/agreements`)
- *
  * Bounded on the primitive so callers cannot regress into unbounded reads.
  * Defaults match the ≤100 cap the existing REST `parseQueryParams` already
  * applies, so the `apap://agreements` MCP resource path stays token-budget-
@@ -204,7 +202,6 @@ export async function listAgreementsForDiscovery(
         .limit(Math.min(101, limit));
 }
 
-/** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}`) */
 export async function getAgreementById(context: PolicyContext, id: number): Promise<AgreementRow> {
     await authorize(context, 'agreements:read', { type: 'agreement', id });
     const { db } = context;
@@ -341,7 +338,6 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     return { agreement, template: templateRow, apTemplate };
 }
 
-/** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/convert/${format}`) */
 export async function convertAgreement(
     context: PolicyContext,
     agreementId: number,
@@ -358,7 +354,6 @@ export async function convertAgreement(
     }
 }
 
-/** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
     agreementId: number,
