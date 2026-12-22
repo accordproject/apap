@@ -19,7 +19,7 @@ The two are independent npm packages with separate `package.json`, `node_modules
 npm run gen          # protocol.cto → openapi (concerto compile)
 npm run merge        # merge openapi-extra-paths.json into openapi.json
 npm run build        # gen → merge → widdershins docs → openapi-typescript client → reslate site
-npm run lint         # IBM OpenAPI validator (non-blocking — `|| exit 0`)
+npm run lint         # IBM OpenAPI validator with .spectral.yaml (errors fail the PR check)
 npm run serve        # serve the reslate docs site
 ```
 

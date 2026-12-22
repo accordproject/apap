@@ -119,6 +119,19 @@ describe('HttpTemplateRetriever', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it.each([
+        'https://raw.githubusercontent.com/accordproject/%2e%2e/torvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/%252e%252e/torvalds/linux/master/README',
+    ])('rejects encoded dot segments before fetching, without attaching the token: %s', async (uri) => {
+        process.env.EXTERNAL_TEMPLATE_TOKEN = 'secret-token-123';
+        const fetchMock = jest.fn();
+        globalThis.fetch = fetchMock as any;
+
+        await expect(retriever.fetch(uri)).rejects.toThrow('SSRF Prevention:');
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('rejects templates exceeding the 10MB size limit via Content-Length header', async () => {
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
