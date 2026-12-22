@@ -1,4 +1,5 @@
 import { HTTPFileLoader } from '@accordproject/concerto-util';
+import { AllowlistError, ExternalResourceFetchError } from '../../services/errors';
 
 const SAFE_PATH_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/_.@%~+-';
 const SAFE_QUERY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789&=_.%~+-:@,';
@@ -14,7 +15,7 @@ function sanitizeWithAllowlist(input: string, allowedChars: string, label: strin
     for (let i = 0; i < input.length; i++) {
         const index = allowedChars.indexOf(input.charAt(i));
         if (index === -1) {
-            throw new Error(`SSRF Prevention: Disallowed character in URL ${label}.`);
+            throw new AllowlistError(`SSRF Prevention: Disallowed character in URL ${label}.`);
         }
         sanitized += allowedChars.charAt(index);
     }
@@ -44,7 +45,7 @@ function assertNoPathTraversal(pathname: string): void {
             segments.includes('.') ||
             segments.includes('..')
         ) {
-            throw new Error('SSRF Prevention: Path traversal is not allowed.');
+            throw new AllowlistError('SSRF Prevention: Path traversal is not allowed.');
         }
 
         let changed = false;
@@ -55,7 +56,7 @@ function assertNoPathTraversal(pathname: string): void {
                 decoded = decodeURIComponent(segment);
             } catch {
                 if (pass === 0) {
-                    throw new Error('Malformed URL provided.');
+                    throw new AllowlistError('Malformed URL provided.');
                 }
                 // A remaining literal `%` (for example from %25) cannot hide a further encoding.
                 decodedSegments.push(segment);
@@ -72,27 +73,27 @@ function assertNoPathTraversal(pathname: string): void {
         }
     }
     // Still decodable after the pass limit is treated as hostile rather than safe.
-    throw new Error('SSRF Prevention: Path traversal is not allowed.');
+    throw new AllowlistError('SSRF Prevention: Path traversal is not allowed.');
 }
 
 export function assertAllowedUrl(uri: string): { host: string; pathname: string; search: string } {
     if (!uri.startsWith('https://')) {
-        throw new Error(`Invalid URI scheme. Only https is allowed.`);
+        throw new AllowlistError(`Invalid URI scheme. Only https is allowed.`);
     }
 
     let safeUrl: URL;
     try {
         safeUrl = new URL(uri);
     } catch (e) {
-        throw new Error(`Malformed URL provided.`);
+        throw new AllowlistError(`Malformed URL provided.`);
     }
 
     if (safeUrl.username || safeUrl.password) {
-        throw new Error(`SSRF Prevention: User credentials in URL are not allowed.`);
+        throw new AllowlistError(`SSRF Prevention: User credentials in URL are not allowed.`);
     }
 
     if (safeUrl.port !== '' && safeUrl.port !== '443') {
-        throw new Error(`SSRF Prevention: Custom ports are not allowed.`);
+        throw new AllowlistError(`SSRF Prevention: Custom ports are not allowed.`);
     }
 
     assertNoPathTraversal(safeUrl.pathname);
@@ -104,11 +105,11 @@ export function assertAllowedUrl(uri: string): { host: string; pathname: string;
         host !== 'templates.accordproject.org' &&
         host !== 'raw.githubusercontent.com'
     ) {
-        throw new Error(`SSRF Prevention: Domain not in allowlist.`);
+        throw new AllowlistError(`SSRF Prevention: Domain not in allowlist.`);
     }
 
     if (host === 'raw.githubusercontent.com' && !safeUrl.pathname.startsWith('/accordproject/')) {
-        throw new Error(`SSRF Prevention: Only official accordproject GitHub repositories are allowed.`);
+        throw new AllowlistError(`SSRF Prevention: Only official accordproject GitHub repositories are allowed.`);
     }
 
     return { host: safeUrl.host, pathname: safeUrl.pathname, search: safeUrl.search };
@@ -130,20 +131,20 @@ export function buildValidatedUrl(uri: string): { host: string; url: string } {
     if (host === 'templates.accordproject.org') {
         validatedUrl = `https://templates.accordproject.org${safePath}${safeQuery}`;
         if (!validatedUrl.startsWith('https://templates.accordproject.org/')) {
-            throw new Error('SSRF Prevention: URL does not match allowed origin prefix.');
+            throw new AllowlistError('SSRF Prevention: URL does not match allowed origin prefix.');
         }
     } else if (host === 'models.accordproject.org') {
         validatedUrl = `https://models.accordproject.org${safePath}${safeQuery}`;
         if (!validatedUrl.startsWith('https://models.accordproject.org/')) {
-            throw new Error('SSRF Prevention: URL does not match allowed origin prefix.');
+            throw new AllowlistError('SSRF Prevention: URL does not match allowed origin prefix.');
         }
     } else if (host === 'raw.githubusercontent.com') {
         validatedUrl = `https://raw.githubusercontent.com${safePath}${safeQuery}`;
         if (!validatedUrl.startsWith('https://raw.githubusercontent.com/accordproject/')) {
-            throw new Error('SSRF Prevention: URL does not match allowed origin prefix.');
+            throw new AllowlistError('SSRF Prevention: URL does not match allowed origin prefix.');
         }
     } else {
-        throw new Error('SSRF Prevention: Domain not in allowlist.');
+        throw new AllowlistError('SSRF Prevention: Domain not in allowlist.');
     }
 
     return { host, url: validatedUrl };
@@ -166,7 +167,7 @@ export async function readBoundedTextResponse(
 ): Promise<string> {
     const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
     if (contentLength && parseInt(contentLength, 10) > maxBytes) {
-        throw new Error('Model file exceeds the 1MB size limit.');
+        throw new ExternalResourceFetchError('Model file exceeds the 1MB size limit.', 413, { maxBytes });
     }
 
     if (response.body?.getReader) {
@@ -182,7 +183,7 @@ export async function readBoundedTextResponse(
             byteCount += value.byteLength;
             if (byteCount > maxBytes) {
                 await reader.cancel();
-                throw new Error('Model file exceeds the 1MB size limit during download.');
+                throw new ExternalResourceFetchError('Model file exceeds the 1MB size limit during download.', 413, { maxBytes });
             }
             text += decoder.decode(value, { stream: true });
         }
@@ -194,12 +195,12 @@ export async function readBoundedTextResponse(
     if (typeof (response as any).text === 'function') {
         const text: string = await (response as any).text();
         if (Buffer.byteLength(text, 'utf8') > maxBytes) {
-            throw new Error('Model file exceeds the 1MB size limit.');
+            throw new ExternalResourceFetchError('Model file exceeds the 1MB size limit.', 413, { maxBytes });
         }
         return text;
     }
 
-    throw new Error('Response body is empty.');
+    throw new ExternalResourceFetchError('Response body is empty.', 502);
 }
 
 // Enforce Invariant 3 on Concerto's default HTTP file loader:
@@ -215,7 +216,7 @@ export function installHttpFileLoaderGuard(): void {
     }
     proto.load = async function(this: any, requestUrl: string, options?: RequestInit) {
         if (typeof requestUrl !== 'string') {
-            throw new Error('Malformed URL provided.');
+            throw new AllowlistError('Malformed URL provided.');
         }
         const { url: validatedUrl } = buildValidatedUrl(requestUrl);
 
@@ -244,7 +245,11 @@ export function installHttpFileLoaderGuard(): void {
             });
 
             if (!response.ok) {
-                throw new Error(`HTTP request failed with status: ${response.status}`);
+                throw new ExternalResourceFetchError(
+                    `HTTP request failed with status: ${response.status}`,
+                    502,
+                    { url: validatedUrl, httpStatus: response.status },
+                );
             }
 
             const text = await readBoundedTextResponse(response, MAX_EXTERNAL_MODEL_BYTES);
