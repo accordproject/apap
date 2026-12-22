@@ -171,6 +171,26 @@ async function resolveSharedModelDomainModel(
 }
 
 /**
+ * Loads a template archive that was rebuilt from a stored row.
+ *
+ * Rows from an archive already hold every model the template imports, so load those
+ * first. Loading online downloads each imported model again, twice, and cicero-core
+ * doesn't await the second download: if it fails, the unhandled rejection stops the
+ * process (accordproject/template-archive#978).
+ *
+ * A row created through POST /templates may leave out the models it imports from a URL.
+ * Those still have to be downloaded, through the allowlist.
+ */
+async function loadRebuiltTemplate(archive: Buffer): Promise<ApTemplate> {
+    try {
+        return await ApTemplate.fromArchive(archive, { offline: true });
+    } catch {
+        // Also reached for an invalid template, which then fails with the same error as before.
+        return ApTemplate.fromArchive(archive);
+    }
+}
+
+/**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
  * 
@@ -253,8 +273,7 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
     }
 
     const buffer = zip.toBuffer();
-    const template = await ApTemplate.fromArchive(buffer);
-    return template;
+    return loadRebuiltTemplate(buffer);
 }
 
 /**
