@@ -457,6 +457,40 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 error: 'Failed to build template from database'
             });
         });
+
+        it('should return 409 AGREEMENT_NOT_TRIGGERABLE when the agreement is SUPERSEDED', async () => {
+            const mockAgreementData = {
+                id: 1,
+                template: 'test://template/1',
+                agreementStatus: 'SUPERSEDED',
+            };
+            const mockTemplateData = { id: 1, uri: 'test://template/1' };
+
+            mockDb.limit
+                .mockResolvedValueOnce([mockAgreementData])
+                .mockResolvedValueOnce([mockTemplateData]);
+
+            mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({
+                getRequestTypes: () => ['org.example.Request'],
+                getModelManager: () => ({}),
+            } as any);
+
+            const response = await request(app)
+                .post('/agreements/1/trigger')
+                .send({ $class: 'org.example.Request' })
+                .expect(409);
+
+            expect(response.body).toEqual({
+                error: {
+                    code: 'AGREEMENT_NOT_TRIGGERABLE',
+                    message: 'Agreement 1 cannot be triggered because its status is SUPERSEDED',
+                    details: {
+                        agreementId: 1,
+                        status: 'SUPERSEDED',
+                    },
+                },
+            });
+        });
     });
 
     describe('Error scenarios - Template trigger execution', () => {
