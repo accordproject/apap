@@ -1,4 +1,3 @@
-import { localHttpOrigin } from '../config';
 import express, { Request, Response } from 'express';
 import {
     McpServer,
@@ -39,12 +38,6 @@ import {
 import type { PolicyContext } from '../services/policy';
 import { authorize, createLegacyPolicyContext } from '../services/policy';
 import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
-
-const HOST = process.env.HOST || 'localhost';
-const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, process.env.PORT);
-
-// Get API authorization header from environment variable (optional)
-const API_AUTH_HEADER = process.env.APAP_API_AUTH_HEADER;
 
 // Forward-looking cache hints for MCP `ReadResourceResult.contents[]`, mirroring
 // the shape proposed in SEP-2549 ("CacheableResult") in the MCP 2026-07-28 RC:
@@ -93,29 +86,6 @@ export const SERVER_INSTRUCTIONS = [
 // filesystem access is needed at runtime and no build-time file copy is
 // required to serve the `apap://schema/protocol.cto` resource.
 export const PROTOCOL_CTO = Buffer.from(MODEL, 'base64').toString('utf-8');
-
-/**
- * @param url The APAP REST endpoint to call.
- * @param options Optional fetch options such as method, headers, and request body.
- * @return The fetch response returned by the local APAP REST API.
- * @details Builds a JSON-based request to the local REST API and attaches the
- * optional static authorization header from `APAP_API_AUTH_HEADER` when it is configured.
- */
-async function makeApiRequest(url: string, options: RequestInit = {}) {
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...(options.headers as Record<string, string> || {}),
-    };
-
-    if (API_AUTH_HEADER) {
-        headers['Authorization'] = API_AUTH_HEADER;
-    }
-
-    return fetch(url, {
-        ...options,
-        headers,
-    });
-}
 
 // Parses `{ limit, offset }` from RFC 6570 form-style template variables into
 // safe integers for the paged resource callbacks (#217). Non-numeric, partial,
