@@ -116,7 +116,7 @@ async function main() {
       metadata: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
         runtime: accordproject.runtime || 'typescript',
-        template: accordproject.template || 'clause',
+        template: accordproject.template || 'contract',
         cicero: accordproject.cicero || '^0.25.0'
       },
       logo: null,
