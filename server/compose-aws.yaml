@@ -15,6 +15,16 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DATABASE: ${POSTGRES_DATABASE:-postgres}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      AUTH_ADAPTER: ${AUTH_ADAPTER}
+      A2A_JWT_SECRET: ${A2A_JWT_SECRET:-}
+      A2A_JWT_ISSUER: ${A2A_JWT_ISSUER:-}
+      A2A_JWT_AUDIENCE: ${A2A_JWT_AUDIENCE:-}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
   nginx:
     image: nginx:latest
     container_name: nginx
