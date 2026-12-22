@@ -112,3 +112,107 @@ describe('Agreement JSON scalar normalization', () => {
         expect(nullBodyResult.success).toBe(false);
     });
 });
+
+describe('Template sampleRequest JSON scalar normalization', () => {
+    const uri = 'apap://templates/1';
+
+    const createTemplateModelManager = () => {
+        const modelManager = new ModelManager({ addMetamodel: true });
+        modelManager.addCTOModel(
+            'namespace org.accordproject.protocol@1.0.0\nscalar JSON extends String\nconcept Template { o String uri o JSON sampleRequest optional }',
+            'template.cto'
+        );
+        return modelManager;
+    };
+
+    it('stringifies object sampleRequest once', async () => {
+        const modelManager = createTemplateModelManager();
+        const body: Record<string, unknown> = {
+            uri,
+            sampleRequest: { name: 'Ada', nested: { active: true } }
+        };
+
+        const result = await concertoValidation('Template', body, modelManager);
+
+        expect(result.success).toBe(true);
+        expect(body.sampleRequest).toBe('{"name":"Ada","nested":{"active":true}}');
+        expect(result.data).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            uri,
+            sampleRequest: '{"name":"Ada","nested":{"active":true}}'
+        });
+    });
+
+    it('stringifies array sampleRequest once', async () => {
+        const modelManager = createTemplateModelManager();
+        const body: Record<string, unknown> = {
+            uri,
+            sampleRequest: [{ line: 1 }, { line: 2 }]
+        };
+
+        const result = await concertoValidation('Template', body, modelManager);
+
+        expect(result.success).toBe(true);
+        expect(body.sampleRequest).toBe('[{"line":1},{"line":2}]');
+        expect(result.data).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            uri,
+            sampleRequest: '[{"line":1},{"line":2}]'
+        });
+    });
+
+    it('preserves a valid JSON string without double-encoding', async () => {
+        const modelManager = createTemplateModelManager();
+        const sampleRequest = '{"name":"Ada"}';
+        const body: Record<string, unknown> = { uri, sampleRequest };
+
+        const result = await concertoValidation('Template', body, modelManager);
+
+        expect(result.success).toBe(true);
+        expect(body.sampleRequest).toBe(sampleRequest);
+        expect(result.data).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            uri,
+            sampleRequest
+        });
+    });
+
+    it('preserves legacy non-JSON string sampleRequest values', async () => {
+        const modelManager = createTemplateModelManager();
+        const sampleRequest = 'legacy sample text';
+        const body: Record<string, unknown> = { uri, sampleRequest };
+
+        const result = await concertoValidation('Template', body, modelManager);
+
+        expect(result.success).toBe(true);
+        expect(body.sampleRequest).toBe(sampleRequest);
+        expect(result.data).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            uri,
+            sampleRequest
+        });
+    });
+
+    it('leaves null and undefined sampleRequest unchanged', async () => {
+        const modelManager = createTemplateModelManager();
+
+        const nullBody: Record<string, unknown> = { uri, sampleRequest: null };
+        const nullResult = await concertoValidation('Template', nullBody, modelManager);
+        expect(nullResult.success).toBe(true);
+        expect(nullBody.sampleRequest).toBeNull();
+
+        const absentBody: Record<string, unknown> = { uri };
+        const absentResult = await concertoValidation('Template', absentBody, modelManager);
+        expect(absentResult.success).toBe(true);
+        expect(absentBody).not.toHaveProperty('sampleRequest');
+    });
+
+    it('still rejects a non-object body', async () => {
+        const modelManager = createTemplateModelManager();
+
+        const result = await concertoValidation('Template', null, modelManager);
+
+        expect(result.success).toBe(false);
+    });
+});
+

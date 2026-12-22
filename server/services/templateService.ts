@@ -167,7 +167,9 @@ export async function createTemplate(
 
 /**
  * Validates a fully extracted Template row against the published protocol
- * model before it is persisted.
+ * model before it is persisted. It also normalizes a non-string `sampleRequest`
+ * (archive package.json may carry an object) into the JSON scalar form stored by
+ * the CRUD paths.
  *
  * `extractTemplateForDatabase` feeds the archive-upload and external-fetch
  * paths, which bypass `crud.ts`'s Zod + Concerto `validateBody` step. Without
@@ -185,6 +187,12 @@ export async function assertTemplateRowIsValid(data: TemplateInsert): Promise<vo
         throw new InvalidPayloadError('Template content does not satisfy the Template schema', {
             errors: validation.error?.errors ?? [],
         });
+    }
+    // Archive package.json can supply sampleRequest as an object. Persist the
+    // normalized JSON string so stored rows match PUT payloads and immutable
+    // content comparisons.
+    if (content.sampleRequest !== null && content.sampleRequest !== undefined && typeof content.sampleRequest !== 'string') {
+        (data as Record<string, unknown>).sampleRequest = validation.data?.sampleRequest;
     }
 }
 
