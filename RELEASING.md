@@ -120,7 +120,7 @@ The image is built from `server/Dockerfile` for these platforms:
 
 
 
-The workflow uses GitHub Actions and `GITHUB\_TOKEN` to authenticate with GitHub Container Registry.
+The workflow uses GitHub Actions and `GITHUB_TOKEN` to authenticate with GitHub Container Registry.
 
 
 
@@ -156,7 +156,7 @@ After publishing a GitHub Release:
 
 1. Open the repository's Actions tab.
 
-2. Locate the \*\*Publish\*\* workflow run triggered by the release.
+2. Locate the **Publish** workflow run triggered by the release.
 
 3. Confirm that the Docker build and push job completes successfully.
 
