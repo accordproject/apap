@@ -9,6 +9,10 @@ import { assertAllowedUrl } from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
 import { InvalidPayloadError } from '../services/errors';
 import { sharedModelToConcerto } from './concertoSerialization';
+import {
+    assertSharedModelContentImmutable,
+    assertSharedModelNotInUse,
+} from '../services/sharedModelService';
 
 const router = express.Router();
 
@@ -101,6 +105,8 @@ const crudRouter = buildCrudRouter({
     table: SharedModel,
     typeName: 'SharedModel',
     validateBody: { schema: SharedModelInsertSchema as any, custom: (body) => concertoValidation('SharedModel', body) },
+    guardUpdate: (existing, body) => assertSharedModelContentImmutable(existing, body),
+    guardDelete: (existing, db) => assertSharedModelNotInUse(existing, db),
     transformResponse: sharedModelToConcerto,
 });
 
