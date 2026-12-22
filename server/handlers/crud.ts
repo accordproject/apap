@@ -710,34 +710,39 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     return res.status(400).json({ error: 'Missing request body' });
                 }
 
-                // Add organization to the request body
-                req.body = {
-                    ...req.body,
-                    organization: res.locals.orgId
-                };
+                const rawBody = req.body;
+                let validatedBody: any = rawBody;
 
-                // Validate body if schema provided
+                // Validate body if schema provided without overwriting rawBody yet,
+                // so Stage 2 (Concerto custom validation) still sees `$class` and
+                // any unrecognized keys that Zod's default strip mode drops.
                 if (validateBody?.schema) {
-                    const result = validateBody.schema.safeParse(req.body);
+                    const result = validateBody.schema.safeParse(rawBody);
                     if (!result.success) {
                         return res.status(400).json({ 
                             error: 'Invalid request body',
                             details: result.error.issues 
                         });
                     }
-                    req.body = result.data;  // Use validated data
+                    validatedBody = result.data;
                 }
 
                 if (validateBody?.custom) {
-                    const result = await validateBody.custom(req.body, res.locals.db);
+                    const result = await validateBody.custom(rawBody, res.locals.db);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: result.error.errors
                         });
                     }
-                    req.body = result.data;  // Use validated data
+                    validatedBody = result.data;
                 }
+
+                // Attach organization after validation so synthetic fields never
+                // interfere with Concerto's strict property checks.
+                req.body = res.locals.orgId !== undefined
+                    ? { ...validatedBody, organization: res.locals.orgId }
+                    : validatedBody;
 
                 if (transformRequest) {
                     req.body = transformRequest(req);
@@ -811,34 +816,39 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     });
                 }
 
-                req.body = {
-                    ...req.body,
-                    organization: res.locals.orgId
-                };
+                const rawBody = req.body;
+                let validatedBody: any = rawBody;
 
-                // Run schema validation independently
+                // Run schema validation without stripping keys before custom
+                // validation, so Concerto still sees `$class` and unknown fields.
                 if (validateBody?.schema) {
-                    const result = validateBody.schema.safeParse(req.body);
+                    const result = validateBody.schema.safeParse(rawBody);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: result.error.issues
                         });
                     }
-                    req.body = result.data;
+                    validatedBody = result.data;
                 }
 
                 // Run custom validation independently (not nested inside schema check)
                 if (validateBody?.custom) {
-                    const customResult = await validateBody.custom(req.body, res.locals.db);
+                    const customResult = await validateBody.custom(rawBody, res.locals.db);
                     if (!customResult.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: customResult.error.errors
                         });
                     }
-                    req.body = customResult.data;
+                    validatedBody = customResult.data;
                 }
+
+                // Attach organization after validation so synthetic fields never
+                // interfere with Concerto's strict property checks.
+                req.body = res.locals.orgId !== undefined
+                    ? { ...validatedBody, organization: res.locals.orgId }
+                    : validatedBody;
 
                 if (transformRequest) {
                     req.body = transformRequest(req);
