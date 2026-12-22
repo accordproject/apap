@@ -57,7 +57,7 @@ npm run drizzle-gen     # regen db/schema.ts from ../model/protocol.cto
 npx drizzle-kit push    # apply to the running Postgres
 ```
 
-For migrations rather than push: `npm run db:generate` then `npm run db:migrate`. `npm run db:migrateprod` uses the same Drizzle config and `POSTGRES_URL` (or `POSTGRES_*`) environment variables for production.
+For migrations rather than push: `npm run db:generate` then `npm run db:migrate`. `npm run db:migrateprod` runs the generated migration script for production, using `DATABASE_URL` and applying migrations from `./.drizzle/migrations`; use `DEV_DATABASE_URL` for non-production runs.
 
 ## Architecture invariants the RI relies on
 
