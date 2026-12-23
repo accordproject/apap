@@ -1570,8 +1570,8 @@ describe('MCP Handler', () => {
 
             expect(toolNames).toContain('convert-agreement-to-format');
             expect(toolNames).toContain('trigger-agreement');
-            expect(toolNames).toContain('getTemplate');
-            expect(toolNames).toContain('getAgreement');
+            expect(toolNames).toContain('get-template');
+            expect(toolNames).toContain('get-agreement');
         });
 
         it('advertises read-only and idempotent annotations on read-only tools', async () => {
@@ -1583,7 +1583,7 @@ describe('MCP Handler', () => {
                 openWorldHint: false,
             };
 
-            for (const name of ['convert-agreement-to-format', 'getTemplate', 'getAgreement']) {
+            for (const name of ['convert-agreement-to-format', 'get-template', 'get-agreement']) {
                 const tool = result.tools.find(t => t.name === name);
                 expect(tool?.annotations).toEqual(expectedAnnotations);
             }
@@ -1607,12 +1607,12 @@ describe('MCP Handler', () => {
             expect(Array.isArray(result.resources)).toBe(true);
         });
 
-        it('executes getTemplate tool correctly', async () => {
+        it('executes get-template tool correctly', async () => {
             const mockTemplate = { id: 1, uri: 'test://template/1', author: 'Test Author' };
             mockDb._setReturn([mockTemplate]);
 
             const result = await client.callTool({
-                name: 'getTemplate',
+                name: 'get-template',
                 arguments: { templateId: '1' }
             });
 
@@ -1624,12 +1624,12 @@ describe('MCP Handler', () => {
             expect(parsed.$identifier).toBe('test://template/1');
         });
 
-        it('executes getAgreement tool correctly', async () => {
+        it('executes get-agreement tool correctly', async () => {
             const mockAgreement = { id: 2, uri: 'test://agreement/2', agreementStatus: 'active', data: { foo: 'bar' } };
             mockDb._setReturn([mockAgreement]);
 
             const result = await client.callTool({
-                name: 'getAgreement',
+                name: 'get-agreement',
                 arguments: { agreementId: '2' }
             });
 
@@ -1884,9 +1884,9 @@ describe('MCP Handler', () => {
         describe('identifier validation guards (tools and resources)', () => {
             const invalidIds = ['abc', '1abc', 'true', '0', '-1', '2147483648', '99999999999'];
 
-            it.each(invalidIds)('getTemplate tool rejects invalid identifier %j with INVALID_IDENTIFIER', async (templateId) => {
+            it.each(invalidIds)('get-template tool rejects invalid identifier %j with INVALID_IDENTIFIER', async (templateId) => {
                 const result = await client.callTool({
-                    name: 'getTemplate',
+                    name: 'get-template',
                     arguments: { templateId },
                 });
 
@@ -1900,9 +1900,9 @@ describe('MCP Handler', () => {
                 expect(mockDb.select).not.toHaveBeenCalled();
             });
 
-            it.each(invalidIds)('getAgreement tool rejects invalid identifier %j with INVALID_IDENTIFIER', async (agreementId) => {
+            it.each(invalidIds)('get-agreement tool rejects invalid identifier %j with INVALID_IDENTIFIER', async (agreementId) => {
                 const result = await client.callTool({
-                    name: 'getAgreement',
+                    name: 'get-agreement',
                     arguments: { agreementId },
                 });
 
