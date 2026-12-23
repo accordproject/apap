@@ -1,9 +1,13 @@
 import express, { type RequestHandler, type Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import type { AgentCard, Message, SendMessageRequest, StreamResponse, Task } from '@a2a-js/sdk';
+import { UnsupportedOperationError } from '@a2a-js/sdk/errors';
 import {
     DefaultRequestHandler,
     InMemoryTaskStore,
+    type AgentExecutor,
     type ServerCallContext,
+    type TaskStore,
 } from '@a2a-js/sdk/server';
 import { agentCardHandler, jsonRpcHandler } from '@a2a-js/sdk/server/express';
 import type { Database } from '../db/client';
@@ -37,6 +41,54 @@ export function resolvePrincipalOwner(context: ServerCallContext): string {
     return JSON.stringify([principal.orgId ?? null, principal.sub]);
 }
 
+/**
+ * Rejects follow-up messages targeting an existing task before
+ * `DefaultRequestHandler` mutates `task.history`, reuses the active
+ * `ExecutionEventBus`, or runs a second concurrent `execute()` call that would
+ * settle the shared bus and drop the in-flight execution's artifacts.
+ *
+ * APAP A2A skills are single-turn and never pause in `INPUT_REQUIRED` or
+ * `AUTH_REQUIRED`; unknown `taskId` values still fall through to
+ * `DefaultRequestHandler` so it raises `TaskNotFoundError`.
+ */
+class SingleTurnRequestHandler extends DefaultRequestHandler {
+    private readonly store: TaskStore;
+
+    constructor(agentCard: AgentCard, taskStore: TaskStore, agentExecutor: AgentExecutor) {
+        super(agentCard, taskStore, agentExecutor);
+        this.store = taskStore;
+    }
+
+    private async assertNotExistingTask(
+        params: SendMessageRequest,
+        context: ServerCallContext,
+    ): Promise<void> {
+        const taskId = params.message?.taskId;
+        if (!taskId) return;
+        const existing = await this.store.load(taskId, context);
+        if (!existing) return;
+        throw new UnsupportedOperationError(
+            `Task ${taskId} does not accept follow-up messages; APAP A2A tasks are single-turn.`,
+        );
+    }
+
+    public override async sendMessage(
+        params: SendMessageRequest,
+        context: ServerCallContext,
+    ): Promise<Message | Task> {
+        await this.assertNotExistingTask(params, context);
+        return super.sendMessage(params, context);
+    }
+
+    public override async *sendMessageStream(
+        params: SendMessageRequest,
+        context: ServerCallContext,
+    ): AsyncGenerator<StreamResponse, void, undefined> {
+        await this.assertNotExistingTask(params, context);
+        yield* super.sendMessageStream(params, context);
+    }
+}
+
 export function createA2AComponents(
     db: Database,
     config: A2AConfig,
@@ -61,7 +113,7 @@ export function createA2AComponents(
     const service = overrides.service ?? new ApapA2AService();
     const executor = new ApapAgentExecutor(db, service);
     const taskStore = new InMemoryTaskStore(resolvePrincipalOwner);
-    const requestHandler = new DefaultRequestHandler(initialCard, taskStore, executor);
+    const requestHandler = new SingleTurnRequestHandler(initialCard, taskStore, executor);
 
     const router = express.Router();
     // Ahead of authentication so token verification is covered too. This is an
