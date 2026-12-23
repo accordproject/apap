@@ -332,4 +332,116 @@ describe('A2A Express integration', () => {
         // Untrusted forwarded headers are ignored, so this is the same bucket.
         expect((await send('203.0.113.2')).status).toBe(429);
     });
+
+    test('rejects follow-up SendMessage on an in-flight task without corrupting its execution or artifacts', async () => {
+        let resolveList!: (rows: Array<{ id: number; uri: string }>) => void;
+        const deferredList = new Promise<Array<{ id: number; uri: string }>>((resolve) => {
+            resolveList = resolve;
+        });
+        const service = new ApapA2AService({
+            listTemplates: async () => deferredList,
+        } as any);
+        const app = buildApp(new JwtAdapter(jwt), service);
+        const token = await bearer();
+
+        // Start a non-blocking task so execution #1 stays in flight.
+        const started = await request(app)
+            .post('/a2a')
+            .set('Authorization', token)
+            .set('A2A-Version', '1.0')
+            .send({
+                jsonrpc: '2.0',
+                id: 'req-inflight-1',
+                method: 'SendMessage',
+                params: {
+                    configuration: { returnImmediately: true },
+                    message: {
+                        messageId: 'msg-inflight-1',
+                        role: 'ROLE_USER',
+                        parts: [{ data: { skillId: 'list-templates', input: {} }, mediaType: 'application/json' }],
+                    },
+                },
+            });
+
+        expect(started.status).toBe(200);
+        const taskId = started.body.result.task.id;
+        const contextId = started.body.result.task.contextId;
+        expect(taskId).toBeTruthy();
+
+        // Send a second message targeting the same in-flight task with invalid input.
+        const reentry = await request(app)
+            .post('/a2a')
+            .set('Authorization', token)
+            .set('A2A-Version', '1.0')
+            .send({
+                jsonrpc: '2.0',
+                id: 'req-inflight-2',
+                method: 'SendMessage',
+                params: {
+                    message: {
+                        messageId: 'msg-inflight-2',
+                        taskId,
+                        contextId,
+                        role: 'ROLE_USER',
+                        parts: [{ data: { skillId: 'unknown-skill', input: {} }, mediaType: 'application/json' }],
+                    },
+                },
+            });
+
+        expect(reentry.status).toBe(200);
+        expect(reentry.body.result).toBeUndefined();
+        expect(reentry.body.error.code).toBeLessThan(0);
+        expect(reentry.body.error.message).toMatch(/single-turn/i);
+
+        // Complete execution #1 and allow the background event loop to settle.
+        resolveList([{ id: 42, uri: 'ap://demo@1.0.0' }]);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        const fetched = await request(app)
+            .post('/a2a')
+            .set('Authorization', token)
+            .set('A2A-Version', '1.0')
+            .send({
+                jsonrpc: '2.0',
+                id: 'get-inflight-1',
+                method: 'GetTask',
+                params: { id: taskId },
+            });
+
+        expect(fetched.status).toBe(200);
+        expect(fetched.body.result.status.state).toBe('TASK_STATE_COMPLETED');
+        expect(fetched.body.result.artifacts).toHaveLength(1);
+        expect(fetched.body.result.artifacts[0].parts[0].data).toEqual([
+            expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.Template',
+                uri: 'ap://demo@1.0.0',
+            }),
+        ]);
+    });
+
+    test('still returns task-not-found for SendMessage referencing an unknown taskId', async () => {
+        const app = buildApp();
+        const res = await request(app)
+            .post('/a2a')
+            .set('Authorization', await bearer())
+            .set('A2A-Version', '1.0')
+            .send({
+                jsonrpc: '2.0',
+                id: 'req-unknown-task',
+                method: 'SendMessage',
+                params: {
+                    message: {
+                        messageId: 'msg-unknown-task',
+                        taskId: 'nonexistent-task-id',
+                        role: 'ROLE_USER',
+                        parts: [{ data: { skillId: 'list-templates', input: {} }, mediaType: 'application/json' }],
+                    },
+                },
+            });
+
+        expect(res.status).toBe(200);
+        expect(res.body.result).toBeUndefined();
+        expect(res.body.error.code).toBeLessThan(0);
+        expect(res.body.error.message).toMatch(/Task not found/i);
+    });
 });
