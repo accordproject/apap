@@ -1,5 +1,8 @@
 import request from 'supertest';
 import express from 'express';
+import AdmZip from 'adm-zip';
+import { Template } from '@accordproject/cicero-core';
+import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import capabilitiesRouter, { SERVER_CAPABILITIES } from './capabilities';
 
 function buildApp() {
@@ -78,13 +81,24 @@ describe('GET /capabilities', () => {
         ]));
     });
 
-    it('advertises support for executing ES2015 template logic', async () => {
-        const res = await request(buildApp()).get('/capabilities').expect(200);
+    it('does not advertise ES2015 template logic, which template-engine cannot execute', async () => {
+        const zip = new AdmZip();
+        zip.addFile('package.json', Buffer.from(JSON.stringify({
+            name: 'js-logic',
+            version: '1.0.0',
+            accordproject: { template: 'clause', cicero: '^2.0.0', runtime: 'es6' },
+        })));
+        zip.addFile('model/model.cto', Buffer.from(
+            'namespace org.test.js@1.0.0\n@template\nconcept TemplateModel { o String name }',
+        ));
+        zip.addFile('text/grammar.tem.md', Buffer.from('Hello {{name}}.'));
+        zip.addFile('logic/logic.js', Buffer.from('class Logic extends TemplateLogic {}'));
+        const processor = new TemplateArchiveProcessor(await Template.fromArchive(zip.toBuffer()));
 
-        expect(res.body.features).toEqual(expect.arrayContaining([
-            'TEMPLATE_LOGIC',
-            'LOGIC_ES2015',
-        ]));
+        await expect(processor.compileLogic()).rejects.toThrow('Only TypeScript is supported');
+
+        const res = await request(buildApp()).get('/capabilities').expect(200);
+        expect(res.body.features).not.toContain('LOGIC_ES2015');
     });
 
     it('advertises stateful templates and agreement state', async () => {
