@@ -96,7 +96,7 @@ async function createLateDeliveryTemplate(): Promise<ApTemplate> {
         });
     }
     const buffer = zip.toBuffer();
-    return await ApTemplate.fromArchive(buffer);
+    return await ApTemplate.fromArchive(buffer, { offline: true });
 }
 
 function createMockDb() {
@@ -2247,7 +2247,7 @@ describe('Concerto MCP resource serialization (#258)', () => {
         await mm.updateExternalModels();
         const factory = new Factory(mm);
         concertoSerializer = new Serializer(factory, mm);
-    });
+    }, 30000);
 
     const validAgreementRow: Record<string, any> = {
         id: 42,
@@ -2362,7 +2362,7 @@ describe('Concerto MCP resource serialization (#258)', () => {
             validate: true,
         });
         expect(instance).toBeDefined();
-    });
+    }, 30000);
 
     it('templateToConcerto projects valid Concerto Template, omitting DB fields and nulls', () => {
         const payload = templateToConcerto(validTemplateRow as any);
