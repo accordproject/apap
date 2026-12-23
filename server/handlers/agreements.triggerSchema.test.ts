@@ -64,6 +64,20 @@ describe('GET /agreements/:id/trigger-schema', () => {
         expect(res.body.error.code).toBe('AGREEMENT_NOT_FOUND');
     });
 
+    it('accepts the agreement URI, percent-encoded, like trigger and convert', async () => {
+        const res = await request(appWith([agreement])).get(`/agreements/${encodeURIComponent(agreement.uri)}/trigger-schema`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.agreementId).toBe(7);
+        expect(res.body.requestTypes).toEqual([REQUEST]);
+    }, 60000);
+
+    it('returns 404 for a URI that matches no agreement', async () => {
+        const res = await request(appWith([])).get(`/agreements/${encodeURIComponent('test://agreement/missing')}/trigger-schema`);
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('AGREEMENT_NOT_FOUND');
+    });
+
     it.each(['abc', '0', '1.5', '2147483648'])('returns 400 for the invalid id %s', async (id) => {
         const res = await request(appWith([agreement])).get(`/agreements/${id}/trigger-schema`);
         expect(res.status).toBe(400);

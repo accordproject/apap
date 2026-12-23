@@ -10820,7 +10820,7 @@ func main() {
 
 *Get an agreement's trigger request schemas*
 
-Returns the request types to send to the agreement's trigger with a JSON Schema for each. Reading the schema does not change the agreement.
+Returns the request types to send to the agreement's trigger, with one JSON Schema document describing them. Reading the schema does not change the agreement.
 
 <h3 id="getagreementtriggerschema-parameters">Parameters</h3>
 

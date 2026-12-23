@@ -176,3 +176,107 @@ describe('getAgreementTriggerSchema', () => {
         }
     });
 });
+
+describe('getAgreementTriggerSchema with abstract nested types', () => {
+    const NS = 'org.example.items@1.0.0';
+    const ITEMS_MODEL = `namespace ${NS}
+
+import org.accordproject.contract@0.2.0.Clause from https://models.accordproject.org/accordproject/contract@0.2.0.cto
+import org.accordproject.runtime@0.2.0.{Request,Response,State} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto
+
+@template
+asset TemplateModel extends Clause {
+  o String label
+}
+
+abstract concept AbstractItem {
+  o Double amount
+}
+
+concept ConcreteItem extends AbstractItem {
+  o String name
+}
+
+transaction ItemsRequest extends Request {
+  o AbstractItem[] items
+}
+
+transaction ItemsResponse extends Response {
+  o Double total
+}
+
+asset ItemsState extends State {
+  o Integer count
+}
+`;
+    const ITEMS_LOGIC = `
+// @ts-ignore TemplateLogic is provided by the runtime
+class ItemsLogic extends TemplateLogic<any, any> {
+    async init(data: any): Promise<any> {
+        return { state: { $class: '${NS}.ItemsState', $identifier: data.$identifier, count: 0 } };
+    }
+    async trigger(data: any, request: any, state: any): Promise<any> {
+        const total = request.items.reduce((sum: number, item: any) => sum + item.amount, 0);
+        return { result: { $class: '${NS}.ItemsResponse', total }, state: { ...state, count: state.count + 1 }, events: [] };
+    }
+}
+export default ItemsLogic;
+`;
+    const agreementData = { $class: `${NS}.TemplateModel`, clauseId: 'items-1', $identifier: 'items-1', label: 'Box' };
+    let itemsRow: any;
+
+    beforeAll(() => {
+        // Reuse the fixture's local copies of the runtime and contract models so nothing is downloaded.
+        const sharedFiles = templateRow.templateModel.model.ctoFiles
+            .filter((file: any) => !file.contents.includes('namespace io.clause.latedeliveryandpenalty'));
+        itemsRow = {
+            ...templateRow,
+            id: 2,
+            uri: 'test://template/items',
+            hash: null,
+            templateModel: { model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                ctoFiles: [...sharedFiles, { filename: `${NS}.cto`, contents: ITEMS_MODEL }] } },
+            text: { templateText: 'Items for {{label}}.' },
+            logic: { codes: [{ id: 'logic/logic.ts', value: ITEMS_LOGIC }] },
+        };
+    });
+
+    async function itemsSchema(): Promise<any> {
+        const { db } = fakeDb([agreementRow({ template: 'resource:org.accordproject.protocol@1.0.0.Template#test%3A%2F%2Ftemplate%2Fitems' })], [itemsRow]);
+        return getAgreementTriggerSchema(context(db), 7);
+    }
+
+    async function runTrigger(request: any) {
+        const { templateFromDatabase } = await import('../handlers/templatebuilder');
+        const { TemplateArchiveProcessor } = await import('@accordproject/template-engine');
+        const processor = new TemplateArchiveProcessor(await templateFromDatabase(itemsRow));
+        const { state } = await processor.init(agreementData);
+        return processor.trigger(agreementData, request, state);
+    }
+
+    it('offers only the concrete subtype for an abstract array item', async () => {
+        const { requestTypes, schema } = await itemsSchema();
+        expect(requestTypes).toEqual([`${NS}.ItemsRequest`]);
+
+        const items = schema.definitions[`${NS}.ItemsRequest`].properties.items;
+        expect(items.type).toBe('array');
+        expect(items.items).toEqual({ $ref: `#/definitions/${NS}.ConcreteItem` });
+        expect(JSON.stringify(schema)).not.toContain(`"$ref":"#/definitions/${NS}.AbstractItem"`);
+    }, 60000);
+
+    it('describes a request that trigger accepts, and trigger still rejects the abstract type', async () => {
+        const { schema } = await itemsSchema();
+        const ref: string = schema.definitions[`${NS}.ItemsRequest`].properties.items.items.$ref;
+        const itemSchema = schema.definitions[ref.slice('#/definitions/'.length)];
+
+        const item: Record<string, unknown> = { $class: itemSchema.properties.$class.default };
+        for (const name of itemSchema.required.filter((n: string) => n !== '$class')) {
+            item[name] = itemSchema.properties[name].type === 'number' ? 2.5 : 'widget';
+        }
+        const result: any = await runTrigger({ $class: `${NS}.ItemsRequest`, items: [item, item] });
+        expect(result.result.total).toBe(5);
+
+        await expect(runTrigger({ $class: `${NS}.ItemsRequest`, items: [{ $class: `${NS}.AbstractItem`, amount: 1 }] }))
+            .rejects.toThrow();
+    }, 60000);
+});

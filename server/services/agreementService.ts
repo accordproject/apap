@@ -551,9 +551,9 @@ export async function convertAgreement(
  * Schema document whose `definitions` hold each type (`definitions[<$class>]`).
  * Uses the same template lookup as `triggerAgreement` and never writes.
  *
- * A type that another accepted type extends (e.g. the runtime's generic
- * `Request`) is left out: trigger accepts it, but the template logic needs
- * the subtype's fields.
+ * `requestTypes` is the list trigger validates against (see
+ * `mostSpecificRequestTypes`). Abstract types are dropped from `anyOf`
+ * alternatives, because Concerto cannot instantiate them.
  */
 export async function getAgreementTriggerSchema(
     context: PolicyContext,
@@ -563,15 +563,44 @@ export async function getAgreementTriggerSchema(
     const { apTemplate } = await resolveAgreementRuntime(context, agreementId);
     try {
         const modelManager = apTemplate.getModelManager();
-        const accepted = apTemplate.getRequestTypes() as string[];
-        const extended = new Set(accepted.flatMap((fqn) =>
-            modelManager.getType(fqn).getAllSuperTypeDeclarations().map((d: any) => d.getFullyQualifiedName())));
-        const requestTypes = accepted.filter((fqn) => !extended.has(fqn));
+        const requestTypes = mostSpecificRequestTypes(apTemplate, apTemplate.getRequestTypes());
         const schema = modelManager.accept(new CodeGen.JSONSchemaVisitor(), {});
+        const abstractTypes = new Set<string>(modelManager.getModelFiles()
+            .flatMap((file: any) => file.getAllDeclarations())
+            .filter((decl: any) => typeof decl.isAbstract === 'function' && decl.isAbstract())
+            .map((decl: any) => decl.getFullyQualifiedName()));
+        dropAbstractAlternatives(schema, abstractTypes);
         return { agreementId, requestTypes, schema };
     } catch (err) {
         throw new AgreementTriggerSchemaError(agreementId, err instanceof Error ? err.message : String(err));
     }
+}
+
+/**
+ * Removes `$ref`s to abstract types from every `anyOf` in a generated schema.
+ * A single remaining alternative replaces the `anyOf`. If every alternative is
+ * abstract, the `anyOf` is left as generated.
+ */
+function dropAbstractAlternatives(node: unknown, abstractTypes: Set<string>): void {
+    if (Array.isArray(node)) {
+        node.forEach((item) => dropAbstractAlternatives(item, abstractTypes));
+        return;
+    }
+    if (!node || typeof node !== 'object') return;
+    const obj = node as Record<string, any>;
+    if (Array.isArray(obj.anyOf)) {
+        const concrete = obj.anyOf.filter((alt: any) =>
+            !(typeof alt?.$ref === 'string' && abstractTypes.has(alt.$ref.slice(alt.$ref.lastIndexOf('/') + 1))));
+        if (concrete.length > 0 && concrete.length < obj.anyOf.length) {
+            if (concrete.length === 1) {
+                delete obj.anyOf;
+                Object.assign(obj, concrete[0]);
+            } else {
+                obj.anyOf = concrete;
+            }
+        }
+    }
+    Object.values(obj).forEach((value) => dropAbstractAlternatives(value, abstractTypes));
 }
 
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
