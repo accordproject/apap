@@ -250,6 +250,15 @@ function omitIfEmpty<T extends Record<string, unknown>>(obj: T): T | undefined {
     return Object.values(obj).some((value) => value !== undefined) ? obj : undefined;
 }
 
+function optionalHttpsUrl(value: string | undefined): string | undefined {
+    if (value === undefined) return undefined;
+    try {
+        return assertAbsoluteHttpsUrl(value, 'lcp');
+    } catch {
+        return undefined;
+    }
+}
+
 interface AdvisoryFields {
     acceptanceRequired: boolean;
     disputeResolution?: DisputeResolution;
@@ -268,14 +277,14 @@ export function advisoryLegalContextFromMetadata(metadata: unknown): AdvisoryFie
             jurisdiction: get('disputeResolution.jurisdiction'),
             contact: get('disputeResolution.contact'),
             clauseId: get('disputeResolution.clauseId'),
-            source: get('disputeResolution.source'),
-            catalog: get('disputeResolution.catalog'),
+            source: optionalHttpsUrl(get('disputeResolution.source')),
+            catalog: optionalHttpsUrl(get('disputeResolution.catalog')),
         }),
         contact: omitIfEmpty({
             legal: get('contact.legal'),
             technical: get('contact.technical'),
         }),
-        returns: get('returns'),
+        returns: optionalHttpsUrl(get('returns')),
     };
 }
 
