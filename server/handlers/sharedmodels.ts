@@ -7,7 +7,7 @@ import { FileDownloader } from '@accordproject/concerto-util';
 import { HttpModelRetriever } from './retrievers/HttpModelRetriever';
 import { assertAllowedUrl } from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
-import { InvalidPayloadError } from '../services/errors';
+import { InvalidPayloadError, ServiceError, ValidationError } from '../services/errors';
 import {
     assertSharedModelContentImmutable,
     assertSharedModelNotInUse,
@@ -58,6 +58,44 @@ export const getExternalImports = (modelFile: any): Record<string, string> => {
     return imports;
 };
 
+/**
+ * Compiles inline `ctoFiles` through Concerto's `ModelManager` and resolves any
+ * external `import` statements via `SecureFileLoader` (`assertAllowedUrl`), so
+ * invalid CTO syntax or disallowed external imports are rejected before persistence.
+ */
+async function validateInlineCtoFiles(ctoFiles: unknown[]): Promise<void> {
+    if (ctoFiles.length === 0) {
+        return;
+    }
+
+    const modelManager = new ModelManager({ addMetamodel: true });
+    try {
+        ctoFiles.forEach((entry: any, index: number) => {
+            const contents = typeof entry === 'string' ? entry : entry?.contents;
+            if (typeof contents !== 'string' || contents.trim().length === 0) {
+                throw new InvalidPayloadError('Each ctoFiles entry must contain non-empty CTO definitions', {
+                    index,
+                });
+            }
+            const filename = typeof entry === 'object' && entry !== null && typeof entry.filename === 'string' && entry.filename.trim()
+                ? entry.filename
+                : `model${index}.cto`;
+            modelManager.addCTOModel(contents, filename, true);
+        });
+
+        const fileDownloader = new FileDownloader(new SecureFileLoader(modelManager), getExternalImports);
+        await modelManager.updateExternalModels({}, fileDownloader);
+        modelManager.validateModelFiles();
+    } catch (error: any) {
+        if (error instanceof ServiceError) {
+            throw error;
+        }
+        throw new ValidationError('SharedModel CTO validation failed', {
+            errors: [{ message: error instanceof Error ? error.message : String(error) }],
+        });
+    }
+}
+
 router.post('/', asyncHandler(async (req, res, next) => {
     const uri: unknown = req.body?.uri;
     if (uri !== undefined && uri !== null && typeof uri !== 'string') {
@@ -90,12 +128,17 @@ router.post('/', asyncHandler(async (req, res, next) => {
                 ctoFiles: ctoFiles
             };
         } catch (error: any) {
+            if (error instanceof ServiceError) {
+                throw error;
+            }
             console.error(`[SharedModels Post Error]:`, error);
             return res.status(400).json({
                 error: 'Failed to fetch or parse external model safely.',
                 details: error.message
             });
         }
+    } else if (Array.isArray(req.body?.model?.ctoFiles)) {
+        await validateInlineCtoFiles(req.body.model.ctoFiles);
     }
 
     next();
