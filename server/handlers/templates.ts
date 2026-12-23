@@ -28,7 +28,11 @@ const router = express.Router();
  * const result = await templateValidation(req.body);
  * if (!result.success) return res.status(400).json(result.error);
  */
-async function templateValidation(body:any, db?: DbExecutor) : Promise<ValidationResult> {
+async function templateValidation(
+    body: any,
+    db?: DbExecutor,
+    method?: string
+): Promise<ValidationResult> {
     try {
         const result = await concertoValidation('Template', body);
 
@@ -43,10 +47,30 @@ async function templateValidation(body:any, db?: DbExecutor) : Promise<Validatio
             ? await templateFromDatabase(candidate, db)
             : await templateFromDatabase(candidate);
 
+        // Validate the declared model type only when creating a template.
+        // PUT requests retain their existing validation behaviour.
+        if (method === 'POST') {
+            const actualTypeName = template.getTemplateModel().getFullyQualifiedName();
+            const declaredTypeName = candidate.templateModel?.typeName;
+
+            if (declaredTypeName !== actualTypeName) {
+                return {
+                    success: false,
+                    error: {
+                        errors: [
+                            {
+                                message: `Template typeName "${declaredTypeName}" does not match the actual model type "${actualTypeName}".`
+                            }
+                        ]
+                    }
+                };
+            }
+        }
+
         return {
             success: true,
             data: result.data
-        }
+        };
     }
     catch (err: any) {
         if (err instanceof ServiceError) {
@@ -62,8 +86,7 @@ async function templateValidation(body:any, db?: DbExecutor) : Promise<Validatio
                     }
                 ]
             }
-
-        }
+        };
     }
 }
 
@@ -72,7 +95,10 @@ const crudRouter = buildCrudRouter({
     typeName: 'Template',
     // ponytail: cast TemplateInsertSchema to any due to zod v3 -> v4 upgrade
     // depth-instantiation issue with drizzle-zod. Runtime unaffected.
-    validateBody: { schema: TemplateInsertSchema as any, custom: (body, db) => templateValidation(body, db) },
+    validateBody: {
+    schema: TemplateInsertSchema as any,
+    custom: (body, db, method) => templateValidation(body, db, method)
+},
     // Templates are content-addressed (by `hash`, for auto-fetched ones) or
     // cited by `uri` (for directly-posted ones) — either way a template's
     // content is not supposed to change after creation. A new version is a
