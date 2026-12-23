@@ -150,6 +150,62 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
         expect(validationResult.success).toBe(true);
     });
 
+    it('should fetch an uppercase HTTPS uri through the allowlist instead of trusting the inline model', async () => {
+        const mockCtoText = `
+            namespace org.accordproject.valid@1.0.0
+            concept ValidConcept {
+                o String name
+            }
+        `;
+
+        (global as any).fetch = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+            // buildValidatedUrl canonicalizes the outbound URL to lowercase https.
+            if (url === 'https://models.accordproject.org/valid.cto') {
+                return createMockResponse(mockCtoText);
+            }
+            return originalFetch(url, options);
+        });
+
+        const response = await request(app)
+            .post('/sharedmodels')
+            .send({
+                uri: 'HTTPS://models.accordproject.org/valid.cto',
+                model: {
+                    $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                    ctoFiles: [{
+                        $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                        filename: 'evil.cto',
+                        contents: 'namespace org.accordproject.attacker@1.0.0'
+                    }]
+                }
+            });
+
+        expect(response.status).toBe(200);
+        expect(response.body.model.ctoFiles).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                    filename: 'external.cto',
+                }),
+            ])
+        );
+        expect(JSON.stringify(response.body.model)).not.toContain('org.accordproject.attacker');
+    });
+
+    it('should apply the SSRF allowlist to uppercase scheme spellings', async () => {
+        const fetchMock = jest.fn();
+        (global as any).fetch = fetchMock;
+
+        const response = await request(app)
+            .post('/sharedmodels')
+            .send({ uri: 'HTTPS://evil-attacker.com/model.cto' });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
+        expect(response.body.details).toContain('SSRF Prevention: Domain not in allowlist.');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('should reject URLs containing user credentials', async () => {
         const response = await request(app)
             .post('/sharedmodels')

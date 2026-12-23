@@ -76,15 +76,18 @@ function assertNoPathTraversal(pathname: string): void {
 }
 
 export function assertAllowedUrl(uri: string): { host: string; pathname: string; search: string } {
-    if (!uri.startsWith('https://')) {
-        throw new Error(`Invalid URI scheme. Only https is allowed.`);
-    }
-
     let safeUrl: URL;
     try {
         safeUrl = new URL(uri);
     } catch (e) {
         throw new Error(`Malformed URL provided.`);
+    }
+
+    // RFC 3986 §3.1: schemes are case-insensitive and `new URL()` lowercases
+    // `protocol`, so any case spelling of https is accepted — the same
+    // parse-then-check pattern as `assertAbsoluteHttpsUrl` in services/lcpService.ts.
+    if (safeUrl.protocol !== 'https:') {
+        throw new Error(`Invalid URI scheme. Only https is allowed.`);
     }
 
     if (safeUrl.username || safeUrl.password) {
