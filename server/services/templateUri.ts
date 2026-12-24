@@ -16,7 +16,7 @@ import { eq, inArray, type AnyColumn, type SQL } from 'drizzle-orm';
 
 export const TEMPLATE_RELATIONSHIP_PREFIX = 'resource:org.accordproject.protocol@1.0.0.Template#';
 export const SHARED_MODEL_RELATIONSHIP_PREFIX = 'resource:org.accordproject.protocol@1.0.0.SharedModel#';
-const BARE_TEMPLATE_SCHEME = /^(?:https?|ap):\/\//;
+const BARE_TEMPLATE_SCHEME = /^(?:https?|ap):\/\//i;
 
 /**
  * Unwraps a Concerto relationship (`resource:{type}#{identifier}`) back to the
@@ -34,15 +34,28 @@ export function templateUriFromReference<T extends string | null | undefined>(re
     }
 }
 
+function normalizeRelationshipReference(reference: string, relationshipPrefix: string): string {
+    if (reference.startsWith('resource:')) return reference;
+    if (!BARE_TEMPLATE_SCHEME.test(reference)) return reference;
+    return `${relationshipPrefix}${encodeURIComponent(reference)}`;
+}
+
 /**
  * Normalizes bare `http(s)://` and `ap://` template references into a Concerto
  * `resource:org.accordproject.protocol@1.0.0.Template#...` relationship URI.
  * Values that are already `resource:` references (or other schemes) are left unchanged.
  */
 export function normalizeAgreementTemplateReference(reference: string): string {
-    if (reference.startsWith('resource:')) return reference;
-    if (!BARE_TEMPLATE_SCHEME.test(reference)) return reference;
-    return `${TEMPLATE_RELATIONSHIP_PREFIX}${encodeURIComponent(reference)}`;
+    return normalizeRelationshipReference(reference, TEMPLATE_RELATIONSHIP_PREFIX);
+}
+
+/**
+ * Normalizes bare `http(s)://` and `ap://` SharedModel references into a Concerto
+ * `resource:org.accordproject.protocol@1.0.0.SharedModel#...` relationship URI.
+ * Values that are already `resource:` references (or other schemes) are left unchanged.
+ */
+export function normalizeSharedModelReference(reference: string): string {
+    return normalizeRelationshipReference(reference, SHARED_MODEL_RELATIONSHIP_PREFIX);
 }
 
 function buildUriCandidates(

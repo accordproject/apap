@@ -14,9 +14,38 @@ import { InvalidPayloadError, ServiceError } from '../services/errors';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
 import { templateToConcerto } from './concertoSerialization';
-import { templateNeedsSharedModel } from '../services/templateUri';
+import { templateNeedsSharedModel, normalizeSharedModelReference } from '../services/templateUri';
 
 const router = express.Router();
+
+/**
+ * Rewrites bare `http(s)://` and `ap://` `templateModel.sharedModel` references
+ * into Concerto `resource:org.accordproject.protocol@1.0.0.SharedModel#...`
+ * relationship URIs before Concerto validation runs.
+ */
+export function normalizeTemplateBodyReferences(body: any): any {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return body;
+    }
+    const templateModel = body.templateModel;
+    if (!templateModel || typeof templateModel !== 'object' || Array.isArray(templateModel)) {
+        return body;
+    }
+    if (typeof templateModel.sharedModel !== 'string') {
+        return body;
+    }
+    const normalizedSharedModel = normalizeSharedModelReference(templateModel.sharedModel);
+    if (normalizedSharedModel === templateModel.sharedModel) {
+        return body;
+    }
+    return {
+        ...body,
+        templateModel: {
+            ...templateModel,
+            sharedModel: normalizedSharedModel,
+        },
+    };
+}
 
 /**
  * Validates a template body against the Concerto schema and Cicero template compiler.
@@ -30,7 +59,8 @@ const router = express.Router();
  */
 async function templateValidation(body:any, db?: DbExecutor) : Promise<ValidationResult> {
     try {
-        const result = await concertoValidation('Template', body);
+        const normalizedBody = normalizeTemplateBodyReferences(body);
+        const result = await concertoValidation('Template', normalizedBody);
 
         // Return validation errors before attempting deserialization,
         // otherwise templateFromDatabase can throw and mask the real failure.
@@ -38,7 +68,7 @@ async function templateValidation(body:any, db?: DbExecutor) : Promise<Validatio
             return result;
         }
 
-        const candidate = result.data ?? body;
+        const candidate = result.data ?? normalizedBody;
         const template = templateNeedsSharedModel(candidate) && db
             ? await templateFromDatabase(candidate, db)
             : await templateFromDatabase(candidate);

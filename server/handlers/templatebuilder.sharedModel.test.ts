@@ -19,7 +19,7 @@ import fs from 'fs';
 import path from 'path';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
-import templatesRouter from './templates';
+import templatesRouter, { normalizeTemplateBodyReferences } from './templates';
 import agreementsRouter from './agreements';
 import { templateFromDatabase } from './templatebuilder';
 import { SharedModel, Template, Agreement } from '../db/schema';
@@ -28,6 +28,7 @@ import { createLegacyPolicyContext } from '../services/policy';
 import { InvalidPayloadError, ValidationError } from '../services/errors';
 import {
     SHARED_MODEL_RELATIONSHIP_PREFIX,
+    normalizeSharedModelReference,
     sharedModelUriCandidates,
     templateNeedsSharedModel,
 } from '../services/templateUri';
@@ -108,6 +109,36 @@ describe('SharedModel helpers & templateFromDatabase', () => {
         expect(templateNeedsSharedModel({ templateModel: { sharedModel: '   ' } })).toBe(false);
         expect(templateNeedsSharedModel({ templateModel: { sharedModel: `${SHARED_MODEL_RELATIONSHIP_PREFIX}sm-1` } })).toBe(true);
         expect(templateNeedsSharedModel({ templateModel: { model: {}, sharedModel: `${SHARED_MODEL_RELATIONSHIP_PREFIX}sm-1` } })).toBe(false);
+    });
+
+    it('normalizes bare http(s):// and ap:// SharedModel references without mutating the caller body', () => {
+        expect(normalizeSharedModelReference('https://models.accordproject.org/clause.cto')).toBe(
+            `${SHARED_MODEL_RELATIONSHIP_PREFIX}${encodeURIComponent('https://models.accordproject.org/clause.cto')}`,
+        );
+        expect(normalizeSharedModelReference('HTTPS://models.accordproject.org/clause.cto')).toBe(
+            `${SHARED_MODEL_RELATIONSHIP_PREFIX}${encodeURIComponent('HTTPS://models.accordproject.org/clause.cto')}`,
+        );
+        expect(normalizeSharedModelReference('ap://shared@1.0.0#abc')).toBe(
+            `${SHARED_MODEL_RELATIONSHIP_PREFIX}${encodeURIComponent('ap://shared@1.0.0#abc')}`,
+        );
+        expect(normalizeSharedModelReference('sm-1')).toBe('sm-1');
+        expect(normalizeSharedModelReference('ftp://example.com/m.cto')).toBe('ftp://example.com/m.cto');
+        expect(normalizeSharedModelReference(`${SHARED_MODEL_RELATIONSHIP_PREFIX}sm-1`))
+            .toBe(`${SHARED_MODEL_RELATIONSHIP_PREFIX}sm-1`);
+
+        const body = { templateModel: { typeName: 'org.ex.A', sharedModel: 'https://models.accordproject.org/a.cto' } };
+        const normalized = normalizeTemplateBodyReferences(body);
+        expect(normalized.templateModel.sharedModel).toBe(
+            `${SHARED_MODEL_RELATIONSHIP_PREFIX}${encodeURIComponent('https://models.accordproject.org/a.cto')}`,
+        );
+        expect(body.templateModel.sharedModel).toBe('https://models.accordproject.org/a.cto');
+
+        const unchanged = { templateModel: { typeName: 'org.ex.A', sharedModel: 'sm-1' } };
+        expect(normalizeTemplateBodyReferences(unchanged)).toBe(unchanged);
+        expect(normalizeTemplateBodyReferences(null)).toBeNull();
+        expect(normalizeTemplateBodyReferences({ templateModel: { sharedModel: 123 } })).toEqual({
+            templateModel: { sharedModel: 123 },
+        });
     });
 
     it('resolves SharedModel from dbExecutor (priority order + percent-encoded URI) and prefers inline model', async () => {
@@ -367,5 +398,79 @@ describe('HTTP routes with SharedModel-linked templates', () => {
         const convOrphan = await request(app).get('/agreements/1/convert/html');
         expect(convOrphan.status).toBe(404);
         expect(convOrphan.body.error.code).toBe('SHARED_MODEL_NOT_FOUND');
+    });
+
+    it('accepts bare https:// and ap:// SharedModel URLs on POST/PUT /templates and convert', async () => {
+        const httpsUri = 'https://models.accordproject.org/clause.cto';
+        const apUri = 'ap://shared-clause@1.0.0#abc123';
+        const db = createMockDb({
+            sharedModels: [
+                {
+                    id: 1,
+                    uri: httpsUri,
+                    model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: modelCtoFiles },
+                },
+                {
+                    id: 2,
+                    uri: apUri,
+                    model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: modelCtoFiles },
+                },
+            ],
+        });
+        const app = buildApp(db);
+
+        const basePayload = {
+            uri: 'ap://bare-https-sm@1.0.0',
+            author: 'Accord Project',
+            version: '1.0.0',
+            license: 'Apache-2.0',
+            metadata: { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
+            templateModel: {
+                typeName: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                sharedModel: httpsUri,
+            },
+            text: { templateText },
+        };
+
+        const postHttps = await request(app).post('/templates').send(basePayload);
+        expect(postHttps.status).toBe(200);
+        expect(postHttps.body.templateModel.sharedModel).toBe(`${SHARED_MODEL_RELATIONSHIP_PREFIX}${httpsUri}`);
+
+        const postAp = await request(app).post('/templates').send({
+            ...basePayload,
+            uri: 'ap://bare-ap-sm@1.0.0',
+            templateModel: { typeName: basePayload.templateModel.typeName, sharedModel: apUri },
+        });
+        expect(postAp.status).toBe(200);
+
+        const putNoop = await request(app).put('/templates/1').send(basePayload);
+        expect(putNoop.status).toBe(200);
+
+        const putChanged = await request(app).put('/templates/1').send({
+            ...basePayload,
+            templateModel: { typeName: basePayload.templateModel.typeName, sharedModel: apUri },
+        });
+        expect(putChanged.status).toBe(409);
+        expect(putChanged.body.error.code).toBe('TEMPLATE_IMMUTABLE');
+
+        const postMissing = await request(app).post('/templates').send({
+            ...basePayload,
+            uri: 'ap://missing-https-sm@1.0.0',
+            templateModel: { typeName: basePayload.templateModel.typeName, sharedModel: 'https://models.accordproject.org/missing.cto' },
+        });
+        expect(postMissing.status).toBe(404);
+        expect(postMissing.body.error.code).toBe('SHARED_MODEL_NOT_FOUND');
+
+        const agRes = await request(app).post('/agreements').send({
+            uri: 'ag-bare-sm-1',
+            template: 'ap://bare-https-sm@1.0.0',
+            agreementStatus: 'DRAFT',
+            data: agreementData,
+        });
+        expect(agRes.status).toBe(200);
+
+        const convRes = await request(app).get('/agreements/1/convert/html');
+        expect(convRes.status).toBe(200);
+        expect(convRes.text).toContain('Late Delivery and Penalty');
     });
 });
