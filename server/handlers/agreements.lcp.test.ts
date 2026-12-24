@@ -290,16 +290,33 @@ describe('GET /agreements/:id Link headers', () => {
         );
     });
 
-    it('advertises the links on an agreement fetched by its URI, keeping the encoded URI', async () => {
-        const encodedUri = encodeURIComponent('apap://agreements/7');
-        const app = buildApp(crudMockDb([{ id: 7, uri: 'apap://agreements/7' }]));
+    it.each([
+        'apap://agreements/7',
+        'resource:org.accordproject.protocol@1.0.0.Agreement#1',
+    ])('advertises Link headers for URI-addressed GET /:id (%s)', async (uri) => {
+        const encoded = encodeURIComponent(uri);
+        const app = buildApp(crudMockDb([{ id: 7, uri, agreementStatus: 'DRAFT', data: {} }]));
 
-        const res = await request(app).get(`/agreements/${encodedUri}`);
+        const res = await request(app).get(`/agreements/${encoded}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
+        expect(res.headers['link']).toBe(
+            `</agreements/${encoded}/legal-context>; rel="legal-context", ` +
+                `</agreements/${encoded}/terms>; rel="terms-of-service"`,
+        );
+    });
+
+    it('re-encodes special delimiters inside URI identifiers in Link headers', async () => {
+        const uri = 'apap://agreements/1>inject;rel=other';
+        const encoded = encodeURIComponent(uri);
+        const app = buildApp(crudMockDb([{ id: 1, uri, agreementStatus: 'DRAFT', data: {} }]));
+
+        const res = await request(app).get(`/agreements/${encoded}`);
 
         expect(res.status).toBe(200);
         expect(res.headers['link']).toBe(
-            `</agreements/${encodedUri}/legal-context>; rel="legal-context", ` +
-                `</agreements/${encodedUri}/terms>; rel="terms-of-service"`,
+            `</agreements/${encoded}/legal-context>; rel="legal-context", </agreements/${encoded}/terms>; rel="terms-of-service"`,
         );
     });
 
@@ -312,14 +329,32 @@ describe('GET /agreements/:id Link headers', () => {
         expect(res.headers['link']).toBeUndefined();
     });
 
-    it('does not set a Link header when the identifier is neither an id nor a URI', async () => {
+    it('does not set a Link header on URI-addressed nested sub-routes', async () => {
+        mockedGetAgreementTerms.mockResolvedValue({
+            body: 'x',
+            atrHash: `0x${'b'.repeat(64)}`,
+            contentType: 'text/markdown; charset=utf-8',
+        });
+        const encoded = encodeURIComponent('apap://agreements/1');
         const app = buildApp(crudMockDb([{ id: 1 }]));
 
-        const res = await request(app).get('/agreements/not-an-identifier');
+        const res = await request(app).get(`/agreements/${encoded}/terms`);
 
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(200);
         expect(res.headers['link']).toBeUndefined();
     });
+
+    it.each(['not-an-identifier', '%ZZ'])(
+        'does not set a Link header when the identifier is neither an id nor a valid URI (%s)',
+        async (rawId) => {
+            const app = buildApp(crudMockDb([{ id: 1 }]));
+
+            const res = await request(app).get(`/agreements/${rawId}`);
+
+            expect(res.status).toBe(400);
+            expect(res.headers['link']).toBeUndefined();
+        },
+    );
 
     it('advertises a legal-context link that resolves for a URI-addressed agreement', async () => {
         mockedBuildAgreementLegalContext.mockResolvedValue({

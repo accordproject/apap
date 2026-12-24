@@ -311,28 +311,55 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
     res.json(legalContext);
 }));
 
+/**
+ * Extracts and validates the single-segment `:id` identifier from a `GET /:id`
+ * path so LCP `Link` headers cover both numeric IDs and percent-encoded URIs.
+ * Returns the canonical URL-encoded segment, or `undefined` for non-item paths
+ * or invalid identifiers.
+ */
+function extractAgreementLinkIdentifier(reqPath: string): string | undefined {
+    const match = /^\/([^/]+)\/?$/.exec(reqPath);
+    if (!match) {
+        return undefined;
+    }
+
+    let decoded: string;
+    try {
+        decoded = decodeURIComponent(match[1]);
+    } catch {
+        return undefined;
+    }
+
+    if (!pathIdentifierCondition(Agreement, decoded)) {
+        return undefined;
+    }
+
+    return encodeURIComponent(decoded);
+}
+
 // Advertises per-agreement LCP discovery via Link headers on the CRUD GET /:id
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
 // can't have a header added there without threading LCP concerns into a
 // resource-agnostic router. Registered before `router.use('/', crudRouter)` so
-// it runs first; it only decorates GET requests for a single path segment
-// (never /:id/terms, /:id/legal-context, /:id/convert/:format, etc.) and only
-// when the crud handler ends up resolving the id (status 200) — the res.json
+// it runs first; it only decorates GET requests for a single agreement
+// identifier — numeric id or percent-encoded URI — (never /, /:id/terms,
+// /:id/legal-context, /:id/convert/:format, etc.) and only when the crud
+// handler ends up resolving the agreement (status 200) — the res.json
 // override lets it see the status crud.ts already set before deciding whether
 // to add the header, so a 404 for an unknown agreement doesn't get a Link
 // header pointing at documents that don't exist either.
 // The segment is either the integer id or the percent-encoded agreement uri
-// (#410). The sub-routes accept both (#446), so the links reuse the segment
-// exactly as the client sent it.
+// (#410). The sub-routes accept both (#446), so the validated identifier is
+// re-encoded cleanly for the advertised link targets.
 router.use((req, res, next) => {
-    if (req.method === 'GET' && /^\/[^/]+$/.test(req.path)) {
-        const id = req.path.slice(1);
+    const identifier = req.method === 'GET' ? extractAgreementLinkIdentifier(req.path) : undefined;
+    if (identifier) {
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
-                    `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
+                    `<${req.baseUrl}/${identifier}/legal-context>; rel="legal-context"`,
+                    `<${req.baseUrl}/${identifier}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);
