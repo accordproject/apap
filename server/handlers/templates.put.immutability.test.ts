@@ -2,6 +2,7 @@ import request from 'supertest';
 import express from 'express';
 import { jest } from '@jest/globals';
 import templatesRouter from './templates';
+import { concertoValidation } from './concertovalidation';
 import { globalErrorHandler } from '../middleware/errorHandler';
 
 // Regression for PUT /templates/:id. Unlike templates.immutability.test.ts,
@@ -103,5 +104,74 @@ describe('PUT /templates/:id with the real immutability guard', () => {
 
         expect(res.status).toBe(409);
         expect(res.body.error.code).toBe('TEMPLATE_IMMUTABLE');
+    });
+
+    function mockConcertoDroppingNulls() {
+        (concertoValidation as jest.Mock<any>).mockImplementationOnce((_typeName: string, body: unknown) => {
+            const stripped = Object.fromEntries(
+                Object.entries(body as Record<string, unknown>).filter(([, v]) => v !== null),
+            );
+            return Promise.resolve({
+                success: true,
+                data: { $class: 'org.accordproject.protocol@1.0.0.Template', ...stripped },
+            });
+        });
+    }
+
+    const existingWithOptionalFields: Record<string, any> = {
+        ...existing,
+        displayName: 'Late Delivery',
+        description: 'same',
+        keywords: ['one', 'two'],
+        logo: null,
+        logic: null,
+        sampleRequest: null,
+    };
+
+    function unchangedFullBody() {
+        const body: Record<string, unknown> = { ...existingWithOptionalFields };
+        delete body.id;
+        delete body.hash;
+        return body;
+    }
+
+    it.each(['displayName', 'description', 'keywords'] as const)(
+        'rejects explicit null for populated immutable field %s even when Concerto drops nulls',
+        async (field) => {
+            mockConcertoDroppingNulls();
+            const db = mockDb(existingWithOptionalFields);
+            const app = buildApp(db);
+
+            const res = await request(app)
+                .put('/templates/1')
+                .send({ ...unchangedFullBody(), [field]: null });
+
+            expect(res.status).toBe(409);
+            expect(res.body.error.code).toBe('TEMPLATE_IMMUTABLE');
+            expect(db.update).not.toHaveBeenCalled();
+        },
+    );
+
+    it('keeps returning 200 when sending explicit null for columns that are already null', async () => {
+        mockConcertoDroppingNulls();
+        const db = mockDb(existingWithOptionalFields);
+        const app = buildApp(db);
+
+        const res = await request(app)
+            .put('/templates/1')
+            .send({
+                ...unchangedFullBody(),
+                logo: null,
+                logic: null,
+                sampleRequest: null,
+            });
+
+        expect(res.status).toBe(200);
+        expect(db.update).toHaveBeenCalled();
+        expect(db.set.mock.calls[0][0]).toMatchObject({
+            logo: null,
+            logic: null,
+            sampleRequest: null,
+        });
     });
 });

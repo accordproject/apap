@@ -844,6 +844,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 
                 const rawBody = req.body;
                 let validatedBody: any = rawBody;
+                let explicitNullKeys: string[] = [];
 
                 // Run schema validation without stripping keys before custom
                 // validation, so Concerto still sees `$class` and unknown fields.
@@ -856,6 +857,11 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                         });
                     }
                     validatedBody = result.data;
+                    if (result.data && typeof result.data === 'object' && !Array.isArray(result.data)) {
+                        explicitNullKeys = Object.entries(result.data)
+                            .filter(([, value]) => value === null)
+                            .map(([key]) => key);
+                    }
                 }
 
                 // Run custom validation independently (not nested inside schema check)
@@ -868,6 +874,26 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                         });
                     }
                     validatedBody = customResult.data;
+
+                    // Restore explicit null values from Zod-validated schema data that Concerto's
+                    // serializer.toJSON() omits, so PUT can clear nullable columns and immutability
+                    // guards observe nulling attempts. Unknown keys stripped by Zod are never restored.
+                    if (
+                        explicitNullKeys.length > 0 &&
+                        validatedBody &&
+                        typeof validatedBody === 'object' &&
+                        !Array.isArray(validatedBody)
+                    ) {
+                        const restoredNulls: Record<string, null> = {};
+                        for (const key of explicitNullKeys) {
+                            if (!Object.prototype.hasOwnProperty.call(validatedBody, key) || validatedBody[key] === undefined) {
+                                restoredNulls[key] = null;
+                            }
+                        }
+                        if (Object.keys(restoredNulls).length > 0) {
+                            validatedBody = { ...validatedBody, ...restoredNulls };
+                        }
+                    }
                 }
 
                 // Attach organization after validation so synthetic fields never
