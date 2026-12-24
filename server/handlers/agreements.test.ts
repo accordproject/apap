@@ -1390,6 +1390,36 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(res.body.error.code).toBe('AGREEMENT_RECORD_IMMUTABLE');
         });
 
+        it('rejects a party name change once the agreement is COMPLETED', async () => {
+            const party = {
+                $class: 'org.accordproject.protocol@1.0.0.AgreementParty',
+                name: 'Test Party',
+                signatory: true,
+                partyId: 'party-1',
+            };
+            const existing = {
+                id: 10,
+                agreementStatus: 'COMPLETED',
+                data: { price: 10 },
+                agreementParties: [party],
+            };
+            putDb.limit.mockResolvedValueOnce([existing]);
+
+            const res = await request(putApp)
+                .put('/agreements/10')
+                .send({
+                    agreementParties: [{
+                        ...party,
+                        $identifier: 'party-1',
+                        name: 'Changed Party',
+                    }],
+                });
+
+            expect(res.status).toBe(409);
+            expect(res.body.error.code).toBe('AGREEMENT_RECORD_IMMUTABLE');
+            expect(putDb.update).not.toHaveBeenCalled();
+        });
+
         it('rejects a signatures change once the agreement is COMPLETED', async () => {
             const existing = { id: 4, agreementStatus: 'COMPLETED', data: { price: 10 }, signatures: [] as any[] };
             putDb.limit.mockResolvedValueOnce([existing]);
@@ -1578,6 +1608,12 @@ describe('POST / - Agreement Creation with External Template', () => {
                     template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
                     agreementStatus,
                     data: { price: 10 },
+                    agreementParties: [{
+                        $class: 'org.accordproject.protocol@1.0.0.AgreementParty',
+                        name: 'Test Party',
+                        signatory: true,
+                        partyId: 'party-1',
+                    }],
                 };
                 // Capture what POST actually inserts, without serializer-only $class.
                 mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
