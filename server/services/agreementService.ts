@@ -1,6 +1,6 @@
-import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
+import { eq, or, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
 import type { DbExecutor } from '../db/client';
-import { Agreement, Template } from '../db/schema';
+import { Agreement, Template, AgreementInsertSchema } from '../db/schema';
 import {
     AgreementNotFoundError,
     AgreementConversionError,
@@ -9,13 +9,19 @@ import {
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    DuplicateResourceError,
     InvalidPayloadError,
     TemplateNotFoundError,
     ValidationError,
+    ServiceError,
 } from './errors';
+import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from './templateService';
+import { isUniqueViolation } from '../db/errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
-import { templateFromDatabase } from '../handlers/templatebuilder';
+import { Template as CiceroTemplate } from '@accordproject/cicero-core';
+import { templateFromDatabase, extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
+import { HttpTemplateRetriever } from '../handlers/retrievers/HttpTemplateRetriever';
 import type { ValidationResult } from '../handlers/crud';
 import { authorize, type PolicyContext } from './policy';
 import {
@@ -339,6 +345,118 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
         body.template = normalizeAgreementTemplateReference(body.template);
     }
     return concertoValidation('Agreement', body);
+}
+
+export interface CreateAgreementOptions {
+    organizationId?: number;
+}
+
+/**
+ * Creates a new agreement row.
+ *
+ * Enforces:
+ * 1. Policy authorization for 'agreements:create'
+ * 2. Zod schema validation (AgreementInsertSchema)
+ * 3. Concerto model validation (validateAgreementBody)
+ * 4. Resolves and caches template via matching retriever if applicable
+ * 5. Inserts agreement into DB and returns the created row
+ */
+export async function createAgreement(
+    context: PolicyContext,
+    rawBody: any,
+    options?: CreateAgreementOptions,
+): Promise<AgreementRow> {
+    await authorize(context, 'agreements:create', { type: 'agreement-collection' });
+    const { db } = context;
+
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+        throw new InvalidPayloadError('Agreement payload must be an object');
+    }
+
+    const zodValidation = (AgreementInsertSchema as any).safeParse(rawBody);
+    if (!zodValidation.success) {
+        throw new InvalidPayloadError('Schema validation failed', {
+            issues: zodValidation.error.issues,
+        });
+    }
+
+    const { success, error } = await validateAgreementBody(rawBody);
+    if (!success) {
+        throw new ValidationError('Invalid request body', {
+            errors: error?.errors ?? [],
+        });
+    }
+
+    const templateUri = templateUriFromReference(rawBody.template);
+    let currentHash: string | null = null;
+
+    const availableRetrievers = [
+        new HttpTemplateRetriever()
+    ];
+
+    if (templateUri) {
+        const matchingRetriever = availableRetrievers.find(r =>
+            r.getURISchemes().some(scheme => templateUri.startsWith(`${scheme}:`))
+        );
+
+        if (matchingRetriever) {
+            const buffer = await matchingRetriever.fetch(templateUri);
+            const apTemplate = await loadValidatedTemplateArchive(buffer);
+            currentHash = apTemplate.getHash();
+
+            const uriCondition = matchAnyUri(Template.uri, templateUriCandidates(rawBody.template));
+            const templateLookup = uriCondition
+                ? or(eq(Template.hash, currentHash), uriCondition)
+                : eq(Template.hash, currentHash);
+
+            const existing = await db
+                .select()
+                .from(Template)
+                .where(templateLookup)
+                .limit(1);
+
+            if (existing.length === 0) {
+                const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
+                await assertTemplateRowIsValid(newDbTemplateRow);
+                try {
+                    await db.insert(Template)
+                        .values(newDbTemplateRow)
+                        .onConflictDoNothing({ target: Template.hash });
+                } catch (err: unknown) {
+                    if (isUniqueViolation(err)) {
+                        const conflictRows = await db
+                            .select()
+                            .from(Template)
+                            .where(templateLookup)
+                            .limit(1);
+                        if (conflictRows.length > 0) {
+                            currentHash = conflictRows[0].hash ?? null;
+                        }
+                    } else {
+                        throw err;
+                    }
+                }
+            } else {
+                currentHash = existing[0].hash ?? null;
+            }
+        }
+    }
+
+    const insertData = {
+        ...rawBody,
+        templateHash: currentHash,
+        organization: options?.organizationId !== undefined ? options.organizationId : rawBody.organization,
+    };
+
+    try {
+        const inserted = await db.insert(Agreement).values(insertData).returning();
+        return inserted[0];
+    } catch (err: unknown) {
+        if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+            throw new DuplicateResourceError('Agreement', err);
+        }
+        throw err;
+    }
 }
 
 // Private helper. Both convertAgreement and triggerAgreement need the same
