@@ -700,6 +700,31 @@ export const MAX_MCP_SESSIONS = parseEnvMs(process.env.MCP_MAX_SESSIONS, DEFAULT
 
 export let sessionCleanupInterval: NodeJS.Timeout | undefined;
 
+function logTransportCloseError(sessionId: string, err: unknown): void {
+    console.error({
+        type: 'transport_close_error',
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+    });
+}
+
+function closeSessionTransport(sessionId: string): Promise<void> {
+    const transport = transports[sessionId];
+    delete transports[sessionId];
+    delete sessionLastActivity[sessionId];
+    if (!transport) {
+        return Promise.resolve();
+    }
+    try {
+        return Promise.resolve(transport.close?.()).catch((err) => {
+            logTransportCloseError(sessionId, err);
+        });
+    } catch (err) {
+        logTransportCloseError(sessionId, err);
+        return Promise.resolve();
+    }
+}
+
 /**
  * Evicts idle MCP sessions whose last activity exceeded `SESSION_TIMEOUT_MS`.
  */
@@ -714,17 +739,32 @@ export function evictExpiredSessions(now: number = Date.now()): void {
                 idleMs: now - lastActivity,
                 reason: 'idle_timeout'
             });
-            const transport = transports[sessionId];
-            if (transport) {
-                try {
-                    transport.close?.();
-                } catch (err) {
-                    console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
-                }
-            }
-            delete transports[sessionId];
-            delete sessionLastActivity[sessionId];
+            void closeSessionTransport(sessionId);
         }
+    }
+}
+
+/**
+ * Closes all active MCP session transports and clears session tracking state.
+ * Intended for graceful server shutdown and isolated teardown.
+ */
+export async function closeAllMcpSessions(): Promise<void> {
+    while (true) {
+        const sessionIds = Object.keys(transports);
+        if (sessionIds.length === 0) {
+            return;
+        }
+        await Promise.all(sessionIds.map(closeSessionTransport));
+    }
+}
+
+/**
+ * Stops the periodic idle-session cleanup timer, if running.
+ */
+export function stopSessionCleanup(): void {
+    if (sessionCleanupInterval) {
+        clearInterval(sessionCleanupInterval);
+        sessionCleanupInterval = undefined;
     }
 }
 
@@ -734,9 +774,7 @@ export function evictExpiredSessions(now: number = Date.now()): void {
  * disconnect uncleanly without triggering onclose.
  */
 export function startSessionCleanup(): void {
-    if (sessionCleanupInterval) {
-        clearInterval(sessionCleanupInterval);
-    }
+    stopSessionCleanup();
     sessionCleanupInterval = setInterval(() => {
         evictExpiredSessions();
     }, CLEANUP_INTERVAL_MS);

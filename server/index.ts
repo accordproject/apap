@@ -17,7 +17,11 @@ import templatesRouter from './handlers/templates';
 import agreementsRouter from './handlers/agreements';
 import sharedModelsRouter from './handlers/sharedmodels';
 import capabilitiesRouter from './handlers/capabilities';
-import mcpRouter, { startSessionCleanup } from './handlers/mcp';
+import mcpRouter, {
+  closeAllMcpSessions,
+  startSessionCleanup,
+  stopSessionCleanup,
+} from './handlers/mcp';
 import authRouter from './handlers/auth';
 import lcpRouter from './handlers/lcp';
 import { createA2AComponents } from './handlers/a2a';
@@ -87,16 +91,59 @@ const server = app.listen(PORT, HOST, () => {
 });
 
 
-const shutdown = async () => {
-  console.info('Shutting down server...');
-  server.close(() => console.info('HTTP server closed.'));
-  try {
-    await queryClient.end({ timeout: 5 }); // postgres-js expects seconds
-    console.info('Postgres client closed.');
-  } catch (err) {
-    console.error('Error closing Postgres client', err);
+const HTTP_SHUTDOWN_TIMEOUT_MS = 5000;
+
+function closeHttpServer(): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+
+    const timer = setTimeout(() => {
+      console.warn('HTTP server close timed out; forcing remaining connections closed.');
+      (server as { closeAllConnections?: () => void }).closeAllConnections?.();
+      finish();
+    }, HTTP_SHUTDOWN_TIMEOUT_MS);
+    timer.unref?.();
+
+    server.close((err) => {
+      if (err) {
+        console.error('Error closing HTTP server', err);
+      } else {
+        console.info('HTTP server closed.');
+      }
+      finish();
+    });
+  });
+}
+
+let shutdownPromise: Promise<void> | undefined;
+
+const shutdown = (): Promise<void> => {
+  if (shutdownPromise) {
+    return shutdownPromise;
   }
-  process.exit(0);
+  shutdownPromise = (async () => {
+    console.info('Shutting down server...');
+    // Stop accepting new connections first, then drain timers and active MCP SSE streams.
+    const closeServerPromise = closeHttpServer();
+    stopSessionCleanup();
+    await closeAllMcpSessions();
+    (server as { closeIdleConnections?: () => void }).closeIdleConnections?.();
+    await closeServerPromise;
+    try {
+      await queryClient.end({ timeout: 5 }); // postgres-js expects seconds
+      console.info('Postgres client closed.');
+    } catch (err) {
+      console.error('Error closing Postgres client', err);
+    }
+    process.exit(0);
+  })();
+  return shutdownPromise;
 };
 
 process.on('SIGINT', shutdown);
