@@ -880,6 +880,9 @@ beforeAll(() => {
         const url = input instanceof Request ? input.url : String(input);
         const fixture = modelFixtures.get(url);
         if (!fixture) {
+            if (url.startsWith('https://models.accordproject.org/')) {
+                throw new Error(`Missing local Concerto model fixture for ${url}`);
+            }
             return fetchModel(input, options);
         }
         const modelPath = path.join(__dirname, '../test/mcp-models', fixture);
