@@ -6,8 +6,8 @@
     "watchPatterns": ["server/**"]
   },
   "deploy": {
-    "preDeployCommand": ["sh -c 'cd server && npx drizzle-kit push'"],
-    "startCommand": "cd server/dist && npm start",
+    "preDeployCommand": ["sh -c 'cd server && npm run db:migrateprod'"],
+    "startCommand": "cd server && npm start",
     "healthcheckPath": "/health",
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 10
