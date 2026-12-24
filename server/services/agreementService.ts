@@ -610,15 +610,23 @@ export async function triggerAgreement(
 
         const processor = new TemplateArchiveProcessor(apTemplate);
         let triggerResult;
+        let initEvents: object[] = [];
         try {
             const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
             let currentState: unknown;
             // A stateless template needs neither initialization nor persisted state.
             if (apTemplate.isStateful()) {
                 const storedState = lockedAgreement.state;
-                currentState = storedState == null
-                    ? (await processor.init(agreementData)).state
-                    : parseAgreementJsonObject(storedState, 'state');
+                if (storedState == null) {
+                    // The engine passes init() events through at runtime, but its
+                    // InitResponse type only declares `state`.
+                    const initResult: { state: object; events?: object[] } =
+                        await processor.init(agreementData);
+                    currentState = initResult.state;
+                    if (Array.isArray(initResult.events)) initEvents = initResult.events;
+                } else {
+                    currentState = parseAgreementJsonObject(storedState, 'state');
+                }
             }
             triggerResult = await processor.trigger(agreementData, triggerRequest, currentState);
         } catch (err) {
@@ -633,7 +641,11 @@ export async function triggerAgreement(
                 .where(eq(Agreement.id, agreementId));
         }
 
-        return triggerResult;
+        // init() runs only until state is saved, so this is the one chance to
+        // deliver its events. They happened first, so they come first.
+        return initEvents.length > 0
+            ? { ...triggerResult, events: [...initEvents, ...(triggerResult.events ?? [])] }
+            : triggerResult;
     });
 }
 
