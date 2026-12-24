@@ -961,7 +961,7 @@ describe('agreementService', () => {
             jest.restoreAllMocks();
         });
 
-        it('re-resolves template and re-validates when locked agreement template changed after initial read', async () => {
+        it('uses the request normalized by the template resolved under lock', async () => {
             const unlockedAgreement = agreementRow(1, {
                 template: templateA.uri,
                 templateHash: null,
@@ -995,8 +995,10 @@ describe('agreementService', () => {
                 .mockResolvedValueOnce(apTemplateB);
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementationOnce(() => processorB);
 
+            const lockedRequest = { ...requestBody, multiplier: 3 };
             const valSpy = jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockResolvedValueOnce({ success: true, data: { ...requestBody, multiplier: 2 } })
+                .mockResolvedValueOnce({ success: true, data: lockedRequest });
 
             // 1. unlocked agreement, 2. templateA, 3. lockedAgreement (FOR UPDATE), 4. templateB
             const selectQueue = [[unlockedAgreement], [templateA], [lockedAgreement], [templateB]];
@@ -1021,7 +1023,7 @@ describe('agreementService', () => {
             expect(valSpy).toHaveBeenLastCalledWith('org.example.ReqB', requestBody, { id: 'mmB' });
             expect(TemplateArchiveProcessor).toHaveBeenCalledTimes(1);
             expect(TemplateArchiveProcessor).toHaveBeenCalledWith(apTemplateB);
-            expect(processorB.trigger).toHaveBeenCalledWith(lockedAgreement.data, requestBody, lockedAgreement.state);
+            expect(processorB.trigger).toHaveBeenCalledWith(lockedAgreement.data, lockedRequest, lockedAgreement.state);
         });
 
         it.each([
@@ -1070,7 +1072,7 @@ describe('agreementService', () => {
                 trigger: template === stateful ? statefulTrigger : statelessTrigger,
             }));
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const txDb = createMockDb();
             txDb.for = jest.fn().mockReturnThis();
@@ -1115,7 +1117,7 @@ describe('agreementService', () => {
                 .mockResolvedValueOnce(apTemplateB);
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => ({ init: jest.fn(), trigger: jest.fn() }));
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const selectQueue = [[unlockedAgreement], [templateA], [lockedAgreement], [templateB]];
             const txDb: any = {
@@ -1154,7 +1156,7 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValueOnce(apTemplate);
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementationOnce(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const selectQueue = [[agreement], [template], [agreement]];
             const txDb: any = {
@@ -1263,7 +1265,7 @@ describe('agreementService', () => {
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const txDb = buildTriggerTxDb(agreement, agreement);
             const result = await triggerAgreement(context(txDb), 1, requestBody);
@@ -1294,7 +1296,7 @@ describe('agreementService', () => {
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const txDb = buildTriggerTxDb(agreement, agreement);
             await triggerAgreement(context(txDb), 1, requestBody);
@@ -1326,7 +1328,7 @@ describe('agreementService', () => {
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const txDb = buildTriggerTxDb(agreement, agreement);
             let caught: unknown;

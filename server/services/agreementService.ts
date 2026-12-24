@@ -417,7 +417,25 @@ function mostSpecificRequestTypes(apTemplate: any, requestTypes: string[]): stri
     return requestTypes.filter((fqn) => !extended.has(fqn));
 }
 
-async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<void> {
+/** Fill omitted fields from Concerto without changing supplied values or adding runtime metadata. */
+function applyRequestDefaults(input: unknown, normalized: unknown): unknown {
+    if (Array.isArray(input) && Array.isArray(normalized)) {
+        return input.map((item, index) => applyRequestDefaults(item, normalized[index]));
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+        !normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+        return input;
+    }
+
+    const defaults = Object.entries(normalized).filter(([key]) =>
+        !key.startsWith('$') && !Object.prototype.hasOwnProperty.call(input, key));
+    const normalizedFields = normalized as Record<string, unknown>;
+    const supplied = Object.entries(input).map(([key, value]) =>
+        [key, applyRequestDefaults(value, normalizedFields[key])]);
+    return Object.fromEntries([...defaults, ...supplied]);
+}
+
+async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<unknown> {
     if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
         throw new InvalidPayloadError('Request payload must include a $class discriminator', {
             agreementId,
@@ -436,7 +454,7 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
         );
     }
 
-    const { success, error } = await concertoValidation(
+    const { success, error, data } = await concertoValidation(
         requestBody.$class,
         requestBody,
         apTemplate.getModelManager(),
@@ -447,6 +465,7 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
             errors: error?.errors ?? [],
         });
     }
+    return applyRequestDefaults(requestBody, data);
 }
 
 export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
@@ -555,7 +574,7 @@ export async function triggerAgreement(
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
-    await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
+    const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
@@ -577,6 +596,7 @@ export async function triggerAgreement(
         }
         const lockedAgreement = lockedRows[0];
         let apTemplate = initialApTemplate;
+        let triggerRequest = initialRequest;
 
         // Hashes take precedence over URIs. For URI-bound agreements, different
         // stored spellings can select different exact matches before URI fallback.
@@ -585,7 +605,7 @@ export async function triggerAgreement(
             (!lockedAgreement.templateHash && lockedAgreement.template !== agreement.template)
         ) {
             ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
-            await validateTriggerRequest(apTemplate, agreementId, requestBody);
+            triggerRequest = await validateTriggerRequest(apTemplate, agreementId, requestBody);
         }
 
         const processor = new TemplateArchiveProcessor(apTemplate);
@@ -600,7 +620,7 @@ export async function triggerAgreement(
                     ? (await processor.init(agreementData)).state
                     : parseAgreementJsonObject(storedState, 'state');
             }
-            triggerResult = await processor.trigger(agreementData, requestBody, currentState);
+            triggerResult = await processor.trigger(agreementData, triggerRequest, currentState);
         } catch (err) {
             const reason = err instanceof Error ? err.message : String(err);
             throw new AgreementTriggerError(String(agreementId), reason);
