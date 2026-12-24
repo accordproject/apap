@@ -91,6 +91,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
             getModelManager: () => ({ getModels: () => [] }),
             getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [],
         };
 
         expect(extractTemplateForDatabase(template, 'ap://example@1.0.0', 'hash').author).toBe(expected);
