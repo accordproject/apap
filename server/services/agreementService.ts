@@ -521,6 +521,18 @@ export function assertSupportedConversionFormat(
  */
 export type AgreementDrafter = (format: string, currentTime?: string) => Promise<string>;
 
+/**
+ * Returns the message of an error thrown while running a template. When template
+ * logic fails to load, the engine throws a plain `{ message, stack }` object
+ * instead of an Error, and its message quotes the whole compiled module as a
+ * `data:` URL, which is left out here.
+ */
+function templateErrorReason(err: unknown): string {
+    const message = (err as { message?: unknown } | null | undefined)?.message;
+    const reason = typeof message === 'string' ? message : String(err);
+    return reason.replace(/data:text\/javascript[^"\s]*/g, 'template logic');
+}
+
 async function draftWithProcessor(
     processor: TemplateArchiveProcessor,
     agreement: AgreementRow,
@@ -532,7 +544,7 @@ async function draftWithProcessor(
         const agreementData = parseAgreementJsonObject(agreement.data, 'data');
         return await processor.draft(agreementData, format, {}, currentTime);
     } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
+        const reason = templateErrorReason(err);
         throw new AgreementConversionError(agreement.id, format, reason);
     }
 }
@@ -622,7 +634,7 @@ export async function triggerAgreement(
             }
             triggerResult = await processor.trigger(agreementData, triggerRequest, currentState);
         } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err);
+            const reason = templateErrorReason(err);
             throw new AgreementTriggerError(String(agreementId), reason);
         }
 
