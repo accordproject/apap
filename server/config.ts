@@ -144,7 +144,8 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         }
     }
 
-    const publicBaseUrl = (env.PUBLIC_BASE_URL ?? localHttpOrigin(env.HOST, env.PORT))
+    const validatedPort = parseHttpPort(env.PORT);
+    const publicBaseUrl = (env.PUBLIC_BASE_URL ?? localHttpOrigin(env.HOST, validatedPort))
         .replace(/\/+$/, '');
 
     let hs256: A2AHs256Config | undefined;
