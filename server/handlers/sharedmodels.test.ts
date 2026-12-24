@@ -188,4 +188,126 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
             expect(response.body.success).toBe(true);
         });
     });
+
+    describe('inline ctoFiles validation and SSRF protection', () => {
+        it('accepts valid inline ctoFiles that compile cleanly in ModelManager', async () => {
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({
+                    uri: 'apap://sharedmodels/valid-inline',
+                    model: {
+                        $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                        ctoFiles: [
+                            {
+                                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                                filename: 'valid.cto',
+                                contents: 'namespace org.example.inline@1.0.0\nconcept Item { o String id }',
+                            },
+                        ],
+                    },
+                });
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+        });
+
+        it('rejects inline ctoFiles with invalid CTO syntax with 422 VALIDATION_ERROR', async () => {
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({
+                    uri: 'apap://sharedmodels/bad-syntax',
+                    model: {
+                        $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                        ctoFiles: [
+                            {
+                                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                                filename: 'broken.cto',
+                                contents: 'this is not valid concerto syntax',
+                            },
+                        ],
+                    },
+                });
+
+            expect(response.status).toBe(422);
+            expect(response.body.error.code).toBe('VALIDATION_ERROR');
+        });
+
+        it('rejects inline ctoFiles entries with empty contents with 400 INVALID_PAYLOAD', async () => {
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({
+                    uri: 'apap://sharedmodels/empty-cto',
+                    model: {
+                        $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                        ctoFiles: [
+                            {
+                                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                                filename: 'empty.cto',
+                                contents: '   ',
+                            },
+                        ],
+                    },
+                });
+
+            expect(response.status).toBe(400);
+            expect(response.body.error.code).toBe('INVALID_PAYLOAD');
+        });
+
+        it.each([
+            'https://evil-attacker.com/malicious.cto',
+            'http://127.0.0.1:8080/secret.cto',
+        ])('blocks inline ctoFiles importing from disallowed URL %s without calling fetch', async (badImportUrl) => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({
+                    uri: 'apap://sharedmodels/ssrf-inline',
+                    model: {
+                        $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                        ctoFiles: [
+                            {
+                                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                                filename: 'evil.cto',
+                                contents: `namespace org.example.ssrf@1.0.0\nimport org.evil@1.0.0.Secret from ${badImportUrl}\nconcept Holder { o Secret s }`,
+                            },
+                        ],
+                    },
+                });
+
+            expect(response.status).toBe(422);
+            expect(response.body.error.code).toBe('VALIDATION_ERROR');
+            expect(JSON.stringify(response.body.error.details)).toContain('SSRF Prevention');
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('resolves allowlisted external imports in inline ctoFiles through SecureFileLoader', async () => {
+            (global as any).fetch = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+                if (url === 'https://models.accordproject.org/dep.cto') {
+                    return createMockResponse('namespace org.accordproject.dep@1.0.0\nconcept Dep { o String label }');
+                }
+                return originalFetch(url, options);
+            });
+
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({
+                    uri: 'apap://sharedmodels/valid-import',
+                    model: {
+                        $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                        ctoFiles: [
+                            {
+                                $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                                filename: 'main.cto',
+                                contents: 'namespace org.example.validimport@1.0.0\nimport org.accordproject.dep@1.0.0.Dep from https://models.accordproject.org/dep.cto\nconcept Wrapper { o Dep dep }',
+                            },
+                        ],
+                    },
+                });
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+        });
+    });
 });
