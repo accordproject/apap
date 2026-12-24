@@ -419,6 +419,21 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * Compares the stored `sampleRequest` with an incoming one. Validation keeps it as
+ * JSON text, but Drizzle parses that text when the row is read, so an unchanged
+ * value arrives here as an object on one side and as text on the other.
+ */
+function sameSampleRequest(stored: unknown, incoming: unknown): boolean {
+    if (deepEqual(stored, incoming)) return true;
+    if (typeof incoming !== 'string') return false;
+    try {
+        return deepEqual(stored, JSON.parse(incoming));
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Guard for the generic CRUD PUT route (see crud.ts's `guardUpdate` hook).
  * Templates have no first-class versioning: `version` is a free-text field
  * with no relational meaning, and there is no endpoint to list or resolve
@@ -440,6 +455,7 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
         // skip a no-op resend would look like it changed `$class` and every
         // PUT would 409. Mirrors agreementService.ts's immutability guard.
         if (key === '$class' || key === '$identifier') continue;
+        if (key === 'sampleRequest' && sameSampleRequest(existing.sampleRequest, updates.sampleRequest)) continue;
         if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
         throw new TemplateImmutableError(existing.id);
     }

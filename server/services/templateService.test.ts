@@ -702,6 +702,35 @@ describe('templateService', () => {
             ).toThrow(TemplateImmutableError);
         });
 
+        // Validation leaves the incoming `sampleRequest` as JSON text, while Drizzle
+        // parses the stored text on read, so this is the shape every real PUT has.
+        describe('sampleRequest read from PostgreSQL', () => {
+            const stored = { ...row, sampleRequest: { name: 'Ada', nested: { count: 1 } } };
+
+            it.each([
+                ['the same text', '{"name":"Ada","nested":{"count":1}}'],
+                ['reordered keys and spacing', '{ "nested": { "count": 1 }, "name": "Ada" }'],
+            ])('allows a no-op resend with %s', (_label, sampleRequest) => {
+                expect(() => assertTemplateContentImmutable(stored, { sampleRequest })).not.toThrow();
+            });
+
+            it.each([
+                ['a changed value', '{"name":"Bob","nested":{"count":1}}'],
+                ['a changed type', '{"name":"Ada","nested":{"count":"1"}}'],
+                ['a missing field', '{"name":"Ada"}'],
+                ['an extra field', '{"name":"Ada","nested":{"count":1},"note":""}'],
+                ['text that is not JSON', 'Ada'],
+                ['null', null],
+            ])('rejects %s', (_label, sampleRequest) => {
+                expect(() => assertTemplateContentImmutable(stored, { sampleRequest })).toThrow(TemplateImmutableError);
+            });
+
+            it('rejects a sampleRequest added to a template that has none', () => {
+                expect(() => assertTemplateContentImmutable({ ...row, sampleRequest: null }, { sampleRequest: '{}' }))
+                    .toThrow(TemplateImmutableError);
+            });
+        });
+
         // Only the top-level virtuals are skipped. A `$class` nested inside a
         // stored json column is real content and must still be compared.
         it('still compares nested $class values inside stored json columns', () => {
