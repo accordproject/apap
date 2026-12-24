@@ -25,6 +25,7 @@ function createMockTemplate(sampleRequest: unknown) {
             getFullyQualifiedName: () => 'io.clause.sample@0.1.0.TemplateModel'
         }),
         getModelManager: () => ({
+            getNamespaces: () => ['io.clause.sample@0.1.0'],
             getModels: () => [{
                 getNamespace: () => 'io.clause.sample@0.1.0',
                 getDefinitions: () => 'namespace io.clause.sample@0.1.0\nconcept Template { o String amount }'
