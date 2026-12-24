@@ -45,6 +45,8 @@ Generated client code for various platforms is available in the [client](./clien
 
 A reference implementation of the protocol is available in the [server](./server) directory.
 
+It is meant for development, demos and evaluation, and is not hardened for production. Read its [limitations and threat model](./server/docs/threat-model.md) before you deploy it.
+
 ## Quick Start
 
 ### Run locally with Docker
@@ -68,7 +70,7 @@ Click the button below to provision the server and a managed Postgres instance i
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/apap-sample?referralCode=Gx6QTA&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
-Once deployed, your server is available at the Railway-assigned URL (e.g. `https://my-apap.up.railway.app`). No database setup required — Postgres is provisioned and linked automatically. Important note: this deployment is a sample implementation and not hardened for a production implementation. 
+Once deployed, your server is available at the Railway-assigned URL (e.g. `https://my-apap.up.railway.app`). No database setup required — Postgres is provisioned and linked automatically. Important note: this deployment is a sample implementation and not hardened for production. Unless you put authentication in front of it, anyone who has the URL can read and change its data and run code on the server through templates. See the [limitations and threat model](./server/docs/threat-model.md).
 
 ### Verify
 
