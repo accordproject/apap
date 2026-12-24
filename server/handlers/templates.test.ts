@@ -1,5 +1,6 @@
 import request from 'supertest';
 import express from 'express';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { jest } from '@jest/globals';
 import templatesRouter from './templates';
 import * as db from './templatebuilder';
@@ -149,6 +150,43 @@ describe('templateValidation', () => {
     expect(res.status).toBe(400);
     expect(res.body.details[0].message).toBe('Concerto error');
     expect(dbSpy).not.toHaveBeenCalled(); // proves ordering is correct
+  });
+
+  describe('when the query that resolves templateModel.sharedModel fails', () => {
+    const reference = 'resource:org.accordproject.protocol@1.0.0.SharedModel#ap://x\u0000y@1.0.0';
+    const sharedModelBody = { ...validTemplateBody, templateModel: { typeName: 'Test', sharedModel: reference } };
+
+    function failResolvingWith(code: string) {
+      (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true, data: sharedModelBody });
+      const valModule = require('./concertovalidation');
+      valModule.concertoValidation.mockResolvedValueOnce({ success: true, data: sharedModelBody });
+      // mockReset: the test above queues a rejection that it never consumes.
+      jest.spyOn(db, 'templateFromDatabase').mockReset().mockRejectedValueOnce(new DrizzleQueryError(
+        'select "id", "uri", "model" from "SharedModel" where "SharedModel"."uri" = $1',
+        [reference],
+        Object.assign(new Error('driver error'), { code }),
+      ));
+      app.use(globalErrorHandler);
+    }
+
+    it('answers a NUL in the reference with a typed 400 that leaves out the SQL', async () => {
+      failResolvingWith('22021');
+
+      const res = await request(app).post('/templates').send(sharedModelBody);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_PAYLOAD');
+      expect(res.text).not.toContain('SharedModel');
+    });
+
+    it('answers any other query failure with 500 instead of a validation error', async () => {
+      failResolvingWith('08006');
+
+      const res = await request(app).post('/templates').send(sharedModelBody);
+
+      expect(res.status).toBe(500);
+      expect(res.body).not.toHaveProperty('details');
+    });
   });
 
 });
