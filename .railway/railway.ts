@@ -7,9 +7,9 @@ export default defineRailway(() => {
   const apap = service("apap", {
     source: github("accordproject/apap", { branch: "main", checkSuites: false }),
     build: { buildCommand: "cd server && npm ci && npm run build", buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["/server/**"] },
-    start: "cd server/dist && npm start",
+    start: "cd server && npm start",
     healthcheck: "/health",
-    preDeploy: "sh -c 'cd server && npx drizzle-kit push'",
+    preDeploy: "sh -c 'cd server && npm run db:migrateprod'",
     replicas: { "sfo": 1 },
     // Carried over from railway.json, which stops applying at cutover.
     deploy: { restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 10 },

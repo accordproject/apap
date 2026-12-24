@@ -68,7 +68,28 @@ Click the button below to provision the server and a managed Postgres instance i
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/apap-sample?referralCode=Gx6QTA&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
-Once deployed, your server is available at the Railway-assigned URL (e.g. `https://my-apap.up.railway.app`). No database setup required — Postgres is provisioned and linked automatically. Important note: this deployment is a sample implementation and not hardened for a production implementation. 
+Once deployed, your server is available at the Railway-assigned URL (e.g. `https://my-apap.up.railway.app`). Important note: this deployment is a sample implementation and not hardened for a production implementation.
+
+If the Railway template does not pre-populate service commands or environment variables, set the following on the APAP service (leaving **Root Directory** empty):
+
+- **Build Command:** `cd server && npm ci && npm run build`
+- **Pre-deploy Command:** `sh -c 'cd server && npm run db:migrateprod'`
+- **Start Command:** `cd server && npm start`
+- **Variables:**
+  ```env
+  NODE_ENV=production
+  HOST=0.0.0.0
+  TRUST_PROXY=1
+  POSTGRES_URL=${{Postgres.DATABASE_URL}}
+  AUTH_ADAPTER=hs256
+  A2A_JWT_SECRET=<at-least-32-random-characters>
+  A2A_JWT_ISSUER=https://<your-railway-domain>/
+  A2A_JWT_AUDIENCE=apap-a2a
+  PUBLIC_BASE_URL=https://<your-railway-domain>
+  APAP_PUBLIC_BASE_URL=https://<your-railway-domain>
+  ```
+
+`server/db/postgresClient.ts` reads `POSTGRES_URL` (Railway's Postgres service exposes `DATABASE_URL`). `AUTH_ADAPTER=hs256` is demo-grade; register an asymmetric OIDC/JWKS adapter for production deployments. See [server/docs/a2a.md](./server/docs/a2a.md) for auth and proxy settings.
 
 ### Verify
 
