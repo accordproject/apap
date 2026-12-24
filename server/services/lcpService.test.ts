@@ -9,7 +9,7 @@ import {
     buildAgreementLegalContext,
     buildServerLegalContext,
 } from './lcpService';
-import { AgreementNotFoundError } from './errors';
+import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
 import { DevelopmentPrincipal } from '../auth/types';
 
 jest.mock('./agreementService', () => ({
@@ -81,6 +81,7 @@ describe('lcpService', () => {
         });
 
         it('rejects a digest missing the 0x prefix', () => {
+            expect(() => assertAtrHash('a'.repeat(64))).toThrow(InvalidConfigurationError);
             expect(() => assertAtrHash('a'.repeat(64))).toThrow(/0x-prefixed/);
         });
 
@@ -101,14 +102,16 @@ describe('lcpService', () => {
         });
 
         it('rejects http', () => {
+            expect(() => assertAbsoluteHttpsUrl('http://apap.example', 'label')).toThrow(InvalidConfigurationError);
             expect(() => assertAbsoluteHttpsUrl('http://apap.example', 'label')).toThrow(/https/);
         });
 
         it('rejects a relative URL', () => {
-            expect(() => assertAbsoluteHttpsUrl('/agreements/1', 'label')).toThrow();
+            expect(() => assertAbsoluteHttpsUrl('/agreements/1', 'label')).toThrow(InvalidConfigurationError);
         });
 
         it('includes the caller-supplied label in the error', () => {
+            expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
             expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(/LCP_TERMS_URL/);
         });
     });

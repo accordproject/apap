@@ -66,5 +66,28 @@ describe('GET /.well-known/legal-context.json', () => {
         const res = await request(buildApp()).get('/.well-known/legal-context.json');
 
         expect(res.status).toBe(500);
+        expect(res.body.error).toMatchObject({
+            code: 'INVALID_CONFIGURATION',
+            message: expect.stringContaining('APAP_PUBLIC_BASE_URL'),
+        });
+    });
+
+    it('returns INVALID_CONFIGURATION for invalid LCP_TERMS_URL or LCP_TERMS_HASH', async () => {
+        process.env.LCP_TERMS_URL = 'http://insecure.example/terms.md';
+        const badUrlRes = await request(buildApp()).get('/.well-known/legal-context.json');
+        expect(badUrlRes.status).toBe(500);
+        expect(badUrlRes.body.error).toMatchObject({
+            code: 'INVALID_CONFIGURATION',
+            message: expect.stringContaining('LCP_TERMS_URL'),
+        });
+
+        process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
+        process.env.LCP_TERMS_HASH = 'not-a-hash';
+        const badHashRes = await request(buildApp()).get('/.well-known/legal-context.json');
+        expect(badHashRes.status).toBe(500);
+        expect(badHashRes.body.error).toMatchObject({
+            code: 'INVALID_CONFIGURATION',
+            message: expect.stringContaining('atrHash'),
+        });
     });
 });
