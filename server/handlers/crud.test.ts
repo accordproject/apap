@@ -1415,25 +1415,39 @@ describe('POST / happy path', () => {
     });
 
     it('inserts a valid body and returns 200 with the created row', async () => {
-        (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
-            success: true,
-            data: validTemplateBody,
-        });
-        const valModule = require('./concertovalidation');
-        valModule.concertoValidation.mockResolvedValueOnce({
-            success: true,
-            data: validTemplateBody,
-        });
-        jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({} as any);
+    const validPostTemplateBody = {
+        ...validTemplateBody,
+        templateModel: {
+            typeName: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel'
+        }
+    };
 
-        const res = await request(app)
-            .post('/templates')
-            .send(validTemplateBody);
-
-        expect(res.status).toBe(200);
-        expect(dbMock.insert).toHaveBeenCalled();
-        expect(dbMock.values).toHaveBeenCalled();
+    (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
+        success: true,
+        data: validPostTemplateBody,
     });
+
+    const valModule = require('./concertovalidation');
+    valModule.concertoValidation.mockResolvedValueOnce({
+        success: true,
+        data: validPostTemplateBody,
+    });
+
+    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({
+        getTemplateModel: () => ({
+            getFullyQualifiedName: () =>
+                'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel'
+        })
+    } as any);
+
+    const res = await request(app)
+        .post('/templates')
+        .send(validPostTemplateBody);
+
+    expect(res.status).toBe(200);
+    expect(dbMock.insert).toHaveBeenCalled();
+    expect(dbMock.values).toHaveBeenCalled();
+});
 });
 
 describe('table-column validation against non-column Drizzle properties', () => {
