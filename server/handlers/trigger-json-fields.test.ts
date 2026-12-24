@@ -199,6 +199,35 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         } finally { validationSpy.mockRestore(); schema.mockRestore(); }
     });
 
+    it.each([
+        ['create', 'data', [1, 2], 'Agreement.data must be a JSON object'],
+        ['create', 'data', '123', 'Agreement.data must deserialize to a JSON object'],
+        ['create', 'state', ['pending'], 'Agreement.state must be a JSON object'],
+        ['update', 'data', 'null', 'Agreement.data must deserialize to a JSON object'],
+        ['update', 'state', '[]', 'Agreement.state must deserialize to a JSON object'],
+    ])('rejects non-object JSON %s.%s (%j) with 400 without writing to DB', async (operation, field, value, expectedMessage) => {
+        const manager = new ModelManager({ addMetamodel: true });
+        manager.addCTOModel('namespace org.accordproject.protocol@1.0.0\nscalar JSON extends String\nconcept Agreement { o JSON data o JSON state optional o String template optional o String uri optional o String organization optional }', 'agreement.cto');
+        const originalValidation = validation.concertoValidation;
+        const validationSpy = jest.spyOn(validation, 'concertoValidation').mockImplementation((type, body) => originalValidation(type, body, manager));
+        const schema = jest.spyOn(AgreementInsertSchema as any, 'safeParse').mockImplementation((body: any) => ({ success: true, data: body }));
+        const db: any = { insert: jest.fn().mockReturnThis(), values: jest.fn().mockReturnThis(), returning: jest.fn().mockImplementation(async () => [{ id: 1 }]), select: jest.fn().mockReturnThis(), from: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), for: jest.fn().mockReturnThis(), limit: jest.fn().mockImplementation(async () => [{ id: 1, agreementStatus: 'DRAFT' }]), update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis() };
+        db.transaction = jest.fn((callback: any) => callback(db));
+        const app = express(); app.use(express.json());
+        app.use((_req, res, next) => { res.locals.db = db; next(); });
+        app.use('/agreements', agreementRouter); app.use(globalErrorHandler);
+        const body = { uri: 'test://agreement', template: 'local://template', data: { x: 1 }, [field]: value };
+        try {
+            const response = operation === 'create'
+                ? await request(app).post('/agreements').send(body)
+                : await request(app).put('/agreements/1').send(body);
+            expect(response.status).toBe(400);
+            expect(response.body.details).toEqual([{ message: expectedMessage }]);
+            expect(db.insert).not.toHaveBeenCalled();
+            expect(db.update).not.toHaveBeenCalled();
+        } finally { validationSpy.mockRestore(); schema.mockRestore(); }
+    });
+
     it('leaves empty String request fields unchanged', async () => {
         const body = { $class: 'org.test@1.0.0.MyRequest', data: '', state: '' };
         const result = await concertoValidation(body.$class, body, template.getModelManager());
