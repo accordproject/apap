@@ -2,6 +2,11 @@
 
 This is the reference implementation (RI) of an Accord Project Agreement Protocol (APAP) Server.
 
+> **Warning:** This server is not hardened for production. Its REST and MCP
+> endpoints have no authentication, and templates run code on the server. Don't
+> expose it to untrusted users. See
+> [Limitations and threat model](docs/threat-model.md).
+
 # Running using Docker
 
 ## Create a .env file
