@@ -176,27 +176,40 @@ func main() {
 
 Gets a list of all `sharedmodel` entities.
 
+<h3 id="listsharedmodels-parameters">Parameters</h3>
+
+|Name|In|Type|Required|Description|
+|---|---|---|---|---|
+|page|query|integer(int64)|false|Page number (1-indexed).|
+|limit|query|integer(int32)|false|Maximum number of items per page.|
+
 > Example responses
 
 > 200 Response
 
 ```json
-[
-  {
-    "$class": "org.accordproject.protocol@1.0.0.SharedModel",
-    "uri": "string",
-    "model": {
-      "$class": "org.accordproject.protocol@1.0.0.DomainModel"
+{
+  "items": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.SharedModel",
+      "uri": "string",
+      "model": {
+        "$class": "org.accordproject.protocol@1.0.0.DomainModel"
+      }
     }
-  }
-]
+  ],
+  "total": 0,
+  "page": 0,
+  "limit": 0,
+  "totalPages": 0
+}
 ```
 
 <h3 id="listsharedmodels-responses">Responses</h3>
 
 |Status|Meaning|Description|Schema|
 |---|---|---|---|
-|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns an array of `sharedmodel` entities.|Inline|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns a paginated collection of entities.|Inline|
 
 <h3 id="listsharedmodels-responseschema">Response Schema</h3>
 
@@ -204,716 +217,720 @@ Status Code **200**
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|*anonymous*|[[org.accordproject.protocol@1.0.0.SharedModel](#schemaorg.accordproject.protocol@1.0.0.sharedmodel)]|false|none|[An instance of org.accordproject.protocol@1.0.0.SharedModel]|
-|» SharedModel|[org.accordproject.protocol@1.0.0.SharedModel](#schemaorg.accordproject.protocol@1.0.0.sharedmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.SharedModel|
-|»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.SharedModel|
-|»» uri|string|true|none|The instance identifier for this type|
-|»» model|any|true|none|none|
+|» items|[[org.accordproject.protocol@1.0.0.SharedModel](#schemaorg.accordproject.protocol@1.0.0.sharedmodel)]|true|none|[An instance of org.accordproject.protocol@1.0.0.SharedModel]|
+|»» SharedModel|[org.accordproject.protocol@1.0.0.SharedModel](#schemaorg.accordproject.protocol@1.0.0.sharedmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.SharedModel|
+|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.SharedModel|
+|»»» uri|string|true|none|The instance identifier for this type|
+|»»» model|any|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»» *anonymous*|[org.accordproject.protocol@1.0.0.DomainModel](#schemaorg.accordproject.protocol@1.0.0.domainmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.DomainModel|
-|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.DomainModel|
+|»»»» *anonymous*|[org.accordproject.protocol@1.0.0.DomainModel](#schemaorg.accordproject.protocol@1.0.0.domainmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.DomainModel|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.DomainModel|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»» *anonymous*|[org.accordproject.protocol@1.0.0.CtoModel](#schemaorg.accordproject.protocol@1.0.0.ctomodel)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoModel|
-|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoModel|
-|»»»» ctoFiles|[[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)]|true|none|[An instance of org.accordproject.protocol@1.0.0.CtoFile]|
-|»»»»» CtoFile|[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoFile|
-|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoFile|
-|»»»»»» contents|string|true|none|none|
-|»»»»»» filename|string|true|none|none|
+|»»»» *anonymous*|[org.accordproject.protocol@1.0.0.CtoModel](#schemaorg.accordproject.protocol@1.0.0.ctomodel)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoModel|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoModel|
+|»»»»» ctoFiles|[[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)]|true|none|[An instance of org.accordproject.protocol@1.0.0.CtoFile]|
+|»»»»»» CtoFile|[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoFile|
+|»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoFile|
+|»»»»»»» contents|string|true|none|none|
+|»»»»»»» filename|string|true|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»» *anonymous*|[org.accordproject.protocol@1.0.0.JsonModel](#schemaorg.accordproject.protocol@1.0.0.jsonmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.JsonModel|
-|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.JsonModel|
-|»»»» model|[concerto.metamodel@0.4.0.Model](#schemaconcerto.metamodel@0.4.0.model)|false|none|An instance of concerto.metamodel@0.4.0.Model|
-|»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Model|
-|»»»»» namespace|string|true|none|none|
-|»»»»» sourceUri|string|false|none|none|
-|»»»»» concertoVersion|string|false|none|none|
-|»»»»» imports|[anyOf]|false|none|none|
+|»»»» *anonymous*|[org.accordproject.protocol@1.0.0.JsonModel](#schemaorg.accordproject.protocol@1.0.0.jsonmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.JsonModel|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.JsonModel|
+|»»»»» model|[concerto.metamodel@0.4.0.Model](#schemaconcerto.metamodel@0.4.0.model)|false|none|An instance of concerto.metamodel@0.4.0.Model|
+|»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Model|
+|»»»»»» namespace|string|true|none|none|
+|»»»»»» sourceUri|string|false|none|none|
+|»»»»»» concertoVersion|string|false|none|none|
+|»»»»»» imports|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Import](#schemaconcerto.metamodel@0.4.0.import)|false|none|An instance of concerto.metamodel@0.4.0.Import|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Import|
-|»»»»»»» namespace|string|true|none|none|
-|»»»»»»» uri|string|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Import](#schemaconcerto.metamodel@0.4.0.import)|false|none|An instance of concerto.metamodel@0.4.0.Import|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Import|
+|»»»»»»»» namespace|string|true|none|none|
+|»»»»»»»» uri|string|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportAll](#schemaconcerto.metamodel@0.4.0.importall)|false|none|An instance of concerto.metamodel@0.4.0.ImportAll|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportAll|
-|»»»»»»» namespace|string|true|none|none|
-|»»»»»»» uri|string|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportAll](#schemaconcerto.metamodel@0.4.0.importall)|false|none|An instance of concerto.metamodel@0.4.0.ImportAll|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportAll|
+|»»»»»»»» namespace|string|true|none|none|
+|»»»»»»»» uri|string|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportType](#schemaconcerto.metamodel@0.4.0.importtype)|false|none|An instance of concerto.metamodel@0.4.0.ImportType|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportType|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» namespace|string|true|none|none|
-|»»»»»»» uri|string|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportType](#schemaconcerto.metamodel@0.4.0.importtype)|false|none|An instance of concerto.metamodel@0.4.0.ImportType|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportType|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» namespace|string|true|none|none|
+|»»»»»»»» uri|string|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» declarations|[anyOf]|false|none|none|
+|»»»»»» declarations|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Declaration](#schemaconcerto.metamodel@0.4.0.declaration)|false|none|An instance of concerto.metamodel@0.4.0.Declaration|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Declaration|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» arguments|[anyOf]|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Declaration](#schemaconcerto.metamodel@0.4.0.declaration)|false|none|An instance of concerto.metamodel@0.4.0.Declaration|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Declaration|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» arguments|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorLiteral](#schemaconcerto.metamodel@0.4.0.decoratorliteral)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorLiteral|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorLiteral|
-|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Range|
-|»»»»»»»»»»»» start|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
-|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Position|
-|»»»»»»»»»»»»» line|integer|true|none|none|
-|»»»»»»»»»»»»» column|integer|true|none|none|
-|»»»»»»»»»»»»» offset|integer|true|none|none|
-|»»»»»»»»»»»» end|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
-|»»»»»»»»»»»» source|string|false|none|none|
+|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorLiteral](#schemaconcerto.metamodel@0.4.0.decoratorliteral)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorLiteral|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorLiteral|
+|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»»» start|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
+|»»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Position|
+|»»»»»»»»»»»»»» line|integer|true|none|none|
+|»»»»»»»»»»»»»» column|integer|true|none|none|
+|»»»»»»»»»»»»»» offset|integer|true|none|none|
+|»»»»»»»»»»»»» end|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
+|»»»»»»»»»»»»» source|string|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorString](#schemaconcerto.metamodel@0.4.0.decoratorstring)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorString|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorString|
-|»»»»»»»»»»» value|string|true|none|none|
-|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorString](#schemaconcerto.metamodel@0.4.0.decoratorstring)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorString|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorString|
+|»»»»»»»»»»»» value|string|true|none|none|
+|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorNumber](#schemaconcerto.metamodel@0.4.0.decoratornumber)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorNumber|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorNumber|
-|»»»»»»»»»»» value|number|true|none|none|
-|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorNumber](#schemaconcerto.metamodel@0.4.0.decoratornumber)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorNumber|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorNumber|
+|»»»»»»»»»»»» value|number|true|none|none|
+|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorBoolean](#schemaconcerto.metamodel@0.4.0.decoratorboolean)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorBoolean|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorBoolean|
-|»»»»»»»»»»» value|boolean|true|none|none|
-|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorBoolean](#schemaconcerto.metamodel@0.4.0.decoratorboolean)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorBoolean|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorBoolean|
+|»»»»»»»»»»»» value|boolean|true|none|none|
+|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorTypeReference](#schemaconcerto.metamodel@0.4.0.decoratortypereference)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorTypeReference|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorTypeReference|
-|»»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»»»» namespace|string|false|none|none|
-|»»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorTypeReference](#schemaconcerto.metamodel@0.4.0.decoratortypereference)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorTypeReference|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorTypeReference|
+|»»»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»»»» namespace|string|false|none|none|
+|»»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-|»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EnumDeclaration](#schemaconcerto.metamodel@0.4.0.enumdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EnumDeclaration|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumDeclaration|
-|»»»»»»» properties|[[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)]|true|none|[An instance of concerto.metamodel@0.4.0.EnumProperty]|
-|»»»»»»»» EnumProperty|[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)|false|none|An instance of concerto.metamodel@0.4.0.EnumProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumProperty|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EnumDeclaration](#schemaconcerto.metamodel@0.4.0.enumdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EnumDeclaration|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumDeclaration|
+|»»»»»»»» properties|[[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)]|true|none|[An instance of concerto.metamodel@0.4.0.EnumProperty]|
+|»»»»»»»»» EnumProperty|[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)|false|none|An instance of concerto.metamodel@0.4.0.EnumProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumProperty|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ConceptDeclaration](#schemaconcerto.metamodel@0.4.0.conceptdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ConceptDeclaration|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ConceptDeclaration|
-|»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»» identified|any|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ConceptDeclaration](#schemaconcerto.metamodel@0.4.0.conceptdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ConceptDeclaration|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ConceptDeclaration|
+|»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IdentifiedBy|
-|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»» name|string|true|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Property|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.RelationshipProperty|
-|»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ObjectProperty|
-|»»»»»»»»» defaultValue|string|false|none|none|
-|»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»»» defaultValue|string|false|none|none|
+|»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.BooleanProperty|
-|»»»»»»»»» defaultValue|boolean|false|none|none|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»»» defaultValue|boolean|false|none|none|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DateTimeProperty|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringProperty|
-|»»»»»»»»» defaultValue|string|false|none|none|
-|»»»»»»»»» validator|[concerto.metamodel@0.4.0.StringRegexValidator](#schemaconcerto.metamodel@0.4.0.stringregexvalidator)|false|none|An instance of concerto.metamodel@0.4.0.StringRegexValidator|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringRegexValidator|
-|»»»»»»»»»» pattern|string|true|none|none|
-|»»»»»»»»»» flags|string|true|none|none|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»»» defaultValue|string|false|none|none|
+|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.StringRegexValidator](#schemaconcerto.metamodel@0.4.0.stringregexvalidator)|false|none|An instance of concerto.metamodel@0.4.0.StringRegexValidator|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringRegexValidator|
+|»»»»»»»»»»» pattern|string|true|none|none|
+|»»»»»»»»»»» flags|string|true|none|none|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleProperty|
-|»»»»»»»»» defaultValue|number|false|none|none|
-|»»»»»»»»» validator|[concerto.metamodel@0.4.0.DoubleDomainValidator](#schemaconcerto.metamodel@0.4.0.doubledomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.DoubleDomainValidator|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleDomainValidator|
-|»»»»»»»»»» lower|number|false|none|none|
-|»»»»»»»»»» upper|number|false|none|none|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»»» defaultValue|number|false|none|none|
+|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.DoubleDomainValidator](#schemaconcerto.metamodel@0.4.0.doubledomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.DoubleDomainValidator|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleDomainValidator|
+|»»»»»»»»»»» lower|number|false|none|none|
+|»»»»»»»»»»» upper|number|false|none|none|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerProperty|
-|»»»»»»»»» defaultValue|integer|false|none|none|
-|»»»»»»»»» validator|[concerto.metamodel@0.4.0.IntegerDomainValidator](#schemaconcerto.metamodel@0.4.0.integerdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.IntegerDomainValidator|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerDomainValidator|
-|»»»»»»»»»» lower|integer|false|none|none|
-|»»»»»»»»»» upper|integer|false|none|none|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»»» defaultValue|integer|false|none|none|
+|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.IntegerDomainValidator](#schemaconcerto.metamodel@0.4.0.integerdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.IntegerDomainValidator|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerDomainValidator|
+|»»»»»»»»»»» lower|integer|false|none|none|
+|»»»»»»»»»»» upper|integer|false|none|none|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
-|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongProperty|
-|»»»»»»»»» defaultValue|integer|false|none|none|
-|»»»»»»»»» validator|[concerto.metamodel@0.4.0.LongDomainValidator](#schemaconcerto.metamodel@0.4.0.longdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.LongDomainValidator|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongDomainValidator|
-|»»»»»»»»»» lower|integer|false|none|none|
-|»»»»»»»»»» upper|integer|false|none|none|
-|»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»» defaultValue|integer|false|none|none|
+|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.LongDomainValidator](#schemaconcerto.metamodel@0.4.0.longdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.LongDomainValidator|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongDomainValidator|
+|»»»»»»»»»»» lower|integer|false|none|none|
+|»»»»»»»»»»» upper|integer|false|none|none|
+|»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.AssetDeclaration](#schemaconcerto.metamodel@0.4.0.assetdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.AssetDeclaration|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.AssetDeclaration|
-|»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»» identified|any|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.AssetDeclaration](#schemaconcerto.metamodel@0.4.0.assetdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.AssetDeclaration|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.AssetDeclaration|
+|»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ParticipantDeclaration](#schemaconcerto.metamodel@0.4.0.participantdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ParticipantDeclaration|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ParticipantDeclaration|
-|»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»» identified|any|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ParticipantDeclaration](#schemaconcerto.metamodel@0.4.0.participantdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ParticipantDeclaration|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ParticipantDeclaration|
+|»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.TransactionDeclaration](#schemaconcerto.metamodel@0.4.0.transactiondeclaration)|false|none|An instance of concerto.metamodel@0.4.0.TransactionDeclaration|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TransactionDeclaration|
-|»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»» identified|any|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.TransactionDeclaration](#schemaconcerto.metamodel@0.4.0.transactiondeclaration)|false|none|An instance of concerto.metamodel@0.4.0.TransactionDeclaration|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TransactionDeclaration|
+|»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EventDeclaration](#schemaconcerto.metamodel@0.4.0.eventdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EventDeclaration|
-|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EventDeclaration|
-|»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»» identified|any|false|none|none|
+|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EventDeclaration](#schemaconcerto.metamodel@0.4.0.eventdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EventDeclaration|
+|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EventDeclaration|
+|»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» name|string|true|none|none|
-|»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» name|string|true|none|none|
+|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|» total|integer|true|none|none|
+|» page|integer|true|none|none|
+|» limit|integer|true|none|none|
+|» totalPages|integer|true|none|none|
 
 <aside class="success">
 This operation does not require authentication
@@ -1748,93 +1765,106 @@ func main() {
 
 Gets a list of all `template` entities.
 
+<h3 id="listtemplates-parameters">Parameters</h3>
+
+|Name|In|Type|Required|Description|
+|---|---|---|---|---|
+|page|query|integer(int64)|false|Page number (1-indexed).|
+|limit|query|integer(int32)|false|Maximum number of items per page.|
+
 > Example responses
 
 > 200 Response
 
 ```json
-[
-  {
-    "$class": "org.accordproject.protocol@1.0.0.Template",
-    "uri": "string",
-    "author": "string",
-    "displayName": "string",
-    "version": "string",
-    "description": "string",
-    "license": "string",
-    "keywords": [
-      "string"
-    ],
-    "metadata": {
-      "$class": "org.accordproject.protocol@1.0.0.TemplateMetadata",
-      "runtime": "string",
-      "template": "string",
-      "cicero": "string"
-    },
-    "logo": {
-      "$class": "org.accordproject.protocol@1.0.0.Blob",
-      "base64": "string",
-      "mimeType": "string"
-    },
-    "templateModel": {
-      "$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-      "typeName": "string",
-      "sharedModel": "string",
-      "model": {
-        "$class": "org.accordproject.protocol@1.0.0.DomainModel"
-      }
-    },
-    "text": {
-      "$class": "org.accordproject.protocol@1.0.0.Text",
-      "templateMark": {
-        "$class": "org.accordproject.commonmark@0.5.0.Document",
-        "xmlns": "string",
-        "text": "string",
-        "nodes": [
-          {
-            "$class": "org.accordproject.commonmark@0.5.0.Node",
-            "text": "string",
-            "nodes": [
-              {
-                "$class": "org.accordproject.commonmark@0.5.0.Node",
-                "text": "string",
-                "nodes": [],
-                "startLine": 0,
-                "endLine": 0
-              }
-            ],
-            "startLine": 0,
-            "endLine": 0
-          }
-        ],
-        "startLine": 0,
-        "endLine": 0
+{
+  "items": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.Template",
+      "uri": "string",
+      "author": "string",
+      "displayName": "string",
+      "version": "string",
+      "description": "string",
+      "license": "string",
+      "keywords": [
+        "string"
+      ],
+      "metadata": {
+        "$class": "org.accordproject.protocol@1.0.0.TemplateMetadata",
+        "runtime": "string",
+        "template": "string",
+        "cicero": "string"
       },
-      "templateText": "string"
-    },
-    "logic": {
-      "$class": "org.accordproject.protocol@1.0.0.Logic",
-      "stateType": "string",
-      "codes": [
-        {
-          "$class": "org.accordproject.protocol@1.0.0.Code",
-          "id": "string",
-          "type": "ES2015",
-          "encoding": "PLAIN_TEXT",
-          "value": "string"
+      "logo": {
+        "$class": "org.accordproject.protocol@1.0.0.Blob",
+        "base64": "string",
+        "mimeType": "string"
+      },
+      "templateModel": {
+        "$class": "org.accordproject.protocol@1.0.0.TemplateModel",
+        "typeName": "string",
+        "sharedModel": "string",
+        "model": {
+          "$class": "org.accordproject.protocol@1.0.0.DomainModel"
         }
-      ]
-    },
-    "sampleRequest": "string"
-  }
-]
+      },
+      "text": {
+        "$class": "org.accordproject.protocol@1.0.0.Text",
+        "templateMark": {
+          "$class": "org.accordproject.commonmark@0.5.0.Document",
+          "xmlns": "string",
+          "text": "string",
+          "nodes": [
+            {
+              "$class": "org.accordproject.commonmark@0.5.0.Node",
+              "text": "string",
+              "nodes": [
+                {
+                  "$class": "org.accordproject.commonmark@0.5.0.Node",
+                  "text": "string",
+                  "nodes": [],
+                  "startLine": 0,
+                  "endLine": 0
+                }
+              ],
+              "startLine": 0,
+              "endLine": 0
+            }
+          ],
+          "startLine": 0,
+          "endLine": 0
+        },
+        "templateText": "string"
+      },
+      "logic": {
+        "$class": "org.accordproject.protocol@1.0.0.Logic",
+        "stateType": "string",
+        "codes": [
+          {
+            "$class": "org.accordproject.protocol@1.0.0.Code",
+            "id": "string",
+            "type": "ES2015",
+            "encoding": "PLAIN_TEXT",
+            "value": "string"
+          }
+        ]
+      },
+      "sampleRequest": "string"
+    }
+  ],
+  "total": 0,
+  "page": 0,
+  "limit": 0,
+  "totalPages": 0
+}
 ```
 
 <h3 id="listtemplates-responses">Responses</h3>
 
 |Status|Meaning|Description|Schema|
 |---|---|---|---|
-|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns an array of `template` entities.|Inline|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns a paginated collection of entities.|Inline|
 
 <h3 id="listtemplates-responseschema">Response Schema</h3>
 
@@ -1842,5581 +1872,5585 @@ Status Code **200**
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|*anonymous*|[[org.accordproject.protocol@1.0.0.Template](#schemaorg.accordproject.protocol@1.0.0.template)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Template]|
-|» Template|[org.accordproject.protocol@1.0.0.Template](#schemaorg.accordproject.protocol@1.0.0.template)|false|none|An instance of org.accordproject.protocol@1.0.0.Template|
-|»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Template|
-|»» uri|string|true|none|The instance identifier for this type|
-|»» author|string|true|none|none|
-|»» displayName|string|false|none|none|
-|»» version|string|true|none|none|
-|»» description|string|false|none|none|
-|»» license|string|true|none|none|
-|»» keywords|[string]|false|none|none|
-|»» metadata|[org.accordproject.protocol@1.0.0.TemplateMetadata](#schemaorg.accordproject.protocol@1.0.0.templatemetadata)|true|none|An instance of org.accordproject.protocol@1.0.0.TemplateMetadata|
-|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.TemplateMetadata|
-|»»» runtime|string|true|none|none|
-|»»» template|string|true|none|none|
-|»»» cicero|string|true|none|none|
-|»» logo|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
-|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Blob|
-|»»» base64|string|true|none|none|
-|»»» mimeType|string|true|none|none|
-|»» templateModel|[org.accordproject.protocol@1.0.0.TemplateModel](#schemaorg.accordproject.protocol@1.0.0.templatemodel)|true|none|An instance of org.accordproject.protocol@1.0.0.TemplateModel|
-|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.TemplateModel|
-|»»» typeName|string|true|none|none|
-|»»» sharedModel|string|false|none|The identifier of an instance of org.accordproject.protocol@1.0.0.SharedModel|
-|»»» model|any|false|none|none|
+|» items|[[org.accordproject.protocol@1.0.0.Template](#schemaorg.accordproject.protocol@1.0.0.template)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Template]|
+|»» Template|[org.accordproject.protocol@1.0.0.Template](#schemaorg.accordproject.protocol@1.0.0.template)|false|none|An instance of org.accordproject.protocol@1.0.0.Template|
+|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Template|
+|»»» uri|string|true|none|The instance identifier for this type|
+|»»» author|string|true|none|none|
+|»»» displayName|string|false|none|none|
+|»»» version|string|true|none|none|
+|»»» description|string|false|none|none|
+|»»» license|string|true|none|none|
+|»»» keywords|[string]|false|none|none|
+|»»» metadata|[org.accordproject.protocol@1.0.0.TemplateMetadata](#schemaorg.accordproject.protocol@1.0.0.templatemetadata)|true|none|An instance of org.accordproject.protocol@1.0.0.TemplateMetadata|
+|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.TemplateMetadata|
+|»»»» runtime|string|true|none|none|
+|»»»» template|string|true|none|none|
+|»»»» cicero|string|true|none|none|
+|»»» logo|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
+|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Blob|
+|»»»» base64|string|true|none|none|
+|»»»» mimeType|string|true|none|none|
+|»»» templateModel|[org.accordproject.protocol@1.0.0.TemplateModel](#schemaorg.accordproject.protocol@1.0.0.templatemodel)|true|none|An instance of org.accordproject.protocol@1.0.0.TemplateModel|
+|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.TemplateModel|
+|»»»» typeName|string|true|none|none|
+|»»»» sharedModel|string|false|none|The identifier of an instance of org.accordproject.protocol@1.0.0.SharedModel|
+|»»»» model|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»» *anonymous*|[org.accordproject.protocol@1.0.0.DomainModel](#schemaorg.accordproject.protocol@1.0.0.domainmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.DomainModel|
-|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.DomainModel|
+|»»»»» *anonymous*|[org.accordproject.protocol@1.0.0.DomainModel](#schemaorg.accordproject.protocol@1.0.0.domainmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.DomainModel|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.DomainModel|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»» *anonymous*|[org.accordproject.protocol@1.0.0.CtoModel](#schemaorg.accordproject.protocol@1.0.0.ctomodel)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoModel|
-|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoModel|
-|»»»»» ctoFiles|[[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)]|true|none|[An instance of org.accordproject.protocol@1.0.0.CtoFile]|
-|»»»»»» CtoFile|[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoFile|
-|»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoFile|
-|»»»»»»» contents|string|true|none|none|
-|»»»»»»» filename|string|true|none|none|
+|»»»»» *anonymous*|[org.accordproject.protocol@1.0.0.CtoModel](#schemaorg.accordproject.protocol@1.0.0.ctomodel)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoModel|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoModel|
+|»»»»»» ctoFiles|[[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)]|true|none|[An instance of org.accordproject.protocol@1.0.0.CtoFile]|
+|»»»»»»» CtoFile|[org.accordproject.protocol@1.0.0.CtoFile](#schemaorg.accordproject.protocol@1.0.0.ctofile)|false|none|An instance of org.accordproject.protocol@1.0.0.CtoFile|
+|»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.CtoFile|
+|»»»»»»»» contents|string|true|none|none|
+|»»»»»»»» filename|string|true|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»» *anonymous*|[org.accordproject.protocol@1.0.0.JsonModel](#schemaorg.accordproject.protocol@1.0.0.jsonmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.JsonModel|
-|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.JsonModel|
-|»»»»» model|[concerto.metamodel@0.4.0.Model](#schemaconcerto.metamodel@0.4.0.model)|false|none|An instance of concerto.metamodel@0.4.0.Model|
-|»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Model|
-|»»»»»» namespace|string|true|none|none|
-|»»»»»» sourceUri|string|false|none|none|
-|»»»»»» concertoVersion|string|false|none|none|
-|»»»»»» imports|[anyOf]|false|none|none|
+|»»»»» *anonymous*|[org.accordproject.protocol@1.0.0.JsonModel](#schemaorg.accordproject.protocol@1.0.0.jsonmodel)|false|none|An instance of org.accordproject.protocol@1.0.0.JsonModel|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.JsonModel|
+|»»»»»» model|[concerto.metamodel@0.4.0.Model](#schemaconcerto.metamodel@0.4.0.model)|false|none|An instance of concerto.metamodel@0.4.0.Model|
+|»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Model|
+|»»»»»»» namespace|string|true|none|none|
+|»»»»»»» sourceUri|string|false|none|none|
+|»»»»»»» concertoVersion|string|false|none|none|
+|»»»»»»» imports|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Import](#schemaconcerto.metamodel@0.4.0.import)|false|none|An instance of concerto.metamodel@0.4.0.Import|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Import|
-|»»»»»»»» namespace|string|true|none|none|
-|»»»»»»»» uri|string|false|none|none|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Import](#schemaconcerto.metamodel@0.4.0.import)|false|none|An instance of concerto.metamodel@0.4.0.Import|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Import|
+|»»»»»»»»» namespace|string|true|none|none|
+|»»»»»»»»» uri|string|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportAll](#schemaconcerto.metamodel@0.4.0.importall)|false|none|An instance of concerto.metamodel@0.4.0.ImportAll|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportAll|
-|»»»»»»»» namespace|string|true|none|none|
-|»»»»»»»» uri|string|false|none|none|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportAll](#schemaconcerto.metamodel@0.4.0.importall)|false|none|An instance of concerto.metamodel@0.4.0.ImportAll|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportAll|
+|»»»»»»»»» namespace|string|true|none|none|
+|»»»»»»»»» uri|string|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportType](#schemaconcerto.metamodel@0.4.0.importtype)|false|none|An instance of concerto.metamodel@0.4.0.ImportType|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportType|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» namespace|string|true|none|none|
-|»»»»»»»» uri|string|false|none|none|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ImportType](#schemaconcerto.metamodel@0.4.0.importtype)|false|none|An instance of concerto.metamodel@0.4.0.ImportType|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ImportType|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» namespace|string|true|none|none|
+|»»»»»»»»» uri|string|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» declarations|[anyOf]|false|none|none|
+|»»»»»»» declarations|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Declaration](#schemaconcerto.metamodel@0.4.0.declaration)|false|none|An instance of concerto.metamodel@0.4.0.Declaration|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Declaration|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» arguments|[anyOf]|false|none|none|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Declaration](#schemaconcerto.metamodel@0.4.0.declaration)|false|none|An instance of concerto.metamodel@0.4.0.Declaration|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Declaration|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» arguments|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorLiteral](#schemaconcerto.metamodel@0.4.0.decoratorliteral)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorLiteral|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorLiteral|
-|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Range|
-|»»»»»»»»»»»»» start|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
-|»»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Position|
-|»»»»»»»»»»»»»» line|integer|true|none|none|
-|»»»»»»»»»»»»»» column|integer|true|none|none|
-|»»»»»»»»»»»»»» offset|integer|true|none|none|
-|»»»»»»»»»»»»» end|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
-|»»»»»»»»»»»»» source|string|false|none|none|
+|»»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorLiteral](#schemaconcerto.metamodel@0.4.0.decoratorliteral)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorLiteral|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorLiteral|
+|»»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»»»» start|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
+|»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Position|
+|»»»»»»»»»»»»»»» line|integer|true|none|none|
+|»»»»»»»»»»»»»»» column|integer|true|none|none|
+|»»»»»»»»»»»»»»» offset|integer|true|none|none|
+|»»»»»»»»»»»»»» end|[concerto.metamodel@0.4.0.Position](#schemaconcerto.metamodel@0.4.0.position)|true|none|An instance of concerto.metamodel@0.4.0.Position|
+|»»»»»»»»»»»»»» source|string|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorString](#schemaconcerto.metamodel@0.4.0.decoratorstring)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorString|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorString|
-|»»»»»»»»»»»» value|string|true|none|none|
-|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorString](#schemaconcerto.metamodel@0.4.0.decoratorstring)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorString|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorString|
+|»»»»»»»»»»»»» value|string|true|none|none|
+|»»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorNumber](#schemaconcerto.metamodel@0.4.0.decoratornumber)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorNumber|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorNumber|
-|»»»»»»»»»»»» value|number|true|none|none|
-|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorNumber](#schemaconcerto.metamodel@0.4.0.decoratornumber)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorNumber|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorNumber|
+|»»»»»»»»»»»»» value|number|true|none|none|
+|»»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorBoolean](#schemaconcerto.metamodel@0.4.0.decoratorboolean)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorBoolean|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorBoolean|
-|»»»»»»»»»»»» value|boolean|true|none|none|
-|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorBoolean](#schemaconcerto.metamodel@0.4.0.decoratorboolean)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorBoolean|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorBoolean|
+|»»»»»»»»»»»»» value|boolean|true|none|none|
+|»»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorTypeReference](#schemaconcerto.metamodel@0.4.0.decoratortypereference)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorTypeReference|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorTypeReference|
-|»»»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»»»»» namespace|string|false|none|none|
-|»»»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DecoratorTypeReference](#schemaconcerto.metamodel@0.4.0.decoratortypereference)|false|none|An instance of concerto.metamodel@0.4.0.DecoratorTypeReference|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DecoratorTypeReference|
+|»»»»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»»»»» namespace|string|false|none|none|
+|»»»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EnumDeclaration](#schemaconcerto.metamodel@0.4.0.enumdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EnumDeclaration|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumDeclaration|
-|»»»»»»»» properties|[[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)]|true|none|[An instance of concerto.metamodel@0.4.0.EnumProperty]|
-|»»»»»»»»» EnumProperty|[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)|false|none|An instance of concerto.metamodel@0.4.0.EnumProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumProperty|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EnumDeclaration](#schemaconcerto.metamodel@0.4.0.enumdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EnumDeclaration|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumDeclaration|
+|»»»»»»»»» properties|[[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)]|true|none|[An instance of concerto.metamodel@0.4.0.EnumProperty]|
+|»»»»»»»»»» EnumProperty|[concerto.metamodel@0.4.0.EnumProperty](#schemaconcerto.metamodel@0.4.0.enumproperty)|false|none|An instance of concerto.metamodel@0.4.0.EnumProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EnumProperty|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ConceptDeclaration](#schemaconcerto.metamodel@0.4.0.conceptdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ConceptDeclaration|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ConceptDeclaration|
-|»»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»»» identified|any|false|none|none|
-
-*anyOf*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Identified|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IdentifiedBy|
-|»»»»»»»»»» name|string|true|none|none|
-
-*continued*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ConceptDeclaration](#schemaconcerto.metamodel@0.4.0.conceptdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ConceptDeclaration|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ConceptDeclaration|
+|»»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Property|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.RelationshipProperty|
-|»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ObjectProperty|
-|»»»»»»»»»» defaultValue|string|false|none|none|
-|»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.BooleanProperty|
-|»»»»»»»»»» defaultValue|boolean|false|none|none|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DateTimeProperty|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringProperty|
-|»»»»»»»»»» defaultValue|string|false|none|none|
-|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.StringRegexValidator](#schemaconcerto.metamodel@0.4.0.stringregexvalidator)|false|none|An instance of concerto.metamodel@0.4.0.StringRegexValidator|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringRegexValidator|
-|»»»»»»»»»»» pattern|string|true|none|none|
-|»»»»»»»»»»» flags|string|true|none|none|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleProperty|
-|»»»»»»»»»» defaultValue|number|false|none|none|
-|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.DoubleDomainValidator](#schemaconcerto.metamodel@0.4.0.doubledomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.DoubleDomainValidator|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleDomainValidator|
-|»»»»»»»»»»» lower|number|false|none|none|
-|»»»»»»»»»»» upper|number|false|none|none|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerProperty|
-|»»»»»»»»»» defaultValue|integer|false|none|none|
-|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.IntegerDomainValidator](#schemaconcerto.metamodel@0.4.0.integerdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.IntegerDomainValidator|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerDomainValidator|
-|»»»»»»»»»»» lower|integer|false|none|none|
-|»»»»»»»»»»» upper|integer|false|none|none|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
-|»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongProperty|
-|»»»»»»»»»» defaultValue|integer|false|none|none|
-|»»»»»»»»»» validator|[concerto.metamodel@0.4.0.LongDomainValidator](#schemaconcerto.metamodel@0.4.0.longdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.LongDomainValidator|
-|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongDomainValidator|
-|»»»»»»»»»»» lower|integer|false|none|none|
-|»»»»»»»»»»» upper|integer|false|none|none|
-|»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»» isArray|boolean|true|none|none|
-|»»»»»»»»»» isOptional|boolean|true|none|none|
-|»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»»» name|string|true|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.AssetDeclaration](#schemaconcerto.metamodel@0.4.0.assetdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.AssetDeclaration|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.AssetDeclaration|
-|»»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»»» identified|any|false|none|none|
+|»»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.RelationshipProperty|
+|»»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ObjectProperty|
+|»»»»»»»»»»» defaultValue|string|false|none|none|
+|»»»»»»»»»»» type|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|true|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.BooleanProperty|
+|»»»»»»»»»»» defaultValue|boolean|false|none|none|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DateTimeProperty|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringProperty|
+|»»»»»»»»»»» defaultValue|string|false|none|none|
+|»»»»»»»»»»» validator|[concerto.metamodel@0.4.0.StringRegexValidator](#schemaconcerto.metamodel@0.4.0.stringregexvalidator)|false|none|An instance of concerto.metamodel@0.4.0.StringRegexValidator|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.StringRegexValidator|
+|»»»»»»»»»»»» pattern|string|true|none|none|
+|»»»»»»»»»»»» flags|string|true|none|none|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleProperty|
+|»»»»»»»»»»» defaultValue|number|false|none|none|
+|»»»»»»»»»»» validator|[concerto.metamodel@0.4.0.DoubleDomainValidator](#schemaconcerto.metamodel@0.4.0.doubledomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.DoubleDomainValidator|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.DoubleDomainValidator|
+|»»»»»»»»»»»» lower|number|false|none|none|
+|»»»»»»»»»»»» upper|number|false|none|none|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerProperty|
+|»»»»»»»»»»» defaultValue|integer|false|none|none|
+|»»»»»»»»»»» validator|[concerto.metamodel@0.4.0.IntegerDomainValidator](#schemaconcerto.metamodel@0.4.0.integerdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.IntegerDomainValidator|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.IntegerDomainValidator|
+|»»»»»»»»»»»» lower|integer|false|none|none|
+|»»»»»»»»»»»» upper|integer|false|none|none|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»»» defaultValue|integer|false|none|none|
+|»»»»»»»»»»» validator|[concerto.metamodel@0.4.0.LongDomainValidator](#schemaconcerto.metamodel@0.4.0.longdomainvalidator)|false|none|An instance of concerto.metamodel@0.4.0.LongDomainValidator|
+|»»»»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.LongDomainValidator|
+|»»»»»»»»»»»» lower|integer|false|none|none|
+|»»»»»»»»»»»» upper|integer|false|none|none|
+|»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»» isArray|boolean|true|none|none|
+|»»»»»»»»»»» isOptional|boolean|true|none|none|
+|»»»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.AssetDeclaration](#schemaconcerto.metamodel@0.4.0.assetdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.AssetDeclaration|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.AssetDeclaration|
+|»»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ParticipantDeclaration](#schemaconcerto.metamodel@0.4.0.participantdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ParticipantDeclaration|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ParticipantDeclaration|
-|»»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»»» identified|any|false|none|none|
+|»»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ParticipantDeclaration](#schemaconcerto.metamodel@0.4.0.participantdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.ParticipantDeclaration|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.ParticipantDeclaration|
+|»»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.TransactionDeclaration](#schemaconcerto.metamodel@0.4.0.transactiondeclaration)|false|none|An instance of concerto.metamodel@0.4.0.TransactionDeclaration|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TransactionDeclaration|
-|»»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»»» identified|any|false|none|none|
+|»»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.TransactionDeclaration](#schemaconcerto.metamodel@0.4.0.transactiondeclaration)|false|none|An instance of concerto.metamodel@0.4.0.TransactionDeclaration|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.TransactionDeclaration|
+|»»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EventDeclaration](#schemaconcerto.metamodel@0.4.0.eventdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EventDeclaration|
-|»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EventDeclaration|
-|»»»»»»»» isAbstract|boolean|true|none|none|
-|»»»»»»»» identified|any|false|none|none|
+|»»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
-|»»»»»»»» properties|[anyOf]|true|none|none|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.EventDeclaration](#schemaconcerto.metamodel@0.4.0.eventdeclaration)|false|none|An instance of concerto.metamodel@0.4.0.EventDeclaration|
+|»»»»»»»»» $class|string|true|none|The class identifier for concerto.metamodel@0.4.0.EventDeclaration|
+|»»»»»»»»» isAbstract|boolean|true|none|none|
+|»»»»»»»»» identified|any|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Identified](#schemaconcerto.metamodel@0.4.0.identified)|false|none|An instance of concerto.metamodel@0.4.0.Identified|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IdentifiedBy](#schemaconcerto.metamodel@0.4.0.identifiedby)|false|none|An instance of concerto.metamodel@0.4.0.IdentifiedBy|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» name|string|true|none|none|
-|»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
-|»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
-|»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
-|»» text|[org.accordproject.protocol@1.0.0.Text](#schemaorg.accordproject.protocol@1.0.0.text)|true|none|An instance of org.accordproject.protocol@1.0.0.Text|
-|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Text|
-|»»» templateMark|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
-|»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Document|
-|»»»» xmlns|string|true|none|none|
-|»»»» text|string|false|none|none|
-|»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»» superType|[concerto.metamodel@0.4.0.TypeIdentifier](#schemaconcerto.metamodel@0.4.0.typeidentifier)|false|none|An instance of concerto.metamodel@0.4.0.TypeIdentifier|
+|»»»»»»»»» properties|[anyOf]|true|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
-|»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Node|
-|»»»»»» text|string|false|none|none|
-|»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.Property](#schemaconcerto.metamodel@0.4.0.property)|false|none|An instance of concerto.metamodel@0.4.0.Property|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.RelationshipProperty](#schemaconcerto.metamodel@0.4.0.relationshipproperty)|false|none|An instance of concerto.metamodel@0.4.0.RelationshipProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.ObjectProperty](#schemaconcerto.metamodel@0.4.0.objectproperty)|false|none|An instance of concerto.metamodel@0.4.0.ObjectProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.BooleanProperty](#schemaconcerto.metamodel@0.4.0.booleanproperty)|false|none|An instance of concerto.metamodel@0.4.0.BooleanProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DateTimeProperty](#schemaconcerto.metamodel@0.4.0.datetimeproperty)|false|none|An instance of concerto.metamodel@0.4.0.DateTimeProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.StringProperty](#schemaconcerto.metamodel@0.4.0.stringproperty)|false|none|An instance of concerto.metamodel@0.4.0.StringProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.DoubleProperty](#schemaconcerto.metamodel@0.4.0.doubleproperty)|false|none|An instance of concerto.metamodel@0.4.0.DoubleProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.IntegerProperty](#schemaconcerto.metamodel@0.4.0.integerproperty)|false|none|An instance of concerto.metamodel@0.4.0.IntegerProperty|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»» *anonymous*|[concerto.metamodel@0.4.0.LongProperty](#schemaconcerto.metamodel@0.4.0.longproperty)|false|none|An instance of concerto.metamodel@0.4.0.LongProperty|
+
+*continued*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»» decorators|[[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)]|false|none|[An instance of concerto.metamodel@0.4.0.Decorator]|
+|»»»»»»»»»» Decorator|[concerto.metamodel@0.4.0.Decorator](#schemaconcerto.metamodel@0.4.0.decorator)|false|none|An instance of concerto.metamodel@0.4.0.Decorator|
+|»»»»»»»»» location|[concerto.metamodel@0.4.0.Range](#schemaconcerto.metamodel@0.4.0.range)|false|none|An instance of concerto.metamodel@0.4.0.Range|
+|»»» text|[org.accordproject.protocol@1.0.0.Text](#schemaorg.accordproject.protocol@1.0.0.text)|true|none|An instance of org.accordproject.protocol@1.0.0.Text|
+|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Text|
+|»»»» templateMark|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Document|
+|»»»»» xmlns|string|true|none|none|
+|»»»»» text|string|false|none|none|
+|»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
-|»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Root|
-|»»»»»»»» text|string|false|none|none|
-|»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»» text|string|false|none|none|
+|»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
-|»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Child|
-|»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
-|»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Text|
-|»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
-|»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.CodeBlock|
-|»»»»»»»»»»»»»» info|string|false|none|none|
-|»»»»»»»»»»»»»» tag|[org.accordproject.commonmark@0.5.0.TagInfo](#schemaorg.accordproject.commonmark@0.5.0.taginfo)|false|none|An instance of org.accordproject.commonmark@0.5.0.TagInfo|
-|»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TagInfo|
-|»»»»»»»»»»»»»»» tagName|string|true|none|none|
-|»»»»»»»»»»»»»»» attributeString|string|true|none|none|
-|»»»»»»»»»»»»»»» attributes|[[org.accordproject.commonmark@0.5.0.Attribute](#schemaorg.accordproject.commonmark@0.5.0.attribute)]|true|none|[An instance of org.accordproject.commonmark@0.5.0.Attribute]|
-|»»»»»»»»»»»»»»»» Attribute|[org.accordproject.commonmark@0.5.0.Attribute](#schemaorg.accordproject.commonmark@0.5.0.attribute)|false|none|An instance of org.accordproject.commonmark@0.5.0.Attribute|
-|»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Attribute|
-|»»»»»»»»»»»»»»»»» name|string|true|none|none|
-|»»»»»»»»»»»»»»»»» value|string|true|none|none|
-|»»»»»»»»»»»»»»» content|string|true|none|none|
-|»»»»»»»»»»»»»»» closed|boolean|true|none|none|
-|»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
-|»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Code|
-|»»»»»»»»»»»»»»»» info|string|false|none|none|
-|»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
-
-*anyOf*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
-|»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.HtmlInline|
-|»»»»»»»»»»»»»»»»»» tag|[org.accordproject.commonmark@0.5.0.TagInfo](#schemaorg.accordproject.commonmark@0.5.0.taginfo)|false|none|An instance of org.accordproject.commonmark@0.5.0.TagInfo|
-|»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»» info|string|false|none|none|
+|»»»»»»»»»»»»»»» tag|[org.accordproject.commonmark@0.5.0.TagInfo](#schemaorg.accordproject.commonmark@0.5.0.taginfo)|false|none|An instance of org.accordproject.commonmark@0.5.0.TagInfo|
+|»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TagInfo|
+|»»»»»»»»»»»»»»»» tagName|string|true|none|none|
+|»»»»»»»»»»»»»»»» attributeString|string|true|none|none|
+|»»»»»»»»»»»»»»»» attributes|[[org.accordproject.commonmark@0.5.0.Attribute](#schemaorg.accordproject.commonmark@0.5.0.attribute)]|true|none|[An instance of org.accordproject.commonmark@0.5.0.Attribute]|
+|»»»»»»»»»»»»»»»»» Attribute|[org.accordproject.commonmark@0.5.0.Attribute](#schemaorg.accordproject.commonmark@0.5.0.attribute)|false|none|An instance of org.accordproject.commonmark@0.5.0.Attribute|
+|»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Attribute|
+|»»»»»»»»»»»»»»»»»» name|string|true|none|none|
+|»»»»»»»»»»»»»»»»»» value|string|true|none|none|
+|»»»»»»»»»»»»»»»» content|string|true|none|none|
+|»»»»»»»»»»»»»»»» closed|boolean|true|none|none|
+|»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
-|»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.HtmlBlock|
-|»»»»»»»»»»»»»»»»»»»» tag|[org.accordproject.commonmark@0.5.0.TagInfo](#schemaorg.accordproject.commonmark@0.5.0.taginfo)|false|none|An instance of org.accordproject.commonmark@0.5.0.TagInfo|
-|»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»» info|string|false|none|none|
+|»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
-|»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Emph|
-|»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»» tag|[org.accordproject.commonmark@0.5.0.TagInfo](#schemaorg.accordproject.commonmark@0.5.0.taginfo)|false|none|An instance of org.accordproject.commonmark@0.5.0.TagInfo|
+|»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
-|»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Strong|
-|»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»» tag|[org.accordproject.commonmark@0.5.0.TagInfo](#schemaorg.accordproject.commonmark@0.5.0.taginfo)|false|none|An instance of org.accordproject.commonmark@0.5.0.TagInfo|
+|»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
-|»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.BlockQuote|
-|»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Heading|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»» level|string|true|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.ThematicBreak|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Softbreak|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» level|string|true|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Linebreak|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Link|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» destination|string|true|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» title|string|true|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Image|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» destination|string|true|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» title|string|true|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Paragraph|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» destination|string|true|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» title|string|true|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.List|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» type|string|true|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» start|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» tight|string|true|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» delimiter|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» destination|string|true|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» title|string|true|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Item|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Table|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» type|string|true|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» start|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» tight|string|true|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» delimiter|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableHead|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableBody|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableRow|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.HeaderCell|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableCell|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
 
 *anyOf*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+
+*anyOf*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.commonmark@0.5.0.TableCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» text|string|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» nodes|[anyOf]|false|none|none|
+
+*anyOf*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Node](#schemaorg.accordproject.commonmark@0.5.0.node)|false|none|An instance of org.accordproject.commonmark@0.5.0.Node|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
-
-*continued*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»»» startLine|integer|false|none|none|
-|»»»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»»» startLine|integer|false|none|none|
-|»»»»»» endLine|integer|false|none|none|
+|»»»»»»»»» startLine|integer|false|none|none|
+|»»»»»»»»» endLine|integer|false|none|none|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+|»»»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
 
 *or*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
-
-*or*
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|»»»»» *anonymous*|any|false|none|none|
+|»»»»»»»» *anonymous*|any|false|none|none|
 
 *continued*
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|»»»» startLine|integer|false|none|none|
-|»»»» endLine|integer|false|none|none|
-|»»» templateText|string|false|none|none|
-|»» logic|[org.accordproject.protocol@1.0.0.Logic](#schemaorg.accordproject.protocol@1.0.0.logic)|false|none|An instance of org.accordproject.protocol@1.0.0.Logic|
-|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Logic|
-|»»» stateType|string|false|none|none|
-|»»» codes|[[org.accordproject.protocol@1.0.0.Code](#schemaorg.accordproject.protocol@1.0.0.code)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Code]|
-|»»»» Code|[org.accordproject.protocol@1.0.0.Code](#schemaorg.accordproject.protocol@1.0.0.code)|false|none|An instance of org.accordproject.protocol@1.0.0.Code|
-|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Code|
-|»»»»» id|string|true|none|The instance identifier for this type|
-|»»»»» type|any|true|none|An instance of org.accordproject.protocol@1.0.0.CodeType|
-|»»»»» encoding|any|true|none|An instance of org.accordproject.protocol@1.0.0.CodeEncodingType|
-|»»»»» value|string|true|none|none|
-|»» sampleRequest|string|false|none|none|
+|»»»»»»» startLine|integer|false|none|none|
+|»»»»»»» endLine|integer|false|none|none|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Root](#schemaorg.accordproject.commonmark@0.5.0.root)|false|none|An instance of org.accordproject.commonmark@0.5.0.Root|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Document](#schemaorg.accordproject.commonmark@0.5.0.document)|false|none|An instance of org.accordproject.commonmark@0.5.0.Document|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Child](#schemaorg.accordproject.commonmark@0.5.0.child)|false|none|An instance of org.accordproject.commonmark@0.5.0.Child|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Text](#schemaorg.accordproject.commonmark@0.5.0.text)|false|none|An instance of org.accordproject.commonmark@0.5.0.Text|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.CodeBlock](#schemaorg.accordproject.commonmark@0.5.0.codeblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.CodeBlock|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Code](#schemaorg.accordproject.commonmark@0.5.0.code)|false|none|An instance of org.accordproject.commonmark@0.5.0.Code|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlInline](#schemaorg.accordproject.commonmark@0.5.0.htmlinline)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlInline|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HtmlBlock](#schemaorg.accordproject.commonmark@0.5.0.htmlblock)|false|none|An instance of org.accordproject.commonmark@0.5.0.HtmlBlock|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Emph](#schemaorg.accordproject.commonmark@0.5.0.emph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Emph|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Strong](#schemaorg.accordproject.commonmark@0.5.0.strong)|false|none|An instance of org.accordproject.commonmark@0.5.0.Strong|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.BlockQuote](#schemaorg.accordproject.commonmark@0.5.0.blockquote)|false|none|An instance of org.accordproject.commonmark@0.5.0.BlockQuote|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Heading](#schemaorg.accordproject.commonmark@0.5.0.heading)|false|none|An instance of org.accordproject.commonmark@0.5.0.Heading|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.ThematicBreak](#schemaorg.accordproject.commonmark@0.5.0.thematicbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.ThematicBreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Softbreak](#schemaorg.accordproject.commonmark@0.5.0.softbreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Softbreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Linebreak](#schemaorg.accordproject.commonmark@0.5.0.linebreak)|false|none|An instance of org.accordproject.commonmark@0.5.0.Linebreak|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Link](#schemaorg.accordproject.commonmark@0.5.0.link)|false|none|An instance of org.accordproject.commonmark@0.5.0.Link|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Image](#schemaorg.accordproject.commonmark@0.5.0.image)|false|none|An instance of org.accordproject.commonmark@0.5.0.Image|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Paragraph](#schemaorg.accordproject.commonmark@0.5.0.paragraph)|false|none|An instance of org.accordproject.commonmark@0.5.0.Paragraph|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.List](#schemaorg.accordproject.commonmark@0.5.0.list)|false|none|An instance of org.accordproject.commonmark@0.5.0.List|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Item](#schemaorg.accordproject.commonmark@0.5.0.item)|false|none|An instance of org.accordproject.commonmark@0.5.0.Item|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.Table](#schemaorg.accordproject.commonmark@0.5.0.table)|false|none|An instance of org.accordproject.commonmark@0.5.0.Table|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableHead](#schemaorg.accordproject.commonmark@0.5.0.tablehead)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableHead|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableBody](#schemaorg.accordproject.commonmark@0.5.0.tablebody)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableBody|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableRow](#schemaorg.accordproject.commonmark@0.5.0.tablerow)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableRow|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.HeaderCell](#schemaorg.accordproject.commonmark@0.5.0.headercell)|false|none|An instance of org.accordproject.commonmark@0.5.0.HeaderCell|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|[org.accordproject.commonmark@0.5.0.TableCell](#schemaorg.accordproject.commonmark@0.5.0.tablecell)|false|none|An instance of org.accordproject.commonmark@0.5.0.TableCell|
+
+*or*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»»» *anonymous*|any|false|none|none|
+
+*continued*
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|»»»»» startLine|integer|false|none|none|
+|»»»»» endLine|integer|false|none|none|
+|»»»» templateText|string|false|none|none|
+|»»» logic|[org.accordproject.protocol@1.0.0.Logic](#schemaorg.accordproject.protocol@1.0.0.logic)|false|none|An instance of org.accordproject.protocol@1.0.0.Logic|
+|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Logic|
+|»»»» stateType|string|false|none|none|
+|»»»» codes|[[org.accordproject.protocol@1.0.0.Code](#schemaorg.accordproject.protocol@1.0.0.code)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Code]|
+|»»»»» Code|[org.accordproject.protocol@1.0.0.Code](#schemaorg.accordproject.protocol@1.0.0.code)|false|none|An instance of org.accordproject.protocol@1.0.0.Code|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Code|
+|»»»»»» id|string|true|none|The instance identifier for this type|
+|»»»»»» type|any|true|none|An instance of org.accordproject.protocol@1.0.0.CodeType|
+|»»»»»» encoding|any|true|none|An instance of org.accordproject.protocol@1.0.0.CodeEncodingType|
+|»»»»»» value|string|true|none|none|
+|»»» sampleRequest|string|false|none|none|
+|» total|integer|true|none|none|
+|» page|integer|true|none|none|
+|» limit|integer|true|none|none|
+|» totalPages|integer|true|none|none|
 
 #### Enumerated Values
 
@@ -8850,46 +8884,29 @@ func main() {
 
 Gets a list of all `agreement` entities.
 
+<h3 id="listagreements-parameters">Parameters</h3>
+
+|Name|In|Type|Required|Description|
+|---|---|---|---|---|
+|page|query|integer(int64)|false|Page number (1-indexed).|
+|limit|query|integer(int32)|false|Maximum number of items per page.|
+
 > Example responses
 
 > 200 Response
 
 ```json
-[
-  {
-    "$class": "org.accordproject.protocol@1.0.0.Agreement",
-    "uri": "string",
-    "data": "string",
-    "template": "string",
-    "state": "string",
-    "agreementStatus": "DRAFT",
-    "agreementParties": [
-      {
-        "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
-        "name": "string",
-        "signatory": true,
-        "role": "string",
-        "email": "string",
-        "phone": "string",
-        "company": "string",
-        "network": "string",
-        "address": {
-          "$class": "org.accordproject.protocol@1.0.0.Address",
-          "streetRoad": [
-            "string"
-          ],
-          "suburbTownCity": "string",
-          "stateTerritoryRegion": "string",
-          "postalCode": "string",
-          "country": "string"
-        },
-        "partyId": "string"
-      }
-    ],
-    "signatures": [
-      {
-        "$class": "org.accordproject.protocol@1.0.0.Signature",
-        "signatory": {
+{
+  "items": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.Agreement",
+      "uri": "string",
+      "data": "string",
+      "template": "string",
+      "state": "string",
+      "agreementStatus": "DRAFT",
+      "agreementParties": [
+        {
           "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
           "name": "string",
           "signatory": true,
@@ -8909,73 +8926,103 @@ Gets a list of all `agreement` entities.
             "country": "string"
           },
           "partyId": "string"
-        },
-        "signedAt": "2019-08-24T14:15:22Z",
-        "metadata": {
-          "$class": "org.accordproject.protocol@1.0.0.Metadata",
-          "values": [
+        }
+      ],
+      "signatures": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.Signature",
+          "signatory": {
+            "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
+            "name": "string",
+            "signatory": true,
+            "role": "string",
+            "email": "string",
+            "phone": "string",
+            "company": "string",
+            "network": "string",
+            "address": {
+              "$class": "org.accordproject.protocol@1.0.0.Address",
+              "streetRoad": [
+                "string"
+              ],
+              "suburbTownCity": "string",
+              "stateTerritoryRegion": "string",
+              "postalCode": "string",
+              "country": "string"
+            },
+            "partyId": "string"
+          },
+          "signedAt": "2019-08-24T14:15:22Z",
+          "metadata": {
+            "$class": "org.accordproject.protocol@1.0.0.Metadata",
+            "values": [
+              {
+                "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+                "key": "string",
+                "value": "string"
+              }
+            ]
+          },
+          "signatureImage": [
             {
-              "$class": "org.accordproject.protocol@1.0.0.KeyValue",
-              "key": "string",
-              "value": "string"
+              "$class": "org.accordproject.protocol@1.0.0.Blob",
+              "base64": "string",
+              "mimeType": "string"
             }
           ]
-        },
-        "signatureImage": [
+        }
+      ],
+      "historyEntries": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.HistoryEntry",
+          "agreementStatus": "DRAFT",
+          "data": "string",
+          "metadata": {
+            "$class": "org.accordproject.protocol@1.0.0.Metadata",
+            "values": [
+              {
+                "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+                "key": "string",
+                "value": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.Blob",
+          "base64": "string",
+          "mimeType": "string"
+        }
+      ],
+      "references": [
+        "string"
+      ],
+      "metadata": {
+        "$class": "org.accordproject.protocol@1.0.0.Metadata",
+        "values": [
           {
-            "$class": "org.accordproject.protocol@1.0.0.Blob",
-            "base64": "string",
-            "mimeType": "string"
+            "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+            "key": "string",
+            "value": "string"
           }
         ]
       }
-    ],
-    "historyEntries": [
-      {
-        "$class": "org.accordproject.protocol@1.0.0.HistoryEntry",
-        "agreementStatus": "DRAFT",
-        "data": "string",
-        "metadata": {
-          "$class": "org.accordproject.protocol@1.0.0.Metadata",
-          "values": [
-            {
-              "$class": "org.accordproject.protocol@1.0.0.KeyValue",
-              "key": "string",
-              "value": "string"
-            }
-          ]
-        }
-      }
-    ],
-    "attachments": [
-      {
-        "$class": "org.accordproject.protocol@1.0.0.Blob",
-        "base64": "string",
-        "mimeType": "string"
-      }
-    ],
-    "references": [
-      "string"
-    ],
-    "metadata": {
-      "$class": "org.accordproject.protocol@1.0.0.Metadata",
-      "values": [
-        {
-          "$class": "org.accordproject.protocol@1.0.0.KeyValue",
-          "key": "string",
-          "value": "string"
-        }
-      ]
     }
-  }
-]
+  ],
+  "total": 0,
+  "page": 0,
+  "limit": 0,
+  "totalPages": 0
+}
 ```
 
 <h3 id="listagreements-responses">Responses</h3>
 
 |Status|Meaning|Description|Schema|
 |---|---|---|---|
-|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns an array of `agreement` entities.|Inline|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns a paginated collection of entities.|Inline|
 
 <h3 id="listagreements-responseschema">Response Schema</h3>
 
@@ -8983,59 +9030,63 @@ Status Code **200**
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|*anonymous*|[[org.accordproject.protocol@1.0.0.Agreement](#schemaorg.accordproject.protocol@1.0.0.agreement)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Agreement]|
-|» Agreement|[org.accordproject.protocol@1.0.0.Agreement](#schemaorg.accordproject.protocol@1.0.0.agreement)|false|none|An instance of org.accordproject.protocol@1.0.0.Agreement|
-|»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Agreement|
-|»» uri|string|true|none|The instance identifier for this type|
-|»» data|string|true|none|none|
-|»» template|string|true|none|The identifier of an instance of org.accordproject.protocol@1.0.0.Template|
-|»» state|string|false|none|none|
-|»» agreementStatus|any|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
-|»» agreementParties|[[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)]|false|none|[An instance of org.accordproject.protocol@1.0.0.AgreementParty]|
-|»»» AgreementParty|[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)|false|none|An instance of org.accordproject.protocol@1.0.0.AgreementParty|
-|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.AgreementParty|
-|»»»» name|string|true|none|none|
-|»»»» signatory|boolean|true|none|none|
-|»»»» role|string|false|none|none|
-|»»»» email|string|false|none|none|
-|»»»» phone|string|false|none|none|
-|»»»» company|string|false|none|none|
-|»»»» network|string|false|none|none|
-|»»»» address|[org.accordproject.protocol@1.0.0.Address](#schemaorg.accordproject.protocol@1.0.0.address)|false|none|An instance of org.accordproject.protocol@1.0.0.Address|
-|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Address|
-|»»»»» streetRoad|[string]|true|none|none|
-|»»»»» suburbTownCity|string|false|none|none|
-|»»»»» stateTerritoryRegion|string|false|none|none|
-|»»»»» postalCode|string|false|none|none|
-|»»»»» country|string|false|none|none|
-|»»»» partyId|string|true|none|The instance identifier for this type|
-|»» signatures|[[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Signature]|
-|»»» Signature|[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)|false|none|An instance of org.accordproject.protocol@1.0.0.Signature|
-|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Signature|
-|»»»» signatory|[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementParty|
-|»»»» signedAt|string(date-time)|false|none|none|
-|»»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|true|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
-|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Metadata|
-|»»»»» values|[[org.accordproject.protocol@1.0.0.KeyValue](#schemaorg.accordproject.protocol@1.0.0.keyvalue)]|true|none|[An instance of org.accordproject.protocol@1.0.0.KeyValue]|
-|»»»»»» KeyValue|[org.accordproject.protocol@1.0.0.KeyValue](#schemaorg.accordproject.protocol@1.0.0.keyvalue)|false|none|An instance of org.accordproject.protocol@1.0.0.KeyValue|
-|»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.KeyValue|
-|»»»»»»» key|string|true|none|none|
-|»»»»»»» value|string|true|none|none|
-|»»»» signatureImage|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
-|»»»»» Blob|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
-|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Blob|
-|»»»»»» base64|string|true|none|none|
-|»»»»»» mimeType|string|true|none|none|
-|»» historyEntries|[[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)]|false|none|[An instance of org.accordproject.protocol@1.0.0.HistoryEntry]|
-|»»» HistoryEntry|[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)|false|none|An instance of org.accordproject.protocol@1.0.0.HistoryEntry|
-|»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.HistoryEntry|
-|»»»» agreementStatus|any|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
-|»»»» data|string|true|none|none|
-|»»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|true|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
-|»» attachments|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
-|»»» Blob|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
-|»» references|[string]|false|none|none|
-|»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|false|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
+|» items|[[org.accordproject.protocol@1.0.0.Agreement](#schemaorg.accordproject.protocol@1.0.0.agreement)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Agreement]|
+|»» Agreement|[org.accordproject.protocol@1.0.0.Agreement](#schemaorg.accordproject.protocol@1.0.0.agreement)|false|none|An instance of org.accordproject.protocol@1.0.0.Agreement|
+|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Agreement|
+|»»» uri|string|true|none|The instance identifier for this type|
+|»»» data|string|true|none|none|
+|»»» template|string|true|none|The identifier of an instance of org.accordproject.protocol@1.0.0.Template|
+|»»» state|string|false|none|none|
+|»»» agreementStatus|any|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
+|»»» agreementParties|[[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)]|false|none|[An instance of org.accordproject.protocol@1.0.0.AgreementParty]|
+|»»»» AgreementParty|[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)|false|none|An instance of org.accordproject.protocol@1.0.0.AgreementParty|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.AgreementParty|
+|»»»»» name|string|true|none|none|
+|»»»»» signatory|boolean|true|none|none|
+|»»»»» role|string|false|none|none|
+|»»»»» email|string|false|none|none|
+|»»»»» phone|string|false|none|none|
+|»»»»» company|string|false|none|none|
+|»»»»» network|string|false|none|none|
+|»»»»» address|[org.accordproject.protocol@1.0.0.Address](#schemaorg.accordproject.protocol@1.0.0.address)|false|none|An instance of org.accordproject.protocol@1.0.0.Address|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Address|
+|»»»»»» streetRoad|[string]|true|none|none|
+|»»»»»» suburbTownCity|string|false|none|none|
+|»»»»»» stateTerritoryRegion|string|false|none|none|
+|»»»»»» postalCode|string|false|none|none|
+|»»»»»» country|string|false|none|none|
+|»»»»» partyId|string|true|none|The instance identifier for this type|
+|»»» signatures|[[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Signature]|
+|»»»» Signature|[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)|false|none|An instance of org.accordproject.protocol@1.0.0.Signature|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Signature|
+|»»»»» signatory|[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementParty|
+|»»»»» signedAt|string(date-time)|false|none|none|
+|»»»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|true|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Metadata|
+|»»»»»» values|[[org.accordproject.protocol@1.0.0.KeyValue](#schemaorg.accordproject.protocol@1.0.0.keyvalue)]|true|none|[An instance of org.accordproject.protocol@1.0.0.KeyValue]|
+|»»»»»»» KeyValue|[org.accordproject.protocol@1.0.0.KeyValue](#schemaorg.accordproject.protocol@1.0.0.keyvalue)|false|none|An instance of org.accordproject.protocol@1.0.0.KeyValue|
+|»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.KeyValue|
+|»»»»»»»» key|string|true|none|none|
+|»»»»»»»» value|string|true|none|none|
+|»»»»» signatureImage|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
+|»»»»»» Blob|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
+|»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Blob|
+|»»»»»»» base64|string|true|none|none|
+|»»»»»»» mimeType|string|true|none|none|
+|»»» historyEntries|[[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)]|false|none|[An instance of org.accordproject.protocol@1.0.0.HistoryEntry]|
+|»»»» HistoryEntry|[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)|false|none|An instance of org.accordproject.protocol@1.0.0.HistoryEntry|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.HistoryEntry|
+|»»»»» agreementStatus|any|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
+|»»»»» data|string|true|none|none|
+|»»»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|true|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
+|»»» attachments|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
+|»»»» Blob|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
+|»»» references|[string]|false|none|none|
+|»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|false|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
+|» total|integer|true|none|none|
+|» page|integer|true|none|none|
+|» limit|integer|true|none|none|
+|» totalPages|integer|true|none|none|
 
 #### Enumerated Values
 
@@ -12550,6 +12601,30 @@ TriggerResponse
 |errorMessage|string|false|none|none|
 |errorDetails|string|false|none|none|
 
+<h2 id="tocS_org.accordproject.party@0.2.0.Party">org.accordproject.party@0.2.0.Party</h2>
+<!-- backwards compatibility -->
+<a id="schemaorg.accordproject.party@0.2.0.party"></a>
+<a id="schema_org.accordproject.party@0.2.0.Party"></a>
+<a id="tocSorg.accordproject.party@0.2.0.party"></a>
+<a id="tocsorg.accordproject.party@0.2.0.party"></a>
+
+```json
+{
+  "$class": "org.accordproject.party@0.2.0.Party",
+  "partyId": "string"
+}
+
+```
+
+Party
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|$class|string|true|none|The class identifier for org.accordproject.party@0.2.0.Party|
+|partyId|string|true|none|The instance identifier for this type|
+
 <h2 id="tocS_concerto.metamodel@0.4.0.Position">concerto.metamodel@0.4.0.Position</h2>
 <!-- backwards compatibility -->
 <a id="schemaconcerto.metamodel@0.4.0.position"></a>
@@ -15813,30 +15888,6 @@ Models
 |---|---|---|---|---|
 |$class|string|true|none|The class identifier for concerto.metamodel@0.4.0.Models|
 |models|[[concerto.metamodel@0.4.0.Model](#schemaconcerto.metamodel@0.4.0.model)]|true|none|[An instance of concerto.metamodel@0.4.0.Model]|
-
-<h2 id="tocS_org.accordproject.party@0.2.0.Party">org.accordproject.party@0.2.0.Party</h2>
-<!-- backwards compatibility -->
-<a id="schemaorg.accordproject.party@0.2.0.party"></a>
-<a id="schema_org.accordproject.party@0.2.0.Party"></a>
-<a id="tocSorg.accordproject.party@0.2.0.party"></a>
-<a id="tocsorg.accordproject.party@0.2.0.party"></a>
-
-```json
-{
-  "$class": "org.accordproject.party@0.2.0.Party",
-  "partyId": "string"
-}
-
-```
-
-Party
-
-### Properties
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|$class|string|true|none|The class identifier for org.accordproject.party@0.2.0.Party|
-|partyId|string|true|none|The instance identifier for this type|
 
 <h2 id="tocS_org.accordproject.commonmark@0.5.0.Node">org.accordproject.commonmark@0.5.0.Node</h2>
 <!-- backwards compatibility -->
