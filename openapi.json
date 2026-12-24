@@ -6303,6 +6303,139 @@
         }
       ]
     },
+    "/agreements/{agreementId}/trigger-schema": {
+      "summary": "Path used to discover the requests an agreement's trigger accepts.",
+      "description": "Lists the template-defined request types to send to `POST /agreements/{agreementId}/trigger` for this agreement, with a JSON Schema built from the bound template's Concerto model.",
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The request types to send to the agreement's trigger, and one JSON Schema document describing them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "agreementId",
+                    "requestTypes",
+                    "schema"
+                  ],
+                  "properties": {
+                    "agreementId": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "requestTypes": {
+                      "type": "array",
+                      "description": "Fully qualified `$class` of each request to send. A type that another accepted type extends, such as the template runtime's generic `Request`, is left out.",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "schema": {
+                      "type": "object",
+                      "description": "A self-contained JSON Schema (draft-07) document. `definitions[<$class>]` is the schema for that request, and every `$ref` points into the same `definitions`.",
+                      "required": [
+                        "$schema",
+                        "definitions"
+                      ],
+                      "properties": {
+                        "$schema": {
+                          "type": "string"
+                        },
+                        "definitions": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "lateDelivery": {
+                    "summary": "Late delivery and penalty",
+                    "description": "Real output for the late-delivery fixture, with `schema.definitions` trimmed to the request type. The full response also defines the other types in the template's models.",
+                    "value": {
+                      "agreementId": 1,
+                      "requestTypes": [
+                        "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest"
+                      ],
+                      "schema": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "definitions": {
+                          "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest": {
+                            "title": "LateDeliveryAndPenaltyRequest",
+                            "description": "An instance of io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+                            "type": "object",
+                            "properties": {
+                              "$class": {
+                                "type": "string",
+                                "default": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+                                "pattern": "^io\\.clause\\.latedeliveryandpenalty@0\\.1\\.0\\.LateDeliveryAndPenaltyRequest$",
+                                "description": "The class identifier for io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest"
+                              },
+                              "forceMajeure": {
+                                "type": "boolean"
+                              },
+                              "agreedDelivery": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "deliveredAt": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "goodsValue": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "$class",
+                              "forceMajeure",
+                              "agreedDelivery",
+                              "goodsValue"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The agreement identifier is invalid."
+          },
+          "404": {
+            "description": "No agreement exists with the given id, or its template could not be found."
+          },
+          "500": {
+            "description": "The JSON Schema could not be built from the template's model (error code `AGREEMENT_TRIGGER_SCHEMA_FAILED`)."
+          }
+        },
+        "operationId": "getAgreementTriggerSchema",
+        "summary": "Get an agreement's trigger request schemas",
+        "description": "Returns the request types to send to the agreement's trigger, with one JSON Schema document describing them. Reading the schema does not change the agreement.",
+        "tags": [
+          "agreements"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "agreementId",
+          "description": "The ID of the agreement.",
+          "schema": {
+            "type": "string"
+          },
+          "in": "path",
+          "required": true
+        }
+      ]
+    },
     "/templates/archive": {
       "summary": "Path used to create a template from a .cta archive.",
       "description": "The REST endpoint/path used to create a `Template` by uploading a Cicero Template Archive (`.cta`) file directly, instead of the pre-parsed JSON shape accepted by `POST /templates`.",
