@@ -76,7 +76,7 @@ If the Railway template does not pre-populate service commands or environment va
 - **Pre-deploy Command:** `sh -c 'cd server && npm run db:migrateprod'`
 - **Start Command:** `cd server && npm start`
 - **Variables:**
-  ```env
+  ```text
   NODE_ENV=production
   HOST=0.0.0.0
   TRUST_PROXY=1
