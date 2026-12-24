@@ -7,6 +7,7 @@ import { SharedModel, Template } from '../db/schema';
 import { InvalidPayloadError, SharedModelNotFoundError, ValidationError } from '../services/errors';
 import { matchAnyUri, sharedModelUriCandidates, templateUriFromReference } from '../services/templateUri';
 import './retrievers/allowlist';
+import { toJsonScalar } from './concertoSerialization';
 
 interface ApModelFile {
     getNamespace?(): string;
@@ -31,6 +32,7 @@ interface ApTemplateInstance {
     };
     getModelManager(): {
         getModels(): ApModelFile[];
+        getNamespaces(): string[];
     };
     getScriptManager(): {
         getScripts(): ApScript[];
@@ -200,6 +202,19 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
     
     zip.addFile("package.json", Buffer.from(JSON.stringify(packageJson), 'utf8'));
 
+    if (db.sampleRequest != null) {
+        let requestJson: string | undefined = toJsonScalar(db.sampleRequest);
+        try {
+            JSON.parse(requestJson);
+        } catch {
+            // Older rows could carry non-JSON strings in this optional field.
+            requestJson = undefined;
+        }
+        if (requestJson !== undefined) {
+            zip.addFile('request.json', Buffer.from(requestJson, 'utf8'));
+        }
+    }
+
     const text: Record<string, any> = db.text;
     zip.addFile("/text/grammar.tem.md", Buffer.from(grammarFromText(text), 'utf8'));
     
@@ -268,6 +283,21 @@ function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_
     return 'ES2015';
 }
 
+// The namespace cicero-core looks State types up in.
+const RUNTIME_NAMESPACE = 'org.accordproject.runtime@0.2.0';
+
+/**
+ * Returns the template's state type, or `undefined` when it has none. A template
+ * without logic does not need to import the runtime model, and cicero-core's
+ * `getStateTypes()` throws when that model is missing.
+ */
+function stateTypeOf(apTemplate: ApTemplateInstance): string | undefined {
+    if (!apTemplate.getModelManager().getNamespaces().includes(RUNTIME_NAMESPACE)) {
+        return undefined;
+    }
+    return apTemplate.getStateTypes()[0];
+}
+
 /**
  * Extracts and structures template components (metadata, text, logic, models) from
  * a Cicero/Accord Project Template instance to prepare it for database storage.
@@ -317,7 +347,7 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
             value: file.contents || ''
         };
     });
-    const stateType = apTemplate.getStateTypes()[0];
+    const stateType = stateTypeOf(apTemplate);
     
     return {
         uri: uri,

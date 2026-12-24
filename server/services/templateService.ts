@@ -1,8 +1,8 @@
-import { eq, or, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
+import { eq, or, asc, gt, inArray, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
 import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
-import { Agreement, Template } from '../db/schema';
+import { Agreement, SharedModel, Template } from '../db/schema';
 import type { DbExecutor } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
 import { extractTemplateForDatabase } from '../handlers/templatebuilder';
@@ -13,11 +13,18 @@ import {
     TemplateImmutableError,
     TemplateInUseError,
     TemplateCiceroVersionMismatchError,
+    SharedModelImmutableError,
+    SharedModelInUseError,
     InvalidPayloadError,
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
-import { matchAnyUri, templateUriCandidates, templateUriFromReference } from './templateUri';
+import {
+    matchAnyUri,
+    sharedModelUriCandidates,
+    templateUriCandidates,
+    templateUriFromReference,
+} from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -167,7 +174,9 @@ export async function createTemplate(
 
 /**
  * Validates a fully extracted Template row against the published protocol
- * model before it is persisted.
+ * model before it is persisted. It also normalizes a non-string `sampleRequest`
+ * (archive package.json may carry an object) into the JSON scalar form stored by
+ * the CRUD paths.
  *
  * `extractTemplateForDatabase` feeds the archive-upload and external-fetch
  * paths, which bypass `crud.ts`'s Zod + Concerto `validateBody` step. Without
@@ -185,6 +194,12 @@ export async function assertTemplateRowIsValid(data: TemplateInsert): Promise<vo
         throw new InvalidPayloadError('Template content does not satisfy the Template schema', {
             errors: validation.error?.errors ?? [],
         });
+    }
+    // Archive package.json can supply sampleRequest as an object. Persist the
+    // normalized JSON string so stored rows match PUT payloads and immutable
+    // content comparisons.
+    if (content.sampleRequest !== null && content.sampleRequest !== undefined && typeof content.sampleRequest !== 'string') {
+        (data as Record<string, unknown>).sampleRequest = validation.data?.sampleRequest;
     }
 }
 
@@ -398,7 +413,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
         return a.every((item, i) => deepEqual(item, b[i]));
     }
     const aKeys = Object.keys(a as Record<string, unknown>);
-    const bKeys = Object.keys(b as Record<string, unknown>);
+    // Rows stored from untagged input have no nested `$class`; Concerto adds it on PUT.
+    // Skip the incoming one only then. A stored `$class` is still compared.
+    const bKeys = Object.keys(b as Record<string, unknown>).filter((key) => key !== '$class' || aKeys.includes(key));
     if (aKeys.length !== bKeys.length) return false;
     return aKeys.every((key) =>
         Object.prototype.hasOwnProperty.call(b, key) &&
@@ -485,6 +502,52 @@ export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecut
 
     if (referencing.length > 0) {
         throw new TemplateInUseError(existing.id);
+    }
+}
+
+type SharedModelRow = typeof SharedModel.$inferSelect;
+
+/**
+ * Guard for PUT /sharedmodels/:id (see crud.ts's `guardUpdate` hook).
+ * Because Templates may reference a SharedModel dynamically through
+ * `templateModel.sharedModel`, SharedModels must be immutable after creation
+ * to preserve Template immutability and LCP `atrHash` guarantees. Mirrors
+ * `assertTemplateContentImmutable`: serializer virtuals (`$class`,
+ * `$identifier`) are ignored and deep-equal no-op resends are permitted.
+ */
+export function assertSharedModelContentImmutable(existing: SharedModelRow, updates: Record<string, unknown>): void {
+    for (const key of Object.keys(updates)) {
+        if (key === '$class' || key === '$identifier') continue;
+        if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
+        throw new SharedModelImmutableError(existing.id);
+    }
+}
+
+/**
+ * Guard for DELETE /sharedmodels/:id (see crud.ts's `guardDelete` hook).
+ * Blocks deletion when any Template row references this SharedModel via
+ * `templateModel.sharedModel`, matching bare, `resource:...#`,
+ * `encodeURIComponent`, and `encodeURI` URI spellings.
+ */
+export async function assertSharedModelNotInUse(existing: SharedModelRow, db: DbExecutor): Promise<void> {
+    const candidates = sharedModelUriCandidates(existing.uri);
+    if (candidates.length === 0) {
+        return;
+    }
+
+    const sharedModelRef = sql<string>`${Template.templateModel}->>'sharedModel'`;
+    const whereClause = candidates.length === 1
+        ? eq(sharedModelRef, candidates[0])
+        : inArray(sharedModelRef, candidates);
+
+    const referencing = await db
+        .select({ id: Template.id })
+        .from(Template)
+        .where(whereClause)
+        .limit(1);
+
+    if (referencing.length > 0) {
+        throw new SharedModelInUseError(existing.id);
     }
 }
 

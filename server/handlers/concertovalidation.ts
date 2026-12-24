@@ -1,6 +1,7 @@
 import './retrievers/allowlist';
 import { MODEL } from '../db/schema';
 import { ValidationResult } from './crud';
+import { toJsonScalar } from './concertoSerialization';
 import { Factory, ModelManager, Serializer } from '@accordproject/concerto-core';
 
 /**
@@ -69,8 +70,10 @@ function normalizeAgreementJsonField(value: unknown, fieldName: string): string 
 }
 
 /**
- * Validates a request body against a specified Concerto model type using the ModelContextProtocol schema.
- * Stringifies the Agreement model's JSON-valued data and state fields before validation.
+ * Validates a request body against a specified Concerto model type using the
+ * ModelContextProtocol schema. Stringifies the Agreement model's JSON-valued
+ * `data` and `state` fields, and the Template model's JSON-valued
+ * `sampleRequest` field, before validation.
  * 
  * @param typeName - The name of the Concerto type to validate against
  * @param body - The object containing the payload to validate
@@ -96,6 +99,15 @@ export async function concertoValidation(typeName: string, body: any, modelManag
             }
             if (body.state) {
                 body.state = normalizeAgreementJsonField(body.state, 'state');
+            }
+        }
+
+        // The APAP Template model declares sampleRequest as a JSON scalar.
+        // Archive package.json can carry an object; normalize it the same way
+        // templateToConcerto does on output, while preserving existing strings.
+        if (typeName === 'Template' && body && typeof body === 'object') {
+            if (body.sampleRequest !== null && body.sampleRequest !== undefined) {
+                body.sampleRequest = toJsonScalar(body.sampleRequest);
             }
         }
 

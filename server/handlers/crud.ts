@@ -12,9 +12,35 @@ import { count } from 'drizzle-orm';
 // import { getUserRoles } from '../auth0/client';
 import { asyncHandler } from '../middleware/errorHandler';
 import { isUniqueViolation } from '../db/errors';
-import { DuplicateResourceError, InvalidIdentifierError, InvalidQueryParameterError, ServiceError } from '../services/errors';
+import {
+    AgreementNotFoundError,
+    DuplicateResourceError,
+    InvalidIdentifierError,
+    InvalidQueryParameterError,
+    ServiceError,
+    SharedModelNotFoundError,
+    TemplateNotFoundError,
+} from '../services/errors';
 import type { PolicyContext } from '../services/policy';
 import { createLegacyPolicyContext } from '../services/policy';
+
+/**
+ * The typed 404 for a `/:id` route that matched no row, so single-resource reads, updates
+ * and deletes answer with the same `{ error: { code, message, details } }` body as the
+ * service routes (for example `GET /agreements/:id/terms` gives `AGREEMENT_NOT_FOUND`).
+ */
+export function resourceNotFoundError(typeName: string, identifier: string): ServiceError {
+    switch (typeName) {
+        case 'Agreement':
+            return new AgreementNotFoundError(identifier);
+        case 'Template':
+            return new TemplateNotFoundError(identifier);
+        case 'SharedModel':
+            return new SharedModelNotFoundError(identifier);
+        default:
+            return new ServiceError('NOT_FOUND', 404, `${typeName} not found: ${identifier}`, { identifier });
+    }
+}
 
 /**
  * Regex that matches only characters safe for a SQL column identifier.
@@ -710,34 +736,39 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     return res.status(400).json({ error: 'Missing request body' });
                 }
 
-                // Add organization to the request body
-                req.body = {
-                    ...req.body,
-                    organization: res.locals.orgId
-                };
+                const rawBody = req.body;
+                let validatedBody: any = rawBody;
 
-                // Validate body if schema provided
+                // Validate body if schema provided without overwriting rawBody yet,
+                // so Stage 2 (Concerto custom validation) still sees `$class` and
+                // any unrecognized keys that Zod's default strip mode drops.
                 if (validateBody?.schema) {
-                    const result = validateBody.schema.safeParse(req.body);
+                    const result = validateBody.schema.safeParse(rawBody);
                     if (!result.success) {
                         return res.status(400).json({ 
                             error: 'Invalid request body',
                             details: result.error.issues 
                         });
                     }
-                    req.body = result.data;  // Use validated data
+                    validatedBody = result.data;
                 }
 
                 if (validateBody?.custom) {
-                    const result = await validateBody.custom(req.body, res.locals.db);
+                    const result = await validateBody.custom(rawBody, res.locals.db);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: result.error.errors
                         });
                     }
-                    req.body = result.data;  // Use validated data
+                    validatedBody = result.data;
                 }
+
+                // Attach organization after validation so synthetic fields never
+                // interfere with Concerto's strict property checks.
+                req.body = res.locals.orgId !== undefined
+                    ? { ...validatedBody, organization: res.locals.orgId }
+                    : validatedBody;
 
                 if (transformRequest) {
                     req.body = transformRequest(req);
@@ -780,7 +811,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     .limit(1);
 
                 if (!result.length) {
-                    return res.status(404).json({ error: 'Not found' });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
 
                 // Enhance single user response with roles
@@ -811,34 +842,39 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     });
                 }
 
-                req.body = {
-                    ...req.body,
-                    organization: res.locals.orgId
-                };
+                const rawBody = req.body;
+                let validatedBody: any = rawBody;
 
-                // Run schema validation independently
+                // Run schema validation without stripping keys before custom
+                // validation, so Concerto still sees `$class` and unknown fields.
                 if (validateBody?.schema) {
-                    const result = validateBody.schema.safeParse(req.body);
+                    const result = validateBody.schema.safeParse(rawBody);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: result.error.issues
                         });
                     }
-                    req.body = result.data;
+                    validatedBody = result.data;
                 }
 
                 // Run custom validation independently (not nested inside schema check)
                 if (validateBody?.custom) {
-                    const customResult = await validateBody.custom(req.body, res.locals.db);
+                    const customResult = await validateBody.custom(rawBody, res.locals.db);
                     if (!customResult.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: customResult.error.errors
                         });
                     }
-                    req.body = customResult.data;
+                    validatedBody = customResult.data;
                 }
+
+                // Attach organization after validation so synthetic fields never
+                // interfere with Concerto's strict property checks.
+                req.body = res.locals.orgId !== undefined
+                    ? { ...validatedBody, organization: res.locals.orgId }
+                    : validatedBody;
 
                 if (transformRequest) {
                     req.body = transformRequest(req);
@@ -903,7 +939,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (!updated.length) {
-                    return res.status(404).json({ error: 'Not found' });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
 
                 if (transformResponse) {
@@ -955,10 +991,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (!result.length) {
-                    return res.status(404).json({ 
-                        error: 'Not found',
-                        details: [{ message: `Resource with id ${req.params.id} does not exist` }]
-                    });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
                 res.json({ status: 'deleted' });
         }));

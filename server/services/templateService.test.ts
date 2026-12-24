@@ -723,6 +723,33 @@ describe('templateService', () => {
             ).toThrow(TemplateImmutableError);
         });
 
+        // Archive rows (extractTemplateForDatabase) store nested concepts without
+        // `$class`; the PUT body from Concerto's toJSON() has it on every one.
+        it('allows a resend whose only difference is $class the stored row omits', () => {
+            const archiveRow = toTemplateRow({
+                ...lateDeliveryTemplate,
+                metadata: { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
+                text: { templateText: 'hello' },
+            }, 1);
+
+            expect(() =>
+                assertTemplateContentImmutable(archiveRow, {
+                    metadata: {
+                        $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
+                        runtime: 'typescript',
+                        template: 'clause',
+                        cicero: '^2.0.0',
+                    },
+                    text: { $class: 'org.accordproject.protocol@1.0.0.Text', templateText: 'hello' },
+                }),
+            ).not.toThrow();
+            expect(() =>
+                assertTemplateContentImmutable(archiveRow, {
+                    text: { $class: 'org.accordproject.protocol@1.0.0.Text', templateText: 'changed' },
+                }),
+            ).toThrow(TemplateImmutableError);
+        });
+
         it('rejects any attempted change to a content field', () => {
             expect(() =>
                 assertTemplateContentImmutable(row, { description: 'a different description' }),

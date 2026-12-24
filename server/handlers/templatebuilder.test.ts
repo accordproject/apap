@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, jest } from '@jest/globals';
+import AdmZip from 'adm-zip';
+import { Template as ApTemplate } from '@accordproject/cicero-core';
 import { extractTemplateForDatabase, templateNameFromUri, templateFromDatabase, assertInsideArchiveFolder } from './templatebuilder';
 import { InvalidPayloadError } from '../services/errors';
 
@@ -33,7 +35,8 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                 getModels: () => [{
                     getNamespace: () => 'org.test.model',
                     getDefinitions: () => 'namespace org.test.model\nconcept Data { o String value }'
-                }]
+                }],
+                getNamespaces: () => ['org.accordproject.runtime@0.2.0']
             }),
             getScriptManager: () => ({
                 getScripts: () => [{
@@ -89,7 +92,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             getMetadata: () => ({ getPackageJson: () => ({ author }), getRequest: () => null }),
             getTemplate: () => 'text',
             getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
-            getModelManager: () => ({ getModels: () => [] }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => ['org.accordproject.runtime@0.2.0'] }),
             getScriptManager: () => ({ getScripts: () => [] }),
             getStateTypes: () => [],
         };
@@ -104,7 +107,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             getTemplateModel: () => ({
                 getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel'
             }),
-            getModelManager: () => ({ getModels: () => [] as any[] }),
+            getModelManager: () => ({ getModels: () => [] as any[], getNamespaces: () => ['org.accordproject.runtime@0.2.0'] }),
             getScriptManager: () => ({
                 getScripts: () => [
                     { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
@@ -122,6 +125,26 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
             expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
         ]);
+    });
+
+    it('extracts a template without logic that does not import the runtime model', async () => {
+        const zip = new AdmZip();
+        zip.addFile('package.json', Buffer.from(JSON.stringify({
+            name: 'text-only',
+            version: '1.0.0',
+            accordproject: { template: 'clause', cicero: '^2.0.0' },
+        })));
+        zip.addFile('model/model.cto', Buffer.from(
+            'namespace org.test.textonly@1.0.0\n@template\nconcept TemplateModel { o String name }',
+        ));
+        zip.addFile('text/grammar.tem.md', Buffer.from('Hello {{name}}.'));
+        const apTemplate = await ApTemplate.fromArchive(zip.toBuffer());
+
+        const result = extractTemplateForDatabase(apTemplate as any, 'ap://text-only@1.0.0#abc', 'abc');
+
+        expect(result.logic).toEqual({ codes: [] });
+        expect(result.templateModel.typeName).toBe('org.test.textonly@1.0.0.TemplateModel');
+        expect(result.text.templateText).toBe('Hello {{name}}.');
     });
 });
 
@@ -215,6 +238,19 @@ describe('Template Builder - templateFromDatabase code encoding', () => {
 
         expect(scriptContents('logic/encoded.ts')).toBe(base64Source);
         expect(scriptContents('logic/plain.ts')).toBe(plainSource);
+    });
+
+    it.each([{ action: 'example' }, '{"action":"example"}'])(
+        'preserves sampleRequest %p when reconstructing an archive',
+        async (sampleRequest) => {
+            const template = await templateFromDatabase({ ...templateRow([]), sampleRequest });
+            expect(template.getMetadata().getRequest()).toEqual({ action: 'example' });
+        },
+    );
+
+    it('can still reconstruct older templates with a non-JSON sample request', async () => {
+        const template = await templateFromDatabase({ ...templateRow([]), sampleRequest: 'legacy text' });
+        expect(template.getMetadata().getRequest()).toBeNull();
     });
 });
 

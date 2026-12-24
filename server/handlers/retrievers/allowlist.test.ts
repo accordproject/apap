@@ -111,6 +111,42 @@ describe('assertAllowedUrl SSRF guard', () => {
         const result = assertAllowedUrl('https://templates.accordproject.org/my%20template@1.0.0.cta');
         expect(result.pathname).toBe('/my%20template@1.0.0.cta');
     });
+
+    it.each([
+        'https://raw.githubusercontent.com/accordproject/%2e%2e/torvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/%2E%2E/torvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/.%2e/torvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/%2e./torvalds/linux/master/README',
+        // Rejected by the explicit decoded-path check in assertAllowedUrl
+        'https://raw.githubusercontent.com/accordproject/%252e%252e/torvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/a/%2e%2e%2f%2e%2e%2ftorvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/a/%2e%2e%5c%2e%2e%5ctorvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/a/%252E%252e/b/c.cto',
+        'https://models.accordproject.org/a/%252e%252e/b.cto',
+    ])('rejects encoded dot segments: %s', (uri) => {
+        expect(() => assertAllowedUrl(uri))
+            .toThrow('SSRF Prevention:');
+    });
+
+    it.each([
+        'https://raw.githubusercontent.com/accordproject/%25252e%25252e/torvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/a/%25252e%25252e%25255c%25252e%25252e%25255c/b.cto',
+    ])('rejects repeatedly encoded dot segments: %s', (uri) => {
+        expect(() => assertAllowedUrl(uri))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+    });
+
+    it('accepts percent-encoded path characters that do not form dot segments', () => {
+        const uri = 'https://raw.githubusercontent.com/accordproject/models/main/my%20model%401.0.0.cto';
+        const result = assertAllowedUrl(uri);
+        expect(result.pathname).toBe('/accordproject/models/main/my%20model%401.0.0.cto');
+        expect(result.search).toBe('');
+    });
+
+    it('accepts a literal percent sign in a file name', () => {
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/models/main/100%25.cto'))
+            .not.toThrow();
+    });
 });
 
 describe('installHttpFileLoaderGuard', () => {
@@ -263,5 +299,13 @@ describe('installHttpFileLoaderGuard', () => {
 
         await expect(loader.load('https://models.accordproject.org/huge-text.cto', {}))
             .rejects.toThrow('Model file exceeds the 1MB size limit.');
+    });
+
+    it('intercepts HTTPFileLoader.load and rejects encoded dot segments on raw.githubusercontent.com', async () => {
+        const loader = new HTTPFileLoader((name, text) => text);
+        await expect(loader.load('https://raw.githubusercontent.com/accordproject/%2e%2e/torvalds/linux/master/README', {}))
+            .rejects.toThrow('SSRF Prevention:');
+        await expect(loader.load('https://raw.githubusercontent.com/accordproject/%252e%252e/torvalds/linux/master/README', {}))
+            .rejects.toThrow('SSRF Prevention:');
     });
 });

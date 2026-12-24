@@ -8,6 +8,10 @@ import { HttpModelRetriever } from './retrievers/HttpModelRetriever';
 import { assertAllowedUrl } from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
 import { InvalidPayloadError } from '../services/errors';
+import {
+    assertSharedModelContentImmutable,
+    assertSharedModelNotInUse,
+} from '../services/templateService';
 import { sharedModelToConcerto } from './concertoSerialization';
 
 const router = express.Router();
@@ -101,6 +105,11 @@ const crudRouter = buildCrudRouter({
     table: SharedModel,
     typeName: 'SharedModel',
     validateBody: { schema: SharedModelInsertSchema as any, custom: (body) => concertoValidation('SharedModel', body) },
+    // Templates may reference a SharedModel via templateModel.sharedModel, so
+    // SharedModels share Template's immutability and reference-integrity guards
+    // to protect finalized agreements and LCP atrHash proofs.
+    guardUpdate: (existing, body) => assertSharedModelContentImmutable(existing, body),
+    guardDelete: (existing, db) => assertSharedModelNotInUse(existing, db),
     transformResponse: sharedModelToConcerto,
 });
 
