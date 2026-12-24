@@ -216,6 +216,19 @@ describe('Template Builder - templateFromDatabase code encoding', () => {
         expect(scriptContents('logic/encoded.ts')).toBe(base64Source);
         expect(scriptContents('logic/plain.ts')).toBe(plainSource);
     });
+
+    it.each([{ action: 'example' }, '{"action":"example"}'])(
+        'preserves sampleRequest %p when reconstructing an archive',
+        async (sampleRequest) => {
+            const template = await templateFromDatabase({ ...templateRow([]), sampleRequest });
+            expect(template.getMetadata().getRequest()).toEqual({ action: 'example' });
+        },
+    );
+
+    it('can still reconstruct older templates with a non-JSON sample request', async () => {
+        const template = await templateFromDatabase({ ...templateRow([]), sampleRequest: 'legacy text' });
+        expect(template.getMetadata().getRequest()).toBeNull();
+    });
 });
 
 describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
