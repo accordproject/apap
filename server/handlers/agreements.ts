@@ -16,14 +16,16 @@ import {
     ValidationError,
 } from '../services/errors';
 import {
-    assertAgreementRecordMutable,
-    assertAgreementRecordDeletable,
     assertSupportedConversionFormat,
     type ConversionFormat,
     convertAgreement,
+    createAgreement,
+    deleteAgreement,
+    getAgreementByCondition,
     listAgreementsPaged,
     triggerAgreement,
     templateUriFromReference,
+    updateAgreement,
     validateAgreementBody,
 } from '../services/agreementService';
 import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
@@ -159,9 +161,11 @@ const crudRouter = buildCrudRouter({
     // ponytail: cast schema to any due to zod v3 -> v4 upgrade depth-instantiation
     // issue with drizzle-zod. Runtime unaffected.
     validateBody: { schema: AgreementInsertSchema as any, custom: (body) => validateAgreementBody(body) },
-    guardUpdate: (existing, body) => assertAgreementRecordMutable(existing, body),
-    guardDelete: (existing) => assertAgreementRecordDeletable(existing),
     listService: (context, opts) => listAgreementsPaged(context, opts),
+    getService: (context, id, condition) => getAgreementByCondition(context, id, condition),
+    createService: (context, data) => createAgreement(context, data),
+    updateService: (context, id, condition, data) => updateAgreement(context, id, condition, data),
+    deleteService: (context, id, condition) => deleteAgreement(context, id, condition),
     transformResponse: agreementToConcerto,
 });
 

@@ -15,6 +15,7 @@ import {
     TemplateCiceroVersionMismatchError,
     SharedModelImmutableError,
     SharedModelInUseError,
+    DuplicateResourceError,
     InvalidPayloadError,
     ServiceError,
 } from './errors';
@@ -579,4 +580,86 @@ export async function listTemplatesPaged(
         .offset(offset);
 
     return { items, total: totalRow };
+}
+
+/**
+ * Looks up a single template using a pre-validated identifier condition
+ * (integer `id` or resource `uri` from `pathIdentifierCondition`).
+ */
+export async function getTemplateByCondition(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+): Promise<TemplateRow> {
+    await authorize(context, 'templates:read', { type: 'template', id: identifier });
+    const rows = await context.db.select().from(Template).where(condition).limit(1);
+    if (rows.length === 0) throw new TemplateNotFoundError(identifier);
+    return rows[0];
+}
+
+/**
+ * Updates a template matching `condition` inside a transaction with a row lock,
+ * enforcing `assertTemplateContentImmutable` before writing.
+ */
+export async function updateTemplateByCondition(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+    data: Partial<TemplateInsert>,
+): Promise<TemplateRow> {
+    await authorize(context, 'templates:update', { type: 'template', id: identifier });
+    let updated: TemplateRow[];
+    try {
+        updated = await context.db.transaction(async (tx) => {
+            const existingRows = await tx
+                .select()
+                .from(Template)
+                .where(condition)
+                .for('update')
+                .limit(1);
+            if (existingRows.length > 0) {
+                assertTemplateContentImmutable(existingRows[0], data as Record<string, unknown>);
+            }
+            return tx
+                .update(Template)
+                .set(data)
+                .where(condition)
+                .returning();
+        });
+    } catch (err: unknown) {
+        if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+            throw new DuplicateResourceError('Template', err);
+        }
+        throw err;
+    }
+    if (updated.length === 0) throw new TemplateNotFoundError(identifier);
+    return updated[0];
+}
+
+/**
+ * Deletes a template matching `condition` inside a transaction with a row lock,
+ * enforcing `assertTemplateNotInUse` with the transaction handle before removal.
+ */
+export async function deleteTemplateByCondition(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+): Promise<void> {
+    await authorize(context, 'templates:delete', { type: 'template', id: identifier });
+    const result = await context.db.transaction(async (tx) => {
+        const existingRows = await tx
+            .select()
+            .from(Template)
+            .where(condition)
+            .for('update')
+            .limit(1);
+        if (existingRows.length > 0) {
+            await assertTemplateNotInUse(existingRows[0], tx);
+        }
+        return tx
+            .delete(Template)
+            .where(condition)
+            .returning();
+    });
+    if (result.length === 0) throw new TemplateNotFoundError(identifier);
 }

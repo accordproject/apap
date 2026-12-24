@@ -5,12 +5,19 @@ import { buildCrudRouter, ValidationResult } from './crud';
 import { concertoValidation } from './concertovalidation';
 import { templateFromDatabase } from './templatebuilder';
 import {
-    assertTemplateContentImmutable,
-    assertTemplateNotInUse,
+    createTemplate,
     createTemplateFromArchive,
+    deleteTemplateByCondition,
+    getTemplateByCondition,
     listTemplatesPaged,
+    updateTemplateByCondition,
 } from '../services/templateService';
-import { InvalidPayloadError, ServiceError } from '../services/errors';
+import {
+    DuplicateResourceError,
+    InvalidPayloadError,
+    ServiceError,
+    TemplateDuplicateError,
+} from '../services/errors';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
 import { templateToConcerto } from './concertoSerialization';
@@ -73,13 +80,20 @@ const crudRouter = buildCrudRouter({
     // ponytail: cast TemplateInsertSchema to any due to zod v3 -> v4 upgrade
     // depth-instantiation issue with drizzle-zod. Runtime unaffected.
     validateBody: { schema: TemplateInsertSchema as any, custom: (body, db) => templateValidation(body, db) },
-    // Templates are content-addressed (by `hash`, for auto-fetched ones) or
-    // cited by `uri` (for directly-posted ones) — either way a template's
-    // content is not supposed to change after creation. A new version is a
-    // new template, not an edit in place. See templateService.ts.
-    guardUpdate: (existing, body) => assertTemplateContentImmutable(existing, body),
-    guardDelete: (existing, db) => assertTemplateNotInUse(existing, db),
     listService: (context, opts) => listTemplatesPaged(context, opts),
+    getService: (context, id, condition) => getTemplateByCondition(context, id, condition),
+    createService: async (context, data) => {
+        try {
+            return await createTemplate(context, data);
+        } catch (err: unknown) {
+            if (err instanceof TemplateDuplicateError) {
+                throw new DuplicateResourceError('Template', err);
+            }
+            throw err;
+        }
+    },
+    updateService: (context, id, condition, data) => updateTemplateByCondition(context, id, condition, data),
+    deleteService: (context, id, condition) => deleteTemplateByCondition(context, id, condition),
     transformResponse: templateToConcerto,
 });
 

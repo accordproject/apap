@@ -9,10 +9,13 @@ import {
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    DuplicateResourceError,
     InvalidPayloadError,
+    ServiceError,
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
+import { isUniqueViolation } from '../db/errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
@@ -44,6 +47,7 @@ export {
 // utility directory is a follow-up refactor.
 
 type AgreementRow = typeof Agreement.$inferSelect;
+type AgreementInsert = typeof Agreement.$inferInsert;
 
 // Once signing has finished (COMPLETED) or the agreement has been
 // superseded (SUPERSEDED), the agreement's record is frozen: deal terms
@@ -671,4 +675,103 @@ export async function listAgreementsPaged(
         .offset(offset);
 
     return { items, total: totalRow };
+}
+
+/**
+ * Looks up a single agreement using a pre-validated identifier condition
+ * (integer `id` or resource `uri` from `pathIdentifierCondition`).
+ */
+export async function getAgreementByCondition(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+): Promise<AgreementRow> {
+    await authorize(context, 'agreements:read', { type: 'agreement', id: identifier });
+    const rows = await context.db.select().from(Agreement).where(condition).limit(1);
+    if (rows.length === 0) throw new AgreementNotFoundError(identifier);
+    return rows[0];
+}
+
+/** Creates a new agreement row and maps unique violations to DuplicateResourceError. */
+export async function createAgreement(
+    context: PolicyContext,
+    data: AgreementInsert,
+): Promise<AgreementRow> {
+    await authorize(context, 'agreements:create', { type: 'agreement', id: data.uri });
+    try {
+        const rows = await context.db.insert(Agreement).values(data).returning();
+        return rows[0];
+    } catch (err: unknown) {
+        if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+            throw new DuplicateResourceError('Agreement', err);
+        }
+        throw err;
+    }
+}
+
+/**
+ * Updates an agreement matching `condition` inside a transaction with a row lock,
+ * enforcing `assertAgreementRecordMutable` before writing.
+ */
+export async function updateAgreement(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+    data: Partial<AgreementInsert>,
+): Promise<AgreementRow> {
+    await authorize(context, 'agreements:update', { type: 'agreement', id: identifier });
+    let updated: AgreementRow[];
+    try {
+        updated = await context.db.transaction(async (tx) => {
+            const existingRows = await tx
+                .select()
+                .from(Agreement)
+                .where(condition)
+                .for('update')
+                .limit(1);
+            if (existingRows.length > 0) {
+                assertAgreementRecordMutable(existingRows[0], data as Record<string, unknown>);
+            }
+            return tx
+                .update(Agreement)
+                .set(data)
+                .where(condition)
+                .returning();
+        });
+    } catch (err: unknown) {
+        if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+            throw new DuplicateResourceError('Agreement', err);
+        }
+        throw err;
+    }
+    if (updated.length === 0) throw new AgreementNotFoundError(identifier);
+    return updated[0];
+}
+
+/**
+ * Deletes an agreement matching `condition` inside a transaction with a row lock,
+ * enforcing `assertAgreementRecordDeletable` before removing it.
+ */
+export async function deleteAgreement(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+): Promise<void> {
+    await authorize(context, 'agreements:delete', { type: 'agreement', id: identifier });
+    const result = await context.db.transaction(async (tx) => {
+        const existingRows = await tx
+            .select()
+            .from(Agreement)
+            .where(condition)
+            .for('update')
+            .limit(1);
+        if (existingRows.length > 0) {
+            assertAgreementRecordDeletable(existingRows[0]);
+        }
+        return tx
+            .delete(Agreement)
+            .where(condition)
+            .returning();
+    });
+    if (result.length === 0) throw new AgreementNotFoundError(identifier);
 }

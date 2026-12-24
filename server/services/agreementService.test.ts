@@ -5,6 +5,10 @@ import {
     listAgreementsPaged,
     getAgreementById,
     getAgreementByUri,
+    getAgreementByCondition,
+    createAgreement,
+    updateAgreement,
+    deleteAgreement,
     convertAgreement,
     createAgreementDrafter,
     triggerAgreement,
@@ -15,15 +19,19 @@ import {
 } from './agreementService';
 import {
     AgreementConversionError,
+    AgreementNotDeletableError,
     AgreementNotFoundError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    DuplicateResourceError,
     InvalidPayloadError,
     ServiceError,
     TemplateNotFoundError,
 } from './errors';
+import { eq } from 'drizzle-orm';
+import { Agreement } from '../db/schema';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import * as concertoValidationModule from '../handlers/concertovalidation';
@@ -1347,5 +1355,122 @@ describe('agreementService', () => {
             expect(processor.trigger).not.toHaveBeenCalled();
             expect(txDb.update).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('agreementService CRUD operations', () => {
+    function buildCrudDb(options: {
+        selectRows?: any[];
+        insertRows?: any[];
+        insertError?: unknown;
+        updateRows?: any[];
+        updateError?: unknown;
+        deleteRows?: any[];
+    } = {}) {
+        const db: any = {
+            select: jest.fn().mockReturnValue({
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn<any>().mockResolvedValue(options.selectRows ?? []),
+            }),
+            insert: jest.fn().mockReturnValue({
+                values: jest.fn().mockReturnValue({
+                    returning: jest.fn<any>().mockImplementation(() =>
+                        options.insertError !== undefined
+                            ? Promise.reject(options.insertError)
+                            : Promise.resolve(options.insertRows ?? []),
+                    ),
+                }),
+            }),
+            update: jest.fn().mockReturnValue({
+                set: jest.fn().mockReturnValue({
+                    where: jest.fn().mockReturnValue({
+                        returning: jest.fn<any>().mockImplementation(() =>
+                            options.updateError !== undefined
+                                ? Promise.reject(options.updateError)
+                                : Promise.resolve(options.updateRows ?? []),
+                        ),
+                    }),
+                }),
+            }),
+            delete: jest.fn().mockReturnValue({
+                where: jest.fn().mockReturnValue({
+                    returning: jest.fn<any>().mockResolvedValue(options.deleteRows ?? []),
+                }),
+            }),
+        };
+        db.transaction = jest.fn((cb: any) => cb(db));
+        return db;
+    }
+
+    it('getAgreementByCondition returns matching row or throws AgreementNotFoundError', async () => {
+        const row = agreementRow(1);
+        await expect(
+            getAgreementByCondition(context(buildCrudDb({ selectRows: [row] })), '1', eq(Agreement.id, 1)),
+        ).resolves.toEqual(row);
+        await expect(
+            getAgreementByCondition(context(buildCrudDb({ selectRows: [] })), '99', eq(Agreement.id, 99)),
+        ).rejects.toThrow(AgreementNotFoundError);
+    });
+
+    it('createAgreement inserts row and maps unique violations to DuplicateResourceError', async () => {
+        const row = agreementRow(1);
+        await expect(
+            createAgreement(context(buildCrudDb({ insertRows: [row] })), row),
+        ).resolves.toEqual(row);
+        await expect(
+            createAgreement(context(buildCrudDb({ insertError: { code: '23505' } })), row),
+        ).rejects.toThrow(DuplicateResourceError);
+    });
+
+    it('updateAgreement locks row, enforces mutability guard, and maps not-found/duplicate errors', async () => {
+        const draft = agreementRow(1, { agreementStatus: 'DRAFT' });
+        const db = buildCrudDb({ selectRows: [draft], updateRows: [draft] });
+        await expect(
+            updateAgreement(context(db), '1', eq(Agreement.id, 1), { agreementStatus: 'SIGNING' }),
+        ).resolves.toEqual(draft);
+        expect(db.transaction).toHaveBeenCalledTimes(1);
+
+        const completed = agreementRow(1, { agreementStatus: 'COMPLETED' });
+        await expect(
+            updateAgreement(
+                context(buildCrudDb({ selectRows: [completed] })),
+                '1',
+                eq(Agreement.id, 1),
+                { data: { changed: true } },
+            ),
+        ).rejects.toThrow(AgreementRecordImmutableError);
+
+        await expect(
+            updateAgreement(context(buildCrudDb({ selectRows: [], updateRows: [] })), '99', eq(Agreement.id, 99), {}),
+        ).rejects.toThrow(AgreementNotFoundError);
+
+        await expect(
+            updateAgreement(
+                context(buildCrudDb({ selectRows: [draft], updateError: { code: '23505' } })),
+                '1',
+                eq(Agreement.id, 1),
+                { uri: 'apap://dup' },
+            ),
+        ).rejects.toThrow(DuplicateResourceError);
+    });
+
+    it('deleteAgreement locks row, enforces deletability guard, and throws AgreementNotFoundError when missing', async () => {
+        const draft = agreementRow(1, { agreementStatus: 'DRAFT' });
+        const db = buildCrudDb({ selectRows: [draft], deleteRows: [draft] });
+        await expect(
+            deleteAgreement(context(db), '1', eq(Agreement.id, 1)),
+        ).resolves.toBeUndefined();
+        expect(db.transaction).toHaveBeenCalledTimes(1);
+
+        const completed = agreementRow(1, { agreementStatus: 'COMPLETED' });
+        await expect(
+            deleteAgreement(context(buildCrudDb({ selectRows: [completed] })), '1', eq(Agreement.id, 1)),
+        ).rejects.toThrow(AgreementNotDeletableError);
+
+        await expect(
+            deleteAgreement(context(buildCrudDb({ selectRows: [], deleteRows: [] })), '99', eq(Agreement.id, 99)),
+        ).rejects.toThrow(AgreementNotFoundError);
     });
 });
