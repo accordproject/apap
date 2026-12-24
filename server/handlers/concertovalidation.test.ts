@@ -100,13 +100,58 @@ describe('Agreement JSON scalar normalization', () => {
         });
     });
 
-    it('leaves falsy data and state values unchanged and handles non-object bodies', async () => {
+    it.each([0, false])('stringifies falsy JSON scalar %p for data and state', async (value) => {
         const modelManager = createAgreementModelManager();
+        const body: Record<string, unknown> = { data: value, state: value };
+        const expected = JSON.stringify(value);
 
-        const emptyStringBody: Record<string, unknown> = { data: '', state: null };
-        await concertoValidation('Agreement', emptyStringBody, modelManager);
-        expect(emptyStringBody.data).toBe('');
-        expect(emptyStringBody.state).toBeNull();
+        const result = await concertoValidation('Agreement', body, modelManager);
+
+        expect(result.success).toBe(true);
+        expect(body.data).toBe(expected);
+        expect(body.state).toBe(expected);
+        expect(result.data).toMatchObject({ data: expected, state: expected });
+    });
+
+    it.each(['data', 'state'])('rejects an empty-string JSON scalar for Agreement.%s', async (field) => {
+        const modelManager = createAgreementModelManager();
+        const body: Record<string, unknown> = { data: { ok: true } };
+        body[field] = '';
+
+        const result = await concertoValidation('Agreement', body, modelManager);
+
+        expect(result.success).toBe(false);
+        expect(result.error).toEqual({
+            errors: [{ message: `Invalid JSON string for Agreement.${field}` }]
+        });
+    });
+
+    it('treats null data as absent and rejects it as missing required data', async () => {
+        const modelManager = createAgreementModelManager();
+        const body: Record<string, unknown> = { data: null };
+
+        const result = await concertoValidation('Agreement', body, modelManager);
+
+        expect(result.success).toBe(false);
+        expect(result.error.errors[0].message).toContain('is missing the required field "data"');
+        expect(body.data).toBeNull();
+    });
+
+    it('treats optional state null as absent', async () => {
+        const modelManager = createAgreementModelManager();
+        const body: Record<string, unknown> = { data: { ok: true }, state: null };
+
+        const result = await concertoValidation('Agreement', body, modelManager);
+
+        expect(result.success).toBe(true);
+        expect(result.data).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Agreement',
+            data: '{"ok":true}'
+        });
+    });
+
+    it('handles non-object bodies', async () => {
+        const modelManager = createAgreementModelManager();
 
         const nullBodyResult = await concertoValidation('Agreement', null, modelManager);
         expect(nullBodyResult.success).toBe(false);
