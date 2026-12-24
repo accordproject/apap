@@ -27,12 +27,14 @@ import {
     InvalidIdentifierError,
     InvalidPayloadError,
 } from '../services/errors';
-import { parseIntegerId } from './crud';
-import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
+import { isUriIdentifier, parseIntegerId } from '../services/identifiers';
+import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById, getTemplateByUri } from '../services/templateService';
 import {
     listAgreementsWithHasMore,
     listAgreementsForDiscovery,
     getAgreementById,
+    getAgreementByUri,
+    resolveAgreementId,
     convertAgreement,
     triggerAgreement as triggerAgreementService,
 } from '../services/agreementService';
@@ -208,22 +210,60 @@ async function withResourceError<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Resolves an agreement by integer ID or resource URI, throwing `InvalidIdentifierError`
+ * when the identifier is neither.
+ */
+async function fetchAgreementByIdentifier(context: PolicyContext, rawId: string) {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return getAgreementById(context, id);
+    }
+    if (isUriIdentifier(rawId)) {
+        return getAgreementByUri(context, rawId);
+    }
+    throw new InvalidIdentifierError('Agreement', rawId);
+}
+
+/**
+ * Resolves a template by integer ID or resource URI, throwing `InvalidIdentifierError`
+ * when the identifier is neither.
+ */
+async function fetchTemplateByIdentifier(context: PolicyContext, rawId: string) {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return getTemplateById(context, id);
+    }
+    if (isUriIdentifier(rawId)) {
+        return getTemplateByUri(context, rawId);
+    }
+    throw new InvalidIdentifierError('Template', rawId);
+}
+
+/**
+ * Decodes a percent-encoded `ResourceTemplate` variable (e.g. `test%3A%2F%2F...`),
+ * throwing `InvalidIdentifierError` on malformed percent-encoding.
+ */
+function decodeResourceIdentifier(typeName: string, raw: string): string {
+    try {
+        return decodeURIComponent(raw);
+    } catch {
+        throw new InvalidIdentifierError(typeName, raw);
+    }
+}
+
+/**
  * @param uri The MCP resource URI being resolved.
  * @param variables Object containing the agreementId extracted from the resource template variables.
  * @return A MCP resource payload containing the requested agreement as JSON content.
- * @details Resolves a single agreement by calling the local REST API and converts
- * the REST response into the `contents` structure expected by the MCP SDK.
+ * @details Resolves a single agreement by integer ID or URI via the agreement service.
  */
 async function getAgreement(context: PolicyContext, uri: string, variables: { agreementId: string }) {
     const { agreementId } = variables;
     console.log({ type: 'fetching_agreement', agreementId });
     const url = new URL(uri);
-    const id = parseIntegerId(agreementId);
-    if (id === undefined) {
-        throw serviceErrorToResourceError(new InvalidIdentifierError('Agreement', agreementId));
-    }
     return withResourceError(async () => {
-        const agreement = await getAgreementById(context, id);
+        const decodedId = decodeResourceIdentifier('Agreement', agreementId);
+        const agreement = await fetchAgreementByIdentifier(context, decodedId);
         console.log({ type: 'fetched_agreement_success', agreementId });
         return {
             contents: [{
@@ -483,12 +523,9 @@ export const getServer = (context: PolicyContext) => {
         DISCOVERY_METADATA,
         async (uri: URL, variables: Record<string, string | string[]>) => {
             const templateId = String(variables.templateId);
-            const id = parseIntegerId(templateId);
-            if (id === undefined) {
-                throw serviceErrorToResourceError(new InvalidIdentifierError('Template', templateId));
-            }
             return withResourceError(async () => {
-                const template = await getTemplateById(context, id);
+                const decodedId = decodeResourceIdentifier('Template', templateId);
+                const template = await fetchTemplateByIdentifier(context, decodedId);
                 return {
                     contents: [{
                         uri: uri.toString(),
@@ -522,11 +559,8 @@ export const getServer = (context: PolicyContext) => {
             },
         },
         async ({ agreementId, format }: { agreementId: string; format: 'html' | 'markdown' }): Promise<CallToolResult> => {
-            const id = parseIntegerId(agreementId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
-            }
             try {
+                const id = await resolveAgreementId(context, agreementId, 'agreements:convert');
                 const text = await convertAgreement(context, id, format);
                 return {
                     content: [{ type: "text", text }]
@@ -559,10 +593,6 @@ Refer to the agreement's template model to determine which fields are required o
             },
         },
         async ({ agreementId, payload }: { agreementId: string; payload: Record<string, unknown> | string }): Promise<CallToolResult> => {
-            const id = parseIntegerId(agreementId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
-            }
             let parsedPayload: unknown = payload;
             if (typeof payload === 'string') {
                 try {
@@ -579,6 +609,7 @@ Refer to the agreement's template model to determine which fields are required o
                 );
             }
             try {
+                const id = await resolveAgreementId(context, agreementId, 'agreements:trigger');
                 const result = await triggerAgreementService(context, id, parsedPayload);
                 return {
                     content: [{ type: "text", text: JSON.stringify(result) }]
@@ -596,7 +627,7 @@ Refer to the agreement's template model to determine which fields are required o
     server.registerTool(
         'getTemplate',
         {
-            description: 'Retrieve a template by ID',
+            description: 'Retrieve a template by ID or URI',
             inputSchema: { templateId: z.string() } as any,
             annotations: {
                 readOnlyHint: true,
@@ -606,12 +637,8 @@ Refer to the agreement's template model to determine which fields are required o
             },
         },
         async ({ templateId }: { templateId: string }): Promise<CallToolResult> => {
-            const id = parseIntegerId(templateId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Template', templateId));
-            }
             try {
-                const template = await getTemplateById(context, id);
+                const template = await fetchTemplateByIdentifier(context, templateId);
                 return {
                     content: [{
                         type: "text",
@@ -631,7 +658,7 @@ Refer to the agreement's template model to determine which fields are required o
     server.registerTool(
         'getAgreement',
         {
-            description: 'Retrieve an agreement by ID',
+            description: 'Retrieve an agreement by ID or URI',
             inputSchema: { agreementId: z.string() } as any,
             annotations: {
                 readOnlyHint: true,
@@ -641,12 +668,8 @@ Refer to the agreement's template model to determine which fields are required o
             },
         },
         async ({ agreementId }: { agreementId: string }): Promise<CallToolResult> => {
-            const id = parseIntegerId(agreementId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
-            }
             try {
-                const agreement = await getAgreementById(context, id);
+                const agreement = await fetchAgreementByIdentifier(context, agreementId);
                 return {
                     content: [{
                         type: "text",

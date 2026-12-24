@@ -9,6 +9,7 @@ import {
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    InvalidIdentifierError,
     InvalidPayloadError,
     TemplateNotFoundError,
     ValidationError,
@@ -17,6 +18,7 @@ import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
+import { isUriIdentifier, parseIntegerId } from './identifiers';
 import { authorize, type PolicyContext } from './policy';
 import {
     templateUriFromReference,
@@ -294,6 +296,35 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
     const rows = await db.select().from(Agreement).where(eq(Agreement.uri, uri)).limit(1);
     if (rows.length === 0) throw new AgreementNotFoundError(uri);
     return rows[0];
+}
+
+/**
+ * Resolves an agreement identifier (integer ID or resource URI) to its numeric row ID
+ * without reading the full row or requiring `agreements:read` authorization.
+ */
+export async function resolveAgreementId(
+    context: PolicyContext,
+    rawId: string,
+    action: 'agreements:convert' | 'agreements:trigger',
+): Promise<number> {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return id;
+    }
+    if (!isUriIdentifier(rawId)) {
+        throw new InvalidIdentifierError('Agreement', rawId);
+    }
+    // Authorize before revealing whether the URI exists. The operation also checks the resolved ID.
+    await authorize(context, action, { type: 'agreement', id: rawId });
+    const rows = await context.db
+        .select({ id: Agreement.id })
+        .from(Agreement)
+        .where(eq(Agreement.uri, rawId))
+        .limit(1);
+    if (rows.length === 0) {
+        throw new AgreementNotFoundError(rawId);
+    }
+    return rows[0].id;
 }
 
 /**
