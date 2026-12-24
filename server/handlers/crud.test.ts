@@ -1776,3 +1776,181 @@ describe('two-stage validation preserves $class and unknown keys for custom vali
         expect(updateSet).toHaveBeenCalledWith(validated);
     });
 });
+
+describe('PUT /:id explicit-null preservation after custom validation', () => {
+    const buildAgreementApp = (opts: {
+        custom: jest.Mock<any>;
+        guardUpdate?: jest.Mock<any>;
+        withSchema?: boolean;
+    }) => {
+        const { Agreement, AgreementInsertSchema } = require('../db/schema');
+        const updateSet = jest.fn<any>().mockReturnThis();
+        const dbMock: any = {
+            select: jest.fn<any>().mockReturnThis(),
+            from: jest.fn<any>().mockReturnThis(),
+            where: jest.fn<any>().mockReturnThis(),
+            for: jest.fn<any>().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue([{ id: 1, agreementStatus: 'DRAFT', data: { price: 10 } }]),
+            update: jest.fn<any>().mockReturnThis(),
+            set: updateSet,
+            returning: jest.fn<any>().mockResolvedValue([{ id: 1, agreementStatus: 'DRAFT', data: { price: 10 } }]),
+        };
+        dbMock.transaction = jest.fn((cb: any) => cb(dbMock));
+
+        const app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            res.locals.db = dbMock;
+            next();
+        });
+        app.use('/agreements', buildCrudRouter({
+            table: Agreement,
+            typeName: 'Agreement',
+            validateBody: {
+                ...(opts.withSchema === false ? {} : { schema: AgreementInsertSchema as any }),
+                custom: opts.custom,
+            },
+            guardUpdate: opts.guardUpdate,
+        }));
+        app.use(globalErrorHandler);
+        return { app, dbMock, updateSet };
+    };
+
+    const stripNullsCustomValidator = () =>
+        jest.fn<any>().mockImplementation(async (body: Record<string, unknown>) => {
+            const stripped = Object.fromEntries(
+                Object.entries(body).filter(([, value]) => value !== null),
+            );
+            return {
+                success: true,
+                data: {
+                    $class: 'org.accordproject.protocol@1.0.0.Agreement',
+                    ...stripped,
+                },
+            };
+        });
+
+    const basePayload = {
+        uri: 'apap://agreement-null-test',
+        template: 'resource:org.accordproject.protocol@1.0.0.Template#t1',
+        agreementStatus: 'DRAFT',
+        data: { price: 10 },
+    };
+
+    it('restores explicit null values for Zod-validated nullable columns after custom validation drops them', async () => {
+        const guardUpdate = jest.fn();
+        const { app, updateSet } = buildAgreementApp({
+            custom: stripNullsCustomValidator(),
+            guardUpdate,
+        });
+
+        const res = await request(app)
+            .put('/agreements/1')
+            .send({
+                ...basePayload,
+                metadata: null,
+                references: null,
+                state: null,
+            });
+
+        expect(res.status).toBe(200);
+        const guardedBody = guardUpdate.mock.calls[0][1];
+        const persistedBody = updateSet.mock.calls[0][0];
+        expect(guardedBody).toMatchObject({ metadata: null, references: null, state: null });
+        expect(persistedBody).toMatchObject({ metadata: null, references: null, state: null });
+    });
+
+    it('leaves omitted optional fields absent (never converts undefined to null)', async () => {
+        const guardUpdate = jest.fn();
+        const { app, updateSet } = buildAgreementApp({
+            custom: stripNullsCustomValidator(),
+            guardUpdate,
+        });
+
+        const res = await request(app)
+            .put('/agreements/1')
+            .send(basePayload);
+
+        expect(res.status).toBe(200);
+        const guardedBody = guardUpdate.mock.calls[0][1];
+        const persistedBody = updateSet.mock.calls[0][0];
+        for (const body of [guardedBody, persistedBody]) {
+            expect(body).not.toHaveProperty('metadata');
+            expect(body).not.toHaveProperty('references');
+            expect(body).not.toHaveProperty('state');
+            expect(body).not.toHaveProperty('attachments');
+        }
+    });
+
+    it('never restores unknown keys set to null in raw req.body after Zod strips them', async () => {
+        const guardUpdate = jest.fn();
+        const { app, updateSet } = buildAgreementApp({
+            custom: stripNullsCustomValidator(),
+            guardUpdate,
+        });
+
+        const res = await request(app)
+            .put('/agreements/1')
+            .send({
+                ...basePayload,
+                metadata: null,
+                bogus: null,
+            });
+
+        expect(res.status).toBe(200);
+        const guardedBody = guardUpdate.mock.calls[0][1];
+        const persistedBody = updateSet.mock.calls[0][0];
+        expect(guardedBody).toHaveProperty('metadata', null);
+        expect(persistedBody).toHaveProperty('metadata', null);
+        expect(guardedBody).not.toHaveProperty('bogus');
+        expect(persistedBody).not.toHaveProperty('bogus');
+    });
+
+    it('does not overwrite a non-undefined value returned by validateBody.custom', async () => {
+        const custom = jest.fn<any>().mockResolvedValue({
+            success: true,
+            data: {
+                $class: 'org.accordproject.protocol@1.0.0.Agreement',
+                ...basePayload,
+                metadata: { values: [] as any[] },
+            },
+        });
+        const guardUpdate = jest.fn();
+        const { app, updateSet } = buildAgreementApp({ custom, guardUpdate });
+
+        const res = await request(app)
+            .put('/agreements/1')
+            .send({
+                ...basePayload,
+                metadata: null,
+                references: null,
+            });
+
+        expect(res.status).toBe(200);
+        const persistedBody = updateSet.mock.calls[0][0] as Record<string, any>;
+        expect(persistedBody.metadata).toEqual({ values: [] });
+        expect(persistedBody.references).toBeNull();
+    });
+
+    it('does not restore raw null keys when no Zod schema is configured', async () => {
+        const guardUpdate = jest.fn();
+        const { app, updateSet } = buildAgreementApp({
+            custom: stripNullsCustomValidator(),
+            guardUpdate,
+            withSchema: false,
+        });
+
+        const res = await request(app)
+            .put('/agreements/1')
+            .send({
+                ...basePayload,
+                metadata: null,
+                bogus: null,
+            });
+
+        expect(res.status).toBe(200);
+        const persistedBody = updateSet.mock.calls[0][0];
+        expect(persistedBody).not.toHaveProperty('metadata');
+        expect(persistedBody).not.toHaveProperty('bogus');
+    });
+});

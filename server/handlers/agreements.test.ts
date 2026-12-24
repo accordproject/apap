@@ -1619,6 +1619,218 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(res.status).toBe(200);
             expect(putDb.update).toHaveBeenCalled();
         });
+
+        function useRealAgreementSchema() {
+            const actualSchema = jest.requireActual('../db/schema') as typeof import('../db/schema');
+            (AgreementInsertSchema.safeParse as any) = jest.fn((data: any) =>
+                (actualSchema.AgreementInsertSchema as any).safeParse(data),
+            );
+        }
+
+        const populatedMetadata = {
+            $class: 'org.accordproject.protocol@1.0.0.Metadata',
+            values: [{ $class: 'org.accordproject.protocol@1.0.0.KeyValue', key: 'k', value: 'v' }],
+        };
+
+        const baseAgreementPayload = {
+            uri: 'apap://agreement-null-test',
+            template: 'resource:org.accordproject.protocol@1.0.0.Template#t1',
+            agreementStatus: 'DRAFT',
+            data: { price: 10 },
+        };
+
+        it('preserves explicit null for metadata, references, and state when updating a DRAFT agreement', async () => {
+            useRealAgreementSchema();
+            useRealConcertoValidation();
+            const existing = {
+                id: 30,
+                ...baseAgreementPayload,
+                data: JSON.stringify(baseAgreementPayload.data),
+                metadata: populatedMetadata,
+                references: ['https://example.org/ref-1'],
+                state: JSON.stringify({ step: 1 }),
+            };
+            putDb.limit.mockResolvedValueOnce([existing]);
+            putDb.returning.mockResolvedValueOnce([{
+                ...existing,
+                metadata: null,
+                references: null,
+                state: null,
+            }]);
+
+            const res = await request(putApp)
+                .put('/agreements/30')
+                .send({
+                    ...baseAgreementPayload,
+                    metadata: null,
+                    references: null,
+                    state: null,
+                });
+
+            expect(res.status).toBe(200);
+            expect(putDb.update).toHaveBeenCalled();
+            expect(putDb.set.mock.calls[0][0]).toMatchObject({
+                metadata: null,
+                references: null,
+                state: null,
+            });
+        });
+
+        it('leaves omitted optional fields absent on PUT /agreements/:id (never converts to null)', async () => {
+            useRealAgreementSchema();
+            useRealConcertoValidation();
+            const existing = {
+                id: 31,
+                ...baseAgreementPayload,
+                data: JSON.stringify(baseAgreementPayload.data),
+                metadata: populatedMetadata,
+                references: ['https://example.org/ref-1'],
+                state: JSON.stringify({ step: 1 }),
+            };
+            putDb.limit.mockResolvedValueOnce([existing]);
+            putDb.returning.mockResolvedValueOnce([existing]);
+
+            const res = await request(putApp)
+                .put('/agreements/31')
+                .send(baseAgreementPayload);
+
+            expect(res.status).toBe(200);
+            const written = putDb.set.mock.calls[0][0];
+            expect(written).not.toHaveProperty('metadata');
+            expect(written).not.toHaveProperty('references');
+            expect(written).not.toHaveProperty('state');
+        });
+
+        it.each(['COMPLETED', 'SUPERSEDED'])(
+            'rejects explicit null for populated frozen metadata on a %s agreement',
+            async (agreementStatus) => {
+                useRealAgreementSchema();
+                useRealConcertoValidation();
+                const existing = {
+                    id: 32,
+                    ...baseAgreementPayload,
+                    agreementStatus,
+                    data: JSON.stringify(baseAgreementPayload.data),
+                    metadata: populatedMetadata,
+                    references: null as string[] | null,
+                    state: null as string | null,
+                };
+                putDb.limit.mockResolvedValueOnce([existing]);
+
+                const res = await request(putApp)
+                    .put('/agreements/32')
+                    .send({
+                        ...baseAgreementPayload,
+                        agreementStatus,
+                        metadata: null,
+                    });
+
+                expect(res.status).toBe(409);
+                expect(res.body.error).toMatchObject({
+                    code: 'AGREEMENT_RECORD_IMMUTABLE',
+                    details: { agreementId: 32, status: agreementStatus, field: 'metadata' },
+                });
+                expect(putDb.update).not.toHaveBeenCalled();
+            },
+        );
+
+        it.each(['COMPLETED', 'SUPERSEDED'])(
+            'rejects explicit null for populated frozen references on a %s agreement',
+            async (agreementStatus) => {
+                useRealAgreementSchema();
+                useRealConcertoValidation();
+                const existing = {
+                    id: 33,
+                    ...baseAgreementPayload,
+                    agreementStatus,
+                    data: JSON.stringify(baseAgreementPayload.data),
+                    metadata: null as Record<string, unknown> | null,
+                    references: ['https://example.org/ref-1'],
+                    state: null as string | null,
+                };
+                putDb.limit.mockResolvedValueOnce([existing]);
+
+                const res = await request(putApp)
+                    .put('/agreements/33')
+                    .send({
+                        ...baseAgreementPayload,
+                        agreementStatus,
+                        references: null,
+                    });
+
+                expect(res.status).toBe(409);
+                expect(res.body.error).toMatchObject({
+                    code: 'AGREEMENT_RECORD_IMMUTABLE',
+                    details: { agreementId: 33, status: agreementStatus, field: 'references' },
+                });
+                expect(putDb.update).not.toHaveBeenCalled();
+            },
+        );
+
+        it.each(['COMPLETED', 'SUPERSEDED'])(
+            'allows explicit null for already-null columns on a %s agreement',
+            async (agreementStatus) => {
+                useRealAgreementSchema();
+                useRealConcertoValidation();
+                const existing = {
+                    id: 34,
+                    ...baseAgreementPayload,
+                    agreementStatus,
+                    data: JSON.stringify(baseAgreementPayload.data),
+                    metadata: null as Record<string, unknown> | null,
+                    references: null as string[] | null,
+                    state: null as string | null,
+                };
+                putDb.limit.mockResolvedValueOnce([existing]);
+                putDb.returning.mockResolvedValueOnce([existing]);
+
+                const res = await request(putApp)
+                    .put('/agreements/34')
+                    .send({
+                        ...baseAgreementPayload,
+                        agreementStatus,
+                        metadata: null,
+                        references: null,
+                        state: null,
+                    });
+
+                expect(res.status).toBe(200);
+                expect(putDb.update).toHaveBeenCalled();
+                expect(putDb.set.mock.calls[0][0]).toMatchObject({
+                    metadata: null,
+                    references: null,
+                    state: null,
+                });
+            },
+        );
+
+        it('allows explicit state: null on a COMPLETED agreement even when state is populated', async () => {
+            useRealAgreementSchema();
+            useRealConcertoValidation();
+            const existing = {
+                id: 35,
+                ...baseAgreementPayload,
+                agreementStatus: 'COMPLETED',
+                data: JSON.stringify(baseAgreementPayload.data),
+                metadata: null as Record<string, unknown> | null,
+                references: null as string[] | null,
+                state: JSON.stringify({ step: 2 }),
+            };
+            putDb.limit.mockResolvedValueOnce([existing]);
+            putDb.returning.mockResolvedValueOnce([{ ...existing, state: null }]);
+
+            const res = await request(putApp)
+                .put('/agreements/35')
+                .send({
+                    ...baseAgreementPayload,
+                    agreementStatus: 'COMPLETED',
+                    state: null,
+                });
+
+            expect(res.status).toBe(200);
+            expect(putDb.update).toHaveBeenCalled();
+            expect(putDb.set.mock.calls[0][0]).toHaveProperty('state', null);
+        });
     });
 
     describe('DELETE /:id - agreement deletion immutability', () => {
