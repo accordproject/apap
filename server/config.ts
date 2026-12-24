@@ -65,8 +65,9 @@ function positiveInt(
     max = Number.MAX_SAFE_INTEGER,
 ): number {
     if (raw === undefined) return fallback;
-    const value = Number(raw);
-    if (!Number.isInteger(value) || value <= 0 || value > max) {
+    const decimal = raw.trim();
+    const value = Number(decimal);
+    if (!/^\d+$/.test(decimal) || !Number.isSafeInteger(value) || value <= 0 || value > max) {
         throw new Error(`A2A configuration error: ${name} must be a positive integer no greater than ${max}.`);
     }
     return value;

@@ -125,6 +125,16 @@ describe('loadA2AConfig', () => {
         }
     });
 
+    test.each(['A2A_RATE_LIMIT_MAX', 'A2A_RATE_LIMIT_WINDOW_MS'])(
+        'rejects non-decimal %s values',
+        (setting) => {
+            for (const value of ['1e2', '0x10', '+5', '1.0']) {
+                expect(() => loadA2AConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'none', [setting]: value }))
+                    .toThrow(new RegExp(`${setting} must be a positive integer`));
+            }
+        },
+    );
+
     test('rejects a rate limit window beyond the Node timer range', () => {
         expect(() => loadA2AConfig({
             NODE_ENV: 'test',

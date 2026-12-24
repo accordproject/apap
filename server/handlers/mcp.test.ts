@@ -826,12 +826,20 @@ describe('parseEnvMs timeout validation', () => {
         expect(() => parseEnvMs('2147483648', 1000)).toThrow();
     });
 
+    it.each(['1e3', '0x10', '+5', '1.0'])('throws for non-decimal numeric value %p', (value) => {
+        expect(() => parseEnvMs(value, 1000)).toThrow();
+    });
+
     it("returns the default value for whitespace-only input '   '", () => {
         expect(parseEnvMs('   ', 1000)).toBe(1000);
     });
 
     it("returns 5000 for '5000'", () => {
         expect(parseEnvMs('5000', 1000)).toBe(5000);
+    });
+
+    it("trims surrounding whitespace around a decimal value", () => {
+        expect(parseEnvMs(' 5000 ', 1000)).toBe(5000);
     });
 });
 

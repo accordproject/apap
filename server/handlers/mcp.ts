@@ -686,8 +686,9 @@ const MAX_TIMEOUT_MS = 2147483647; // Node.js max 32-bit signed integer for time
 
 export const parseEnvMs = (val: string | undefined, defaultValue: number): number => {
     if (val === undefined || val.trim() === '') return defaultValue;
-    const parsed = Number(val);
-    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_TIMEOUT_MS) {
+    const decimal = val.trim();
+    const parsed = Number(decimal);
+    if (!/^\d+$/.test(decimal) || !Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_TIMEOUT_MS) {
         throw new Error(`MCP timeout configuration must be a positive integer no greater than ${MAX_TIMEOUT_MS}.`);
     }
     return parsed;
