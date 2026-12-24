@@ -1,4 +1,4 @@
-import { loadA2AConfig } from './config';
+import { loadA2AConfig, localHttpOrigin, parseHttpPort } from './config';
 
 describe('loadA2AConfig', () => {
     test.each(['9000junk', '65536', '0', '9000.5'])('rejects invalid HTTP port %s', (PORT) => {
@@ -175,6 +175,9 @@ describe('derived A2A public URL', () => {
         ['::1', '9100', 'http://[::1]:9100'],
         ['127.0.0.1', '9100', 'http://127.0.0.1:9100'],
         ['', '', 'http://localhost:9000'],
+        ['localhost', '   ', 'http://localhost:9000'],
+        ['localhost', ' 1 ', 'http://localhost:1'],
+        ['localhost', '65535', 'http://localhost:65535'],
     ])('builds a valid URL from HOST=%s and PORT=%s', (host, port, expected) => {
         const config = loadA2AConfig({
             NODE_ENV: 'development',
@@ -184,4 +187,45 @@ describe('derived A2A public URL', () => {
         });
         expect(config.publicBaseUrl).toBe(expected);
     });
+
+    test.each(['0', '-1', '65536', '9000.5', '0x2328', '1e3', '9000abc', 'not-a-port'])(
+        'rejects invalid PORT %s in loadA2AConfig even with PUBLIC_BASE_URL set',
+        (PORT) => {
+            expect(() => loadA2AConfig({
+                NODE_ENV: 'test',
+                AUTH_ADAPTER: 'none',
+                PORT,
+            })).toThrow(/PORT must be a decimal integer from 1 to 65535/);
+
+            expect(() => loadA2AConfig({
+                NODE_ENV: 'production',
+                AUTH_ADAPTER: 'custom',
+                PUBLIC_BASE_URL: 'https://apap.example.com',
+                PORT,
+            })).toThrow(/PORT must be a decimal integer from 1 to 65535/);
+        },
+    );
+});
+
+describe('parseHttpPort and localHttpOrigin', () => {
+    test('falls back to 9000 when PORT is undefined, empty, or whitespace', () => {
+        expect(parseHttpPort(undefined)).toBe(9000);
+        expect(parseHttpPort('')).toBe(9000);
+        expect(parseHttpPort('   ')).toBe(9000);
+        expect(localHttpOrigin('localhost', '')).toBe('http://localhost:9000');
+    });
+
+    test('accepts valid discrete TCP ports', () => {
+        expect(parseHttpPort('1')).toBe(1);
+        expect(parseHttpPort(' 65535 ')).toBe(65535);
+        expect(parseHttpPort(9100)).toBe(9100);
+    });
+
+    test.each([0, -1, 65536, 9000.5, Number.NaN, Number.POSITIVE_INFINITY, '0', '65536', '9000abc', 'not-a-port'])(
+        'rejects invalid port value %s',
+        (port) => {
+            expect(() => parseHttpPort(port)).toThrow(/PORT must be a decimal integer from 1 to 65535/);
+            expect(() => localHttpOrigin('localhost', port)).toThrow(/PORT must be a decimal integer from 1 to 65535/);
+        },
+    );
 });
