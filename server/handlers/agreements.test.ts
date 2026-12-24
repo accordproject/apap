@@ -841,6 +841,88 @@ describe('POST / - Agreement Creation with External Template', () => {
             );
         });
 
+        it('fetches a bare uppercase HTTPS URL like a lowercase one', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            mockDb.insert = jest.fn().mockReturnThis();
+            mockDb.values = jest.fn().mockReturnThis();
+            mockDb.onConflictDoNothing = jest.fn<any>().mockResolvedValue([]);
+            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 1 }]);
+            mockDb.select.mockReturnValue(mockDb);
+            mockDb.from.mockReturnValue(mockDb);
+            mockDb.where.mockReturnValue(mockDb);
+            mockDb.limit.mockResolvedValueOnce([]);
+
+            const valModule = require('./concertovalidation');
+            const actual = jest.requireActual('./concertovalidation') as any;
+            valModule.concertoValidation.mockReset();
+            valModule.concertoValidation.mockImplementation(actual.concertoValidation);
+
+            const template = 'HTTPS://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta';
+            const response = await request(app)
+                .post('/agreements/')
+                .send({
+                    uri: 'apap://agreement-ldp-upper',
+                    template,
+                    agreementStatus: 'DRAFT',
+                    data: {
+                        $class: 'org.example.TemplateModel',
+                        price: 1,
+                    },
+                });
+
+            expect(response.status).toBe(200);
+            // buildValidatedUrl canonicalizes the outbound request to lowercase https.
+            expect((global as any).fetch).toHaveBeenCalledWith(
+                'https://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta',
+                expect.any(Object)
+            );
+            const agreementInsert = mockDb.values.mock.calls[1][0];
+            expect(agreementInsert.template).toBe(
+                'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(template),
+            );
+            expect(agreementInsert.templateHash).toEqual(expect.any(String));
+        });
+
+        it('fetches a wrapped uppercase relationship instead of caching nothing', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            mockDb.insert = jest.fn().mockReturnThis();
+            mockDb.values = jest.fn().mockReturnThis();
+            mockDb.onConflictDoNothing = jest.fn<any>().mockResolvedValue([]);
+            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 1 }]);
+            mockDb.select.mockReturnValue(mockDb);
+            mockDb.from.mockReturnValue(mockDb);
+            mockDb.where.mockReturnValue(mockDb);
+            mockDb.limit.mockResolvedValueOnce([]);
+
+            const valModule = require('./concertovalidation');
+            const actual = jest.requireActual('./concertovalidation') as any;
+            valModule.concertoValidation.mockReset();
+            valModule.concertoValidation.mockImplementation(actual.concertoValidation);
+
+            const template = 'resource:org.accordproject.protocol@1.0.0.Template#' +
+                encodeURIComponent('HTTPS://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta');
+            const response = await request(app)
+                .post('/agreements/')
+                .send({
+                    uri: 'apap://agreement-ldp-wrapped',
+                    template,
+                    agreementStatus: 'DRAFT',
+                    data: {
+                        $class: 'org.example.TemplateModel',
+                        price: 1,
+                    },
+                });
+
+            expect(response.status).toBe(200);
+            expect((global as any).fetch).toHaveBeenCalledWith(
+                'https://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta',
+                expect.any(Object)
+            );
+            const agreementInsert = mockDb.values.mock.calls[1][0];
+            expect(agreementInsert.template).toBe(template);
+            expect(agreementInsert.templateHash).toEqual(expect.any(String));
+        });
+
         it('should reuse existing template record when template URI already exists in database with a different hash', async () => {
             (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
 

@@ -16,7 +16,20 @@ import { eq, inArray, type AnyColumn, type SQL } from 'drizzle-orm';
 
 export const TEMPLATE_RELATIONSHIP_PREFIX = 'resource:org.accordproject.protocol@1.0.0.Template#';
 export const SHARED_MODEL_RELATIONSHIP_PREFIX = 'resource:org.accordproject.protocol@1.0.0.SharedModel#';
-const BARE_TEMPLATE_SCHEME = /^(?:https?|ap):\/\//;
+const BARE_TEMPLATE_SCHEMES = ['http', 'https', 'ap'];
+
+/**
+ * RFC 3986 §3.1: URI schemes are case-insensitive, so scheme matching in APAP
+ * lowercases both sides instead of comparing string prefixes literally —
+ * `HTTPS://…`, `HtTpS://…` and `https://…` all match scheme `https`.
+ *
+ * @param hierarchical require the `scheme://` hierarchical form rather than a
+ *                     bare `scheme:` prefix.
+ */
+export function uriStartsWithScheme(uri: string, scheme: string, hierarchical = false): boolean {
+    const schemePrefix = hierarchical ? `${scheme.toLowerCase()}://` : `${scheme.toLowerCase()}:`;
+    return uri.toLowerCase().startsWith(schemePrefix);
+}
 
 /**
  * Unwraps a Concerto relationship (`resource:{type}#{identifier}`) back to the
@@ -41,7 +54,7 @@ export function templateUriFromReference<T extends string | null | undefined>(re
  */
 export function normalizeAgreementTemplateReference(reference: string): string {
     if (reference.startsWith('resource:')) return reference;
-    if (!BARE_TEMPLATE_SCHEME.test(reference)) return reference;
+    if (!BARE_TEMPLATE_SCHEMES.some((scheme) => uriStartsWithScheme(reference, scheme, true))) return reference;
     return `${TEMPLATE_RELATIONSHIP_PREFIX}${encodeURIComponent(reference)}`;
 }
 

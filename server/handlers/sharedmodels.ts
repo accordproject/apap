@@ -12,6 +12,7 @@ import {
     assertSharedModelContentImmutable,
     assertSharedModelNotInUse,
 } from '../services/templateService';
+import { uriStartsWithScheme } from '../services/templateUri';
 import { sharedModelToConcerto } from './concertoSerialization';
 
 const router = express.Router();
@@ -65,7 +66,7 @@ router.post('/', asyncHandler(async (req, res, next) => {
     }
     const retriever = new HttpModelRetriever();
 
-    if (typeof uri === 'string' && uri && retriever.getURISchemes().some((scheme) => uri.startsWith(`${scheme}://`))) {
+    if (typeof uri === 'string' && uri && retriever.getURISchemes().some((scheme) => uriStartsWithScheme(uri, scheme, true))) {
         try {
             const ctoText = await retriever.fetchModel(uri);
 
