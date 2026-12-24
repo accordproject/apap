@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test merge.test.js && cd server && npm run test",
+    "test": "node --test merge.test.js && npm run test:openapi && cd server && npm run test",
     "gen": "concerto compile --model ./model/protocol.cto --target openapi --output ./output",
     "merge": "node merge.js",
     "build-api-docs": "widdershins openapi.json -o index.md",
