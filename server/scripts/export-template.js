@@ -45,8 +45,9 @@ async function main() {
     const ctoFiles = modelFiles.map(mf => ({
       $class: 'org.accordproject.protocol@1.0.0.CtoFile',
       contents: mf.definitions,
+      // The server only accepts forward slashes, and path.relative uses backslashes on Windows.
       filename: mf.fileName && path.isAbsolute(mf.fileName)
-        ? path.relative(templateDir, mf.fileName)
+        ? path.relative(templateDir, mf.fileName).split(path.sep).join('/')
         : mf.fileName || `${mf.namespace}.cto`
     }));
     
