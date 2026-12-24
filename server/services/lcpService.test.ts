@@ -587,5 +587,40 @@ describe('lcpService', () => {
             expect(doc?.disputeResolution?.$class).toBe('org.accordproject.protocol@1.0.0.DisputeResolution');
             expect(doc?.contact?.$class).toBe('org.accordproject.protocol@1.0.0.Contact');
         });
+
+        it('treats empty optional LCP environment values as unset', async () => {
+            process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
+            process.env.LCP_TERMS_HASH = '';
+            process.env.LCP_TERMS_FORMAT = '';
+            process.env.LCP_API_URL = '';
+            process.env.LCP_ACCEPTANCE_REQUIRED = '';
+            process.env.LCP_DISPUTE_METHOD = '';
+            process.env.LCP_DISPUTE_JURISDICTION = '';
+            process.env.LCP_DISPUTE_CONTACT = '';
+            process.env.LCP_CONTACT_LEGAL = '';
+            process.env.LCP_CONTACT_TECHNICAL = '';
+
+            const doc = await buildServerLegalContext(createMockDb());
+
+            expect(doc?.termsFormat).toBe('markdown');
+            expect(doc?.atrHash).toBeUndefined();
+            expect(doc?.api).toBeUndefined();
+            expect(doc?.acceptanceRequired).toBe(false);
+            expect(doc?.disputeResolution).toBeUndefined();
+            expect(doc?.contact).toBeUndefined();
+        });
+
+        it('preserves explicit non-empty LCP_TERMS_FORMAT and advisory fields', async () => {
+            process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
+            process.env.LCP_TERMS_FORMAT = 'html';
+            process.env.LCP_DISPUTE_METHOD = 'arbitration';
+            process.env.LCP_CONTACT_LEGAL = 'legal@apap.example';
+
+            const doc = await buildServerLegalContext(createMockDb());
+
+            expect(doc?.termsFormat).toBe('html');
+            expect(doc?.disputeResolution).toMatchObject({ method: 'arbitration' });
+            expect(doc?.contact).toMatchObject({ legal: 'legal@apap.example' });
+        });
     });
 });
