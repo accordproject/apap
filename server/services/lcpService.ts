@@ -346,6 +346,11 @@ export async function buildAgreementLegalContext(
     };
 }
 
+/** Reads an optional environment variable, treating an empty string as unset. */
+function nonEmptyEnv(name: string): string | undefined {
+    return process.env[name] || undefined;
+}
+
 /**
  * Builds the server-level (root) LCP document, or `undefined` when the
  * deployer hasn't configured one.
@@ -373,30 +378,30 @@ export async function buildAgreementLegalContext(
 export async function buildServerLegalContext(
     db: Database,
 ): Promise<LegalContextDocument | undefined> {
-    const termsUrl = process.env.LCP_TERMS_URL;
+    const termsUrl = nonEmptyEnv('LCP_TERMS_URL');
     if (termsUrl) {
-        const termsHash = process.env.LCP_TERMS_HASH;
-        const apiUrl = process.env.LCP_API_URL;
+        const termsHash = nonEmptyEnv('LCP_TERMS_HASH');
+        const apiUrl = nonEmptyEnv('LCP_API_URL');
         return {
             $class: LEGAL_CONTEXT_CLASS,
             terms: assertAbsoluteHttpsUrl(termsUrl, 'LCP_TERMS_URL'),
-            termsFormat: process.env.LCP_TERMS_FORMAT ?? DEFAULT_TERMS_FORMAT,
+            termsFormat: nonEmptyEnv('LCP_TERMS_FORMAT') ?? DEFAULT_TERMS_FORMAT,
             atrHash: termsHash ? assertAtrHash(termsHash) : undefined,
-            acceptanceRequired: process.env.LCP_ACCEPTANCE_REQUIRED === 'true',
+            acceptanceRequired: nonEmptyEnv('LCP_ACCEPTANCE_REQUIRED') === 'true',
             disputeResolution: withClass(omitIfEmpty({
-                method: process.env.LCP_DISPUTE_METHOD,
-                jurisdiction: process.env.LCP_DISPUTE_JURISDICTION,
-                contact: process.env.LCP_DISPUTE_CONTACT,
+                method: nonEmptyEnv('LCP_DISPUTE_METHOD'),
+                jurisdiction: nonEmptyEnv('LCP_DISPUTE_JURISDICTION'),
+                contact: nonEmptyEnv('LCP_DISPUTE_CONTACT'),
             }), DISPUTE_RESOLUTION_CLASS),
             contact: withClass(omitIfEmpty({
-                legal: process.env.LCP_CONTACT_LEGAL,
-                technical: process.env.LCP_CONTACT_TECHNICAL,
+                legal: nonEmptyEnv('LCP_CONTACT_LEGAL'),
+                technical: nonEmptyEnv('LCP_CONTACT_TECHNICAL'),
             }), CONTACT_CLASS),
             api: apiUrl ? assertAbsoluteHttpsUrl(apiUrl, 'LCP_API_URL') : undefined,
         };
     }
 
-    const rootAgreementId = process.env.LCP_ROOT_AGREEMENT_ID;
+    const rootAgreementId = nonEmptyEnv('LCP_ROOT_AGREEMENT_ID');
     if (rootAgreementId) {
         // Preserve the existing decimal, non-negative identifier format,
         // but reject values outside PostgreSQL's integer column range.
