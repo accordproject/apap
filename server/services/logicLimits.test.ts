@@ -76,7 +76,12 @@ describe('template code limits', () => {
 
     it('survives code that exits, and hides the server environment', async () => {
         await expect(logic('process.exit(0);')).rejects.toThrow('stopped before returning');
-        await expect(logic('return process.env.PATH;')).resolves.toBeUndefined();
+        process.env.LOGIC_LIMITS_SECRET = 'secret';
+        try {
+            await expect(logic('return process.env.LOGIC_LIMITS_SECRET;')).resolves.toBeUndefined();
+        } finally {
+            delete process.env.LOGIC_LIMITS_SECRET;
+        }
     });
 
     it('validates the configured time limit', () => {
