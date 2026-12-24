@@ -1,4 +1,4 @@
-import { eq, or, asc, gt, inArray, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
+import { eq, or, asc, gt, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
 import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
@@ -492,6 +492,12 @@ export function assertSharedModelContentImmutable(existing: SharedModelRow, upda
  * Blocks deletion when any Template row references this SharedModel via
  * `templateModel.sharedModel`, matching bare, `resource:...#`,
  * `encodeURIComponent`, and `encodeURI` URI spellings.
+ *
+ * The reference is compared here instead of with `->>` in SQL. `->>` decodes
+ * every string in the document, so one template holding a `\u0000` or an
+ * unpaired surrogate escape, which a `json` column accepts, would fail the
+ * query and block every delete. The raw-text filter decodes nothing, and the
+ * templates it returns rarely carry an inline model, so their rows are small.
  */
 export async function assertSharedModelNotInUse(existing: SharedModelRow, db: DbExecutor): Promise<void> {
     const candidates = sharedModelUriCandidates(existing.uri);
@@ -499,18 +505,16 @@ export async function assertSharedModelNotInUse(existing: SharedModelRow, db: Db
         return;
     }
 
-    const sharedModelRef = sql<string>`${Template.templateModel}->>'sharedModel'`;
-    const whereClause = candidates.length === 1
-        ? eq(sharedModelRef, candidates[0])
-        : inArray(sharedModelRef, candidates);
-
-    const referencing = await db
-        .select({ id: Template.id })
+    const linked = await db
+        .select({ templateModel: Template.templateModel })
         .from(Template)
-        .where(whereClause)
-        .limit(1);
+        .where(sql`${Template.templateModel}::text like '%"sharedModel"%'`);
 
-    if (referencing.length > 0) {
+    const inUse = linked.some(({ templateModel }) => {
+        const reference = (templateModel as { sharedModel?: unknown } | null)?.sharedModel;
+        return typeof reference === 'string' && candidates.includes(reference);
+    });
+    if (inUse) {
         throw new SharedModelInUseError(existing.id);
     }
 }
