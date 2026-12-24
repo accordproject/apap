@@ -541,6 +541,18 @@ describe('templateService', () => {
             expect(db.select).not.toHaveBeenCalled();
         });
 
+        it('throws InvalidPayloadError when a ZIP entry has a valid central directory but corrupted local file header', async () => {
+            const archive = Buffer.from(buildArchive());
+            archive[0] = 0x00;
+            archive[1] = 0x00;
+
+            await expect(
+                createTemplateFromArchive(context(db), archive),
+            ).rejects.toThrow(InvalidPayloadError);
+
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
         it.each([
             ['bare PostgreSQL error', { code: '23505' }],
             ['Drizzle-wrapped PostgreSQL error', new DrizzleQueryError('query', [], Object.assign(new Error('duplicate'), { code: '23505' }))],
