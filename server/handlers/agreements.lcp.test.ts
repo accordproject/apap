@@ -251,6 +251,27 @@ describe('GET /agreements/:id Link headers', () => {
         );
     });
 
+    it.each(['1', encodeURIComponent('apap://agreements/1')])('sends the same links for HEAD as for GET (%s)', async (id) => {
+        const app = buildApp(crudMockDb([{ id: 1, uri: 'apap://agreements/1' }]));
+
+        const get = await request(app).get(`/agreements/${id}`);
+        const head = await request(app).head(`/agreements/${id}`);
+
+        expect(head.status).toBe(200);
+        expect(head.headers['link']).toBeDefined();
+        expect(head.headers['link']).toBe(get.headers['link']);
+        expect(head.text).toBeFalsy();
+    });
+
+    it('does not set a Link header for HEAD on a 404', async () => {
+        const app = buildApp(crudMockDb([]));
+
+        const res = await request(app).head('/agreements/999');
+
+        expect(res.status).toBe(404);
+        expect(res.headers['link']).toBeUndefined();
+    });
+
     it('does not set a Link header on a 404 (agreement not found)', async () => {
         const app = buildApp(crudMockDb([]));
 
