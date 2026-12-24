@@ -216,3 +216,99 @@ describe('Template sampleRequest JSON scalar normalization', () => {
     });
 });
 
+describe('Concerto $class discriminator enforcement', () => {
+    const createMultiConceptModelManager = () => {
+        const modelManager = new ModelManager({ addMetamodel: true });
+        modelManager.addCTOModel(
+            [
+                'namespace org.accordproject.protocol@1.0.0',
+                'concept Agreement { o String uri }',
+                'concept KeyValue { o String key o String value }',
+            ].join('\n'),
+            'protocol.cto',
+        );
+        modelManager.addCTOModel(
+            [
+                'namespace io.example.custom@1.0.0',
+                'concept CustomRequest { o String payload }',
+                'concept OtherRequest { o String other }',
+            ].join('\n'),
+            'custom.cto',
+        );
+        return modelManager;
+    };
+
+    it('rejects a caller-supplied $class that points to a different valid concept', async () => {
+        const modelManager = createMultiConceptModelManager();
+
+        const result = await concertoValidation(
+            'Agreement',
+            { $class: 'org.accordproject.protocol@1.0.0.KeyValue', key: 'k', value: 'v' },
+            modelManager,
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.error?.errors?.[0]?.message).toMatch(/org\.accordproject\.protocol@1\.0\.0\.Agreement/);
+    });
+
+    it.each([null, 123, '', {}])('rejects invalid non-matching $class value %p', async (badClass) => {
+        const modelManager = createMultiConceptModelManager();
+
+        const result = await concertoValidation(
+            'Agreement',
+            { $class: badClass, uri: 'apap://agreements/1' },
+            modelManager,
+        );
+
+        expect(result.success).toBe(false);
+    });
+
+    it('accepts a matching explicit $class or an omitted $class', async () => {
+        const modelManager = createMultiConceptModelManager();
+
+        const explicit = await concertoValidation(
+            'Agreement',
+            { $class: 'org.accordproject.protocol@1.0.0.Agreement', uri: 'apap://agreements/1' },
+            modelManager,
+        );
+        expect(explicit.success).toBe(true);
+        expect(explicit.data.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
+
+        const omitted = await concertoValidation(
+            'Agreement',
+            { uri: 'apap://agreements/1' },
+            modelManager,
+        );
+        expect(omitted.success).toBe(true);
+        expect(omitted.data.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
+    });
+
+    it('supports already-qualified FQN typeName while still rejecting mismatched $class', async () => {
+        const modelManager = createMultiConceptModelManager();
+
+        const validWithClass = await concertoValidation(
+            'io.example.custom@1.0.0.CustomRequest',
+            { $class: 'io.example.custom@1.0.0.CustomRequest', payload: 'hello' },
+            modelManager,
+        );
+        expect(validWithClass.success).toBe(true);
+        expect(validWithClass.data.$class).toBe('io.example.custom@1.0.0.CustomRequest');
+
+        const validWithoutClass = await concertoValidation(
+            'io.example.custom@1.0.0.CustomRequest',
+            { payload: 'hello' },
+            modelManager,
+        );
+        expect(validWithoutClass.success).toBe(true);
+        expect(validWithoutClass.data.$class).toBe('io.example.custom@1.0.0.CustomRequest');
+
+        const mismatched = await concertoValidation(
+            'io.example.custom@1.0.0.CustomRequest',
+            { $class: 'io.example.custom@1.0.0.OtherRequest', other: 'oops' },
+            modelManager,
+        );
+        expect(mismatched.success).toBe(false);
+        expect(mismatched.error?.errors?.[0]?.message).toMatch(/io\.example\.custom@1\.0\.0\.CustomRequest/);
+    });
+});
+
