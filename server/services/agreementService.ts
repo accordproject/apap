@@ -14,6 +14,7 @@ import {
     ValidationError,
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
+import './logicLimits'; // must load before any template code runs
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
