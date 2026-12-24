@@ -591,9 +591,9 @@ Refer to the agreement's template model to determine which fields are required o
         }
     );
 
-    // register the getTemplate tool
+    // register the get-template tool
     server.registerTool(
-        'getTemplate',
+        'get-template',
         {
             description: 'Retrieve a template by ID',
             inputSchema: { templateId: z.string() } as any,
@@ -626,9 +626,9 @@ Refer to the agreement's template model to determine which fields are required o
         }
     );
 
-    // register the getAgreement tool
+    // register the get-agreement tool
     server.registerTool(
-        'getAgreement',
+        'get-agreement',
         {
             description: 'Retrieve an agreement by ID',
             inputSchema: { agreementId: z.string() } as any,
