@@ -735,6 +735,38 @@ describe('agreementService', () => {
             ).not.toThrow();
         });
 
+        // Drizzle parses the stored JSON text on read, while validation leaves the
+        // incoming `data` as text, so this is the shape every real PUT has.
+        describe.each(['SIGNING', 'COMPLETED', 'SUPERSEDED'] as const)('data read from PostgreSQL while %s', (agreementStatus) => {
+            const existing = agreementRow(1, { agreementStatus, data: { price: 10, terms: { days: 5, unit: 'day' } } });
+
+            it('accepts the same terms as JSON text and leaves the stored ones alone', () => {
+                const updates: Record<string, unknown> = {
+                    agreementStatus,
+                    data: '{"terms":{"unit":"day","days":5},"price":10}',
+                };
+                expect(() => assertAgreementRecordMutable(existing, updates)).not.toThrow();
+                expect(updates).toEqual({ agreementStatus });
+            });
+
+            it.each([
+                ['a changed value', '{"price":11,"terms":{"days":5,"unit":"day"}}'],
+                ['a changed type', '{"price":"10","terms":{"days":5,"unit":"day"}}'],
+                ['a missing field', '{"price":10}'],
+                ['an extra field', '{"price":10,"terms":{"days":5,"unit":"day"},"note":""}'],
+                ['text that is not JSON', 'price=10'],
+                ['null', null],
+            ])('rejects %s', (_label, data) => {
+                expect(() => assertAgreementRecordMutable(existing, { data })).toThrow(AgreementRecordImmutableError);
+            });
+        });
+
+        it('keeps changed data in the update while DRAFT', () => {
+            const updates = { data: '{"price":11}' };
+            assertAgreementRecordMutable(agreementRow(1, { agreementStatus: 'DRAFT', data: { price: 10 } }), updates);
+            expect(updates).toEqual({ data: '{"price":11}' });
+        });
+
         it('allows a no-op resend of the same data while SIGNING, regardless of key order', () => {
             const existing = agreementRow(1, {
                 agreementStatus: 'SIGNING',
