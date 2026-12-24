@@ -1664,7 +1664,7 @@ describe('non-orderable columns in sortBy', () => {
         capturedOrderClauses = [];
         const sharedModelUnknownRes = await request(app).get('/sharedmodels?sortBy=nonexistentColumn');
         expect(sharedModelUnknownRes.status).toBe(200);
-        expect(capturedOrderClauses).toHaveLength(0);
+        expect(dialect.sqlToQuery(capturedOrderClauses[0]).sql).toBe('"SharedModel"."id" asc');
     });
 });
 
@@ -1774,5 +1774,150 @@ describe('two-stage validation preserves $class and unknown keys for custom vali
         expect(putRes.status).toBe(200);
         expect(customMock.mock.calls[1][0]).not.toHaveProperty('organization');
         expect(updateSet).toHaveBeenCalledWith(validated);
+    });
+});
+
+describe('buildCrudRouter service delegation', () => {
+    function buildDelegatedApp(services: {
+        listService?: any;
+        getService?: any;
+        createService?: any;
+        updateService?: any;
+        deleteService?: any;
+        policyContext?: any;
+        transformResponse?: (item: any) => any;
+    }) {
+        const dbMock: any = {
+            select: jest.fn(),
+            insert: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn(),
+            transaction: jest.fn(),
+        };
+        const app = express();
+        app.use(express.json());
+        app.use((req, res, next) => {
+            res.locals.db = dbMock;
+            if (services.policyContext !== undefined) {
+                res.locals.policyContext = services.policyContext;
+            }
+            next();
+        });
+        app.use('/items', buildCrudRouter({
+            table: RealTemplate,
+            typeName: 'Template',
+            listService: services.listService,
+            getService: services.getService,
+            createService: services.createService,
+            updateService: services.updateService,
+            deleteService: services.deleteService,
+            transformResponse: services.transformResponse,
+        }));
+        app.use(globalErrorHandler);
+        return { app, dbMock };
+    }
+
+    it('delegates GET /, POST /, GET /:id, PUT /:id, DELETE /:id without touching res.locals.db directly', async () => {
+        const policyContext = { db: { sentinel: true }, principal: { kind: 'test' } };
+        const row = { id: 1, uri: 'apap://t/1' };
+        const listService = jest.fn<any>().mockResolvedValue({ items: [row], total: 1 });
+        const getService = jest.fn<any>().mockResolvedValue(row);
+        const createService = jest.fn<any>().mockResolvedValue(row);
+        const updateService = jest.fn<any>().mockResolvedValue({ ...row, description: 'ok' });
+        const deleteService = jest.fn<any>().mockResolvedValue(undefined);
+        const transformResponse = jest.fn((item: any) => ({ ...item, transformed: true }));
+
+        const { app, dbMock } = buildDelegatedApp({
+            listService,
+            getService,
+            createService,
+            updateService,
+            deleteService,
+            policyContext,
+            transformResponse,
+        });
+
+        const listRes = await request(app).get('/items?page=1&limit=10');
+        expect(listRes.status).toBe(200);
+        expect(listRes.body).toEqual({
+            items: [{ ...row, transformed: true }],
+            total: 1,
+            page: 1,
+            limit: 10,
+            totalPages: 1,
+        });
+        expect(listService).toHaveBeenCalledWith(policyContext, expect.objectContaining({
+            whereClause: undefined,
+            limit: 10,
+            offset: 0,
+        }));
+
+        const postRes = await request(app).post('/items').send({ uri: 'apap://t/1' });
+        expect(postRes.status).toBe(200);
+        expect(postRes.body).toEqual({ ...row, transformed: true });
+        expect(createService).toHaveBeenCalledWith(policyContext, { uri: 'apap://t/1' });
+
+        const getRes = await request(app).get('/items/1');
+        expect(getRes.status).toBe(200);
+        expect(getRes.body).toEqual({ ...row, transformed: true });
+        expect(getService).toHaveBeenCalledWith(policyContext, '1', expect.anything());
+
+        const putRes = await request(app).put('/items/1').send({ description: 'ok' });
+        expect(putRes.status).toBe(200);
+        expect(putRes.body).toEqual({ ...row, description: 'ok', transformed: true });
+        expect(updateService).toHaveBeenCalledWith(policyContext, '1', expect.anything(), { description: 'ok' });
+
+        const delRes = await request(app).delete('/items/1');
+        expect(delRes.status).toBe(200);
+        expect(delRes.body).toEqual({ status: 'deleted' });
+        expect(deleteService).toHaveBeenCalledWith(policyContext, '1', expect.anything());
+
+        expect(dbMock.select).not.toHaveBeenCalled();
+        expect(dbMock.insert).not.toHaveBeenCalled();
+        expect(dbMock.update).not.toHaveBeenCalled();
+        expect(dbMock.delete).not.toHaveBeenCalled();
+        expect(dbMock.transaction).not.toHaveBeenCalled();
+    });
+
+    it('creates a legacy PolicyContext when res.locals.policyContext is unset and maps ServiceErrors', async () => {
+        const getService = jest.fn<any>().mockRejectedValue(new ServiceError('TEMPLATE_NOT_FOUND', 404, 'missing'));
+        const createService = jest.fn<any>().mockRejectedValue(new DuplicateResourceError('Template'));
+        const { app } = buildDelegatedApp({ getService, createService });
+
+        const notFoundRes = await request(app).get('/items/42');
+        expect(notFoundRes.status).toBe(404);
+        expect(notFoundRes.body.error.code).toBe('TEMPLATE_NOT_FOUND');
+        expect(getService.mock.calls[0][0]).toHaveProperty('principal');
+        expect(getService.mock.calls[0][0]).toHaveProperty('db');
+
+        const dupRes = await request(app).post('/items').send({ uri: 'apap://t/1' });
+        expect(dupRes.status).toBe(409);
+        expect(dupRes.body.error.code).toBe('DUPLICATE_RESOURCE');
+    });
+
+    it('rejects invalid identifier before calling get/update/delete services', async () => {
+        const getService = jest.fn<any>();
+        const updateService = jest.fn<any>();
+        const deleteService = jest.fn<any>();
+        const { app } = buildDelegatedApp({ getService, updateService, deleteService });
+
+        expect((await request(app).get('/items/1abc')).status).toBe(400);
+        expect((await request(app).put('/items/1abc').send({ a: 1 })).status).toBe(400);
+        expect((await request(app).delete('/items/1abc')).status).toBe(400);
+        expect(getService).not.toHaveBeenCalled();
+        expect(updateService).not.toHaveBeenCalled();
+        expect(deleteService).not.toHaveBeenCalled();
+    });
+
+    it('passes undefined whereClause for empty filter values (#407)', async () => {
+        const listService = jest.fn<any>().mockResolvedValue({ items: [], total: 0 });
+        const { app } = buildDelegatedApp({ listService });
+
+        const res = await request(app).get('/items?uri=');
+        expect(res.status).toBe(200);
+        expect(listService).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ limit: 100, offset: 0 }),
+        );
     });
 });

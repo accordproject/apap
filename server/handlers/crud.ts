@@ -365,6 +365,30 @@ export type ListService<TRow> = (
     },
 ) => Promise<{ items: TRow[]; total: number }>;
 
+export type GetService<TRow> = (
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+) => Promise<TRow>;
+
+export type CreateService<TRow> = (
+    context: PolicyContext,
+    data: any,
+) => Promise<TRow>;
+
+export type UpdateService<TRow> = (
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+    data: any,
+) => Promise<TRow>;
+
+export type DeleteService = (
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+) => Promise<void>;
+
 interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
     table: T;
     typeName: string;
@@ -396,6 +420,10 @@ interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
      * the DB select + count. Keeps REST and MCP on one code path for reads.
      */
     listService?: ListService<any>;
+    getService?: GetService<any>;
+    createService?: CreateService<any>;
+    updateService?: UpdateService<any>;
+    deleteService?: DeleteService;
 }
 
 /** Largest value of a Postgres `integer` (`serial`) column. */
@@ -591,6 +619,10 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
     guardUpdate,
     guardDelete,
     listService,
+    getService,
+    createService,
+    updateService,
+    deleteService,
 }: CrudRouterOptions<T>): Router {
     const router = Router();
 
@@ -646,35 +678,6 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     defaultWhereClause(req, queryParams, table);
                 const orderClause = buildOrderClause(table, sortBy, sortOrder);
 
-                // Log the generated SQL
-                let logQuery = res.locals.db
-                    .select()
-                    .from(table)
-                    .where(whereClause)
-                    .limit(limit)
-                    .offset((page - 1) * limit);
-
-                if (orderClause !== null) {
-                    logQuery = logQuery.orderBy(orderClause as SQL<unknown>);
-                }
-
-
-
-                // Slice-3 unification: delegate the DB read + count to a
-                // service-layer list function when one is registered on the
-                // router. The router still owns query parsing and clause
-                // construction so per-table filter/sort semantics stay
-                // uniform. When no listService is provided, keep the
-                // pre-slice-3 inline path so resources without a service
-                // layer (e.g. sharedmodels) work unchanged.
-                //
-                // TODO(#217): the inline fallback below does NOT get the
-                // clamping / default-order / read-skew safeguards that the
-                // service path enforces. `sharedmodels` is the only current
-                // caller of the fallback; once a `sharedModelService.ts` +
-                // `listSharedModelsPaged` land, delete the fallback branch
-                // and make `listService` required on the CrudRouterOptions
-                // shape. Follow-up tracked in #217.
                 let items: any[];
                 let total: number;
                 if (listService) {
@@ -774,60 +777,71 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     req.body = transformRequest(req);
                 }
 
-                let inserted;
-                try {
-                    inserted = await res.locals.db
-                        .insert(table)
-                        .values(req.body)
-                        .returning();
-                } catch (error: any) {
-                    if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
-                        throw new DuplicateResourceError(typeName, error);
+                let created: any;
+                if (createService) {
+                    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+                    created = await createService(context, req.body);
+                } else {
+                    let inserted;
+                    try {
+                        inserted = await res.locals.db
+                            .insert(table)
+                            .values(req.body)
+                            .returning();
+                    } catch (error: any) {
+                        if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
+                            throw new DuplicateResourceError(typeName, error);
+                        }
+                        throw error;
                     }
-                    throw error;
+                    created = inserted[0];
                 }
 
                 if (transformResponse) {
-                    inserted[0] = transformResponse(inserted[0]);
+                    created = transformResponse(created);
                 }
 
-                res.json(inserted[0]);
+                res.json(created);
         }));
 
     // GET single item
     router.get('/:id',
         // authRequiredPermissions('read:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
-                const queryParams = parseQueryParams(req);
-                const whereConditions = [
-                    res.locals.identifierCondition
-                        ?? requireIdentifierCondition(table, typeName, req.params.id),
-                ];
+                const condition: SQL = res.locals.identifierCondition
+                    ?? requireIdentifierCondition(table, typeName, req.params.id);
 
-                const result = await res.locals.db
-                    .select()
-                    .from(table)
-                    .where(and(...whereConditions))
-                    .limit(1);
+                let row: any;
+                if (getService) {
+                    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+                    row = await getService(context, req.params.id, condition);
+                } else {
+                    const result = await res.locals.db
+                        .select()
+                        .from(table)
+                        .where(and(condition))
+                        .limit(1);
 
-                if (!result.length) {
-                    throw resourceNotFoundError(typeName, req.params.id);
+                    if (!result.length) {
+                        throw resourceNotFoundError(typeName, req.params.id);
+                    }
+                    row = result[0];
                 }
 
                 // Enhance single user response with roles
                 if (typeName === 'users') {
-                    const enhancedUser = await enhanceUserData(result[0]);
+                    const enhancedUser = await enhanceUserData(row);
                     if (transformResponse) {
-                        result[0] = transformResponse(enhancedUser);
+                        row = transformResponse(enhancedUser);
                     }
-                    return res.json(result[0]);
+                    return res.json(row);
                 }
 
                 if (transformResponse) {
-                    result[0] = transformResponse(result[0]);
+                    row = transformResponse(row);
                 }
 
-                res.json(result[0]);
+                res.json(row);
         }));
 
     // PUT update item
@@ -880,92 +894,75 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     req.body = transformRequest(req);
                 }
 
-                const queryParams = parseQueryParams(req);
-                const whereConditions = [
-                    res.locals.identifierCondition
-                        ?? requireIdentifierCondition(table, typeName, req.params.id),
-                ];
+                const condition: SQL = res.locals.identifierCondition
+                    ?? requireIdentifierCondition(table, typeName, req.params.id);
 
-                // Deliberately runs after transformRequest (not before): the guard
-                // must see the exact payload that .set(req.body) below is about to
-                // persist, not the pre-transform one — otherwise a transformRequest
-                // that adds/renames a field could slip an unguarded change past the
-                // check. transformRequest output already skips re-validation against
-                // validateBody on this route (true for POST too, not new here); no
-                // current caller of guardUpdate (Agreement, Template) supplies a
-                // transformRequest, so this is inert today, but keep the ordering if
-                // one ever does.
-                //
-                // When a guard is configured, the existence-check select and the
-                // write below share a transaction with a row lock (`FOR UPDATE`),
-                // so a second PUT racing this one can't read the row, pass its own
-                // guard check, and write before this request's write lands — the
-                // lock blocks the second transaction's SELECT ... FOR UPDATE until
-                // this one commits or rolls back, so it always re-checks against
-                // this write's result. Scoped to guarded resources only (Agreement,
-                // Template today): a resource with no guard has nothing a race
-                // could bypass, so it keeps the simpler, non-transactional path.
-                let updated;
-                try {
-                    if (guardUpdate) {
-                        updated = await res.locals.db.transaction(async (tx: any) => {
-                            const existingRows = await tx
-                                .select()
-                                .from(table)
-                                .where(and(...whereConditions))
-                                .for('update')
-                                .limit(1);
-                            if (existingRows.length > 0) {
-                                await guardUpdate(existingRows[0], req.body);
-                            }
-                            return tx
+                let updatedRow: any;
+                if (updateService) {
+                    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+                    updatedRow = await updateService(context, req.params.id, condition, req.body);
+                } else {
+                    const whereConditions = [condition];
+                    let updated;
+                    try {
+                        if (guardUpdate) {
+                            updated = await res.locals.db.transaction(async (tx: any) => {
+                                const existingRows = await tx
+                                    .select()
+                                    .from(table)
+                                    .where(and(...whereConditions))
+                                    .for('update')
+                                    .limit(1);
+                                if (existingRows.length > 0) {
+                                    await guardUpdate(existingRows[0], req.body);
+                                }
+                                return tx
+                                    .update(table)
+                                    .set(req.body)
+                                    .where(and(...whereConditions))
+                                    .returning();
+                            });
+                        } else {
+                            updated = await res.locals.db
                                 .update(table)
                                 .set(req.body)
                                 .where(and(...whereConditions))
                                 .returning();
-                        });
-                    } else {
-                        updated = await res.locals.db
-                            .update(table)
-                            .set(req.body)
-                            .where(and(...whereConditions))
-                            .returning();
+                        }
+                    } catch (error: any) {
+                        if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
+                            throw new DuplicateResourceError(typeName, error);
+                        }
+                        throw error;
                     }
-                } catch (error: any) {
-                    if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
-                        throw new DuplicateResourceError(typeName, error);
-                    }
-                    throw error;
-                }
 
-                if (!updated.length) {
-                    throw resourceNotFoundError(typeName, req.params.id);
+                    if (!updated.length) {
+                        throw resourceNotFoundError(typeName, req.params.id);
+                    }
+                    updatedRow = updated[0];
                 }
 
                 if (transformResponse) {
-                    updated[0] = transformResponse(updated[0]);
+                    updatedRow = transformResponse(updatedRow);
                 }
 
-                res.json(updated[0]);
+                res.json(updatedRow);
         }));
 
     // DELETE item
     router.delete('/:id',
         // authRequiredPermissions('write:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
-                const queryParams = parseQueryParams(req);
-                const whereConditions = [
-                    res.locals.identifierCondition
-                        ?? requireIdentifierCondition(table, typeName, req.params.id),
-                ];
+                const condition: SQL = res.locals.identifierCondition
+                    ?? requireIdentifierCondition(table, typeName, req.params.id);
 
-                // Same TOCTOU rationale as the guarded PUT path above: the guard's
-                // existence-check and the delete share a transaction with a row
-                // lock, so a concurrent request can't remove or edit the row
-                // between this request's check and its write. guardDelete now
-                // receives the transaction handle (`tx`), not the bare db, so any
-                // cross-table check it runs (e.g. Template's "still referenced by
-                // an agreement" lookup) is consistent with the locked row.
+                if (deleteService) {
+                    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+                    await deleteService(context, req.params.id, condition);
+                    return res.json({ status: 'deleted' });
+                }
+
+                const whereConditions = [condition];
                 let result;
                 if (guardDelete) {
                     result = await res.locals.db.transaction(async (tx: any) => {

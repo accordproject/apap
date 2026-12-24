@@ -99,6 +99,7 @@ describe('templateValidation', () => {
     valModule.concertoValidation.mockResolvedValueOnce({ success: true, data: validTemplateBody });
     // templateFromDatabase succeeds
     jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({} as any);
+    mockedTemplateService.createTemplate.mockResolvedValueOnce({ id: 1 } as any);
 
     const res = await request(app)
       .post('/templates')

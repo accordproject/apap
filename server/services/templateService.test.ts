@@ -14,15 +14,19 @@ import {
     listTemplatesPaged,
     getTemplateById,
     getTemplateByUri,
+    getTemplateByCondition,
     createTemplate,
     createTemplateFromArchive,
     updateTemplate,
+    updateTemplateByCondition,
     deleteTemplate,
+    deleteTemplateByCondition,
     assertTemplateContentImmutable,
     assertTemplateNotInUse,
     assertTemplateRowIsValid,
 } from './templateService';
 import {
+    DuplicateResourceError,
     TemplateNotFoundError,
     TemplateDuplicateError,
     TemplateImmutableError,
@@ -31,6 +35,8 @@ import {
     InvalidPayloadError,
     ServiceError,
 } from './errors';
+import { eq } from 'drizzle-orm';
+import { Template } from '../db/schema';
 import { DevelopmentPrincipal } from '../auth/types';
 import { createPolicyContext, registerAuthorizationPolicy } from './policy';
 
@@ -900,6 +906,130 @@ describe('templateService', () => {
             db._setReturn([{ count: 42 }]);
             const result = await listTemplatesPaged(context(db), { limit: 10, offset: 0 });
             expect(result.total).toBe(42);
+        });
+    });
+
+    describe('condition-based CRUD helpers', () => {
+        function buildTxDb(options: {
+            selectQueue?: any[][];
+            updateRows?: any[];
+            updateError?: unknown;
+            deleteRows?: any[];
+        } = {}) {
+            const queue = [...(options.selectQueue ?? [])];
+            const db: any = {
+                select: jest.fn().mockImplementation(() => {
+                    const rows = queue.shift() ?? [];
+                    return {
+                        from: jest.fn().mockReturnThis(),
+                        where: jest.fn().mockReturnThis(),
+                        for: jest.fn().mockReturnThis(),
+                        limit: jest.fn<any>().mockResolvedValue(rows),
+                    };
+                }),
+                update: jest.fn().mockReturnValue({
+                    set: jest.fn().mockReturnValue({
+                        where: jest.fn().mockReturnValue({
+                            returning: jest.fn<any>().mockImplementation(() =>
+                                options.updateError !== undefined
+                                    ? Promise.reject(options.updateError)
+                                    : Promise.resolve(options.updateRows ?? []),
+                            ),
+                        }),
+                    }),
+                }),
+                delete: jest.fn().mockReturnValue({
+                    where: jest.fn().mockReturnValue({
+                        returning: jest.fn<any>().mockResolvedValue(options.deleteRows ?? []),
+                    }),
+                }),
+            };
+            db.transaction = jest.fn((cb: any) => cb(db));
+            return db;
+        }
+
+        it('getTemplateByCondition returns row or throws TemplateNotFoundError', async () => {
+            await expect(
+                getTemplateByCondition(
+                    context(buildTxDb({ selectQueue: [[lateDeliveryTemplate]] })),
+                    '1',
+                    eq(Template.id, 1),
+                ),
+            ).resolves.toEqual(lateDeliveryTemplate);
+            await expect(
+                getTemplateByCondition(
+                    context(buildTxDb({ selectQueue: [[]] })),
+                    '99',
+                    eq(Template.id, 99),
+                ),
+            ).rejects.toThrow(TemplateNotFoundError);
+        });
+
+        it('updateTemplateByCondition locks row, enforces immutability, and maps duplicate/not-found', async () => {
+            const okDb = buildTxDb({
+                selectQueue: [[lateDeliveryTemplate]],
+                updateRows: [lateDeliveryTemplate],
+            });
+            await expect(
+                updateTemplateByCondition(context(okDb), '1', eq(Template.id, 1), {
+                    description: lateDeliveryTemplate.description,
+                }),
+            ).resolves.toEqual(lateDeliveryTemplate);
+            expect(okDb.transaction).toHaveBeenCalledTimes(1);
+
+            await expect(
+                updateTemplateByCondition(
+                    context(buildTxDb({ selectQueue: [[lateDeliveryTemplate]] })),
+                    '1',
+                    eq(Template.id, 1),
+                    { description: 'Changed' },
+                ),
+            ).rejects.toThrow(TemplateImmutableError);
+
+            await expect(
+                updateTemplateByCondition(
+                    context(buildTxDb({ selectQueue: [[]], updateRows: [] })),
+                    '99',
+                    eq(Template.id, 99),
+                    {},
+                ),
+            ).rejects.toThrow(TemplateNotFoundError);
+
+            await expect(
+                updateTemplateByCondition(
+                    context(buildTxDb({ selectQueue: [[lateDeliveryTemplate]], updateError: { code: '23505' } })),
+                    '1',
+                    eq(Template.id, 1),
+                    { description: lateDeliveryTemplate.description },
+                ),
+            ).rejects.toThrow(DuplicateResourceError);
+        });
+
+        it('deleteTemplateByCondition locks row, enforces in-use guard, and throws not-found when missing', async () => {
+            const okDb = buildTxDb({
+                selectQueue: [[lateDeliveryTemplate], []],
+                deleteRows: [lateDeliveryTemplate],
+            });
+            await expect(
+                deleteTemplateByCondition(context(okDb), '1', eq(Template.id, 1)),
+            ).resolves.toBeUndefined();
+            expect(okDb.transaction).toHaveBeenCalledTimes(1);
+
+            await expect(
+                deleteTemplateByCondition(
+                    context(buildTxDb({ selectQueue: [[lateDeliveryTemplate], [{ id: 1 }]] })),
+                    '1',
+                    eq(Template.id, 1),
+                ),
+            ).rejects.toThrow(TemplateInUseError);
+
+            await expect(
+                deleteTemplateByCondition(
+                    context(buildTxDb({ selectQueue: [[]], deleteRows: [] })),
+                    '99',
+                    eq(Template.id, 99),
+                ),
+            ).rejects.toThrow(TemplateNotFoundError);
         });
     });
 });

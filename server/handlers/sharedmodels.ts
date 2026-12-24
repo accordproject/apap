@@ -9,9 +9,12 @@ import { assertAllowedUrl } from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
 import { InvalidPayloadError } from '../services/errors';
 import {
-    assertSharedModelContentImmutable,
-    assertSharedModelNotInUse,
-} from '../services/templateService';
+    createSharedModel,
+    deleteSharedModel,
+    getSharedModelByCondition,
+    listSharedModelsPaged,
+    updateSharedModel,
+} from '../services/sharedModelService';
 import { sharedModelToConcerto } from './concertoSerialization';
 
 const router = express.Router();
@@ -105,11 +108,11 @@ const crudRouter = buildCrudRouter({
     table: SharedModel,
     typeName: 'SharedModel',
     validateBody: { schema: SharedModelInsertSchema as any, custom: (body) => concertoValidation('SharedModel', body) },
-    // Templates may reference a SharedModel via templateModel.sharedModel, so
-    // SharedModels share Template's immutability and reference-integrity guards
-    // to protect finalized agreements and LCP atrHash proofs.
-    guardUpdate: (existing, body) => assertSharedModelContentImmutable(existing, body),
-    guardDelete: (existing, db) => assertSharedModelNotInUse(existing, db),
+    listService: (context, opts) => listSharedModelsPaged(context, opts),
+    getService: (context, id, condition) => getSharedModelByCondition(context, id, condition),
+    createService: (context, data) => createSharedModel(context, data),
+    updateService: (context, id, condition, data) => updateSharedModel(context, id, condition, data),
+    deleteService: (context, id, condition) => deleteSharedModel(context, id, condition),
     transformResponse: sharedModelToConcerto,
 });
 

@@ -65,6 +65,31 @@ describe('central authorization policy', () => {
         )).resolves.toBeUndefined();
     });
 
+    test('requires exact scopes for newly added CRUD actions', () => {
+        const policy = new ScopeAuthorizationPolicy();
+        const cases: Array<[any, any, string]> = [
+            ['agreements:create', { type: 'agreement', id: 'apap://agreements/1' }, 'apap:agreements:write'],
+            ['agreements:update', { type: 'agreement', id: 1 }, 'apap:agreements:write'],
+            ['agreements:delete', { type: 'agreement', id: 1 }, 'apap:agreements:write'],
+            ['sharedmodels:list', { type: 'sharedmodel-collection' }, 'apap:sharedmodels:read'],
+            ['sharedmodels:read', { type: 'sharedmodel', id: 1 }, 'apap:sharedmodels:read'],
+            ['sharedmodels:create', { type: 'sharedmodel', id: 'apap://models/1' }, 'apap:sharedmodels:write'],
+            ['sharedmodels:update', { type: 'sharedmodel', id: 1 }, 'apap:sharedmodels:write'],
+            ['sharedmodels:delete', { type: 'sharedmodel', id: 1 }, 'apap:sharedmodels:write'],
+        ];
+
+        for (const [action, resource, requiredScope] of cases) {
+            expect(() => policy.authorize(authenticated([requiredScope]), action, resource)).not.toThrow();
+            expect(() => policy.authorize(authenticated([]), action, resource)).toThrow(
+                expect.objectContaining({
+                    code: 'INSUFFICIENT_SCOPE',
+                    statusCode: 403,
+                    details: expect.objectContaining({ requiredScope }),
+                }),
+            );
+        }
+    });
+
     test('passes context, action, and resource through the central seam', async () => {
         const customPolicy = { authorize: jest.fn() };
         const restore = registerAuthorizationPolicy(customPolicy);
