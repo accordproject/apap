@@ -1605,6 +1605,60 @@ describe('POST / - Agreement Creation with External Template', () => {
             },
         );
 
+        it('allows appending a second signature via PUT after a POST-created signature through real Concerto validation', async () => {
+            useRealConcertoValidation();
+            const aliceSignature = {
+                signatory: {
+                    partyId: 'alice',
+                    name: 'Alice',
+                    signatory: true,
+                },
+                signedAt: '2026-12-24T10:00:00.000Z',
+                metadata: { values: [] as any[] },
+                signatureImage: [] as any[],
+            };
+            const bobSignature = {
+                signatory: {
+                    partyId: 'bob',
+                    name: 'Bob',
+                    signatory: true,
+                },
+                signedAt: '2026-12-24T11:00:00.000Z',
+                metadata: { values: [] as any[] },
+                signatureImage: [] as any[],
+            };
+            const baseAgreement = {
+                uri: 'apap://agreement-signing-1',
+                template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
+                agreementStatus: 'DRAFT',
+                data: { price: 10 },
+            };
+
+            mockDb.returning.mockResolvedValueOnce([{ id: 6 }]);
+            const created = await request(app)
+                .post('/agreements/')
+                .send({ ...baseAgreement, signatures: [aliceSignature] });
+            expect(created.status).toBe(200);
+            const inserted = mockDb.values.mock.calls[0][0];
+
+            // Appending Bob's signature while keeping Alice's unchanged must succeed.
+            putDb.limit.mockResolvedValueOnce([{ id: 6, ...inserted }]);
+            putDb.returning.mockResolvedValueOnce([{ id: 6, ...inserted, signatures: [aliceSignature, bobSignature] }]);
+            const appended = await request(putApp)
+                .put('/agreements/6')
+                .send({ ...baseAgreement, signatures: [aliceSignature, bobSignature] });
+            expect(appended.status).toBe(200);
+            expect(putDb.update).toHaveBeenCalledTimes(1);
+
+            // Clearing Alice's signature must be rejected with 409.
+            putDb.limit.mockResolvedValueOnce([{ id: 6, ...inserted }]);
+            const cleared = await request(putApp)
+                .put('/agreements/6')
+                .send({ ...baseAgreement, signatures: [] });
+            expect(cleared.status).toBe(409);
+            expect(cleared.body.error.code).toBe('AGREEMENT_RECORD_IMMUTABLE');
+        });
+
         it('still allows a signature to be added while SIGNING (only data is frozen)', async () => {
             const existing = { id: 7, agreementStatus: 'SIGNING', data: { price: 10 }, signatures: [] as any[] };
             putDb.limit.mockResolvedValueOnce([existing]);

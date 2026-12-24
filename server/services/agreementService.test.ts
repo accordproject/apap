@@ -720,6 +720,142 @@ describe('agreementService', () => {
             });
         });
 
+        it('allows appending new signatures while preserving existing ones in SIGNING and DRAFT', () => {
+            for (const agreementStatus of ['DRAFT', 'SIGNING'] as const) {
+                const existing = agreementRow(1, {
+                    agreementStatus,
+                    data: { price: 10 },
+                    signatures: [{ signatory: 'party-1', signature: 'sig-1' }],
+                });
+
+                expect(() =>
+                    assertAgreementRecordMutable(existing, {
+                        signatures: [
+                            { signature: 'sig-1', signatory: 'party-1' },
+                            { signatory: 'party-2', signature: 'sig-2' },
+                        ],
+                    }),
+                ).not.toThrow();
+            }
+        });
+
+        it.each([
+            ['clearing to empty array', []],
+            ['clearing to null', null],
+            ['removing an existing signature', [{ signatory: 'party-2', signature: 'sig-2' }]],
+            ['mutating an existing signature', [{ signatory: 'party-1', signature: 'tampered' }]],
+            ['reordering existing signatures', [
+                { signatory: 'party-2', signature: 'sig-2' },
+                { signatory: 'party-1', signature: 'sig-1' },
+            ]],
+        ])('rejects %s in SIGNING and DRAFT', (_label, nextSignatures) => {
+            for (const agreementStatus of ['DRAFT', 'SIGNING'] as const) {
+                const existing = agreementRow(1, {
+                    agreementStatus,
+                    data: { price: 10 },
+                    signatures: [
+                        { signatory: 'party-1', signature: 'sig-1' },
+                        { signatory: 'party-2', signature: 'sig-2' },
+                    ],
+                });
+
+                let caught: unknown;
+                try {
+                    assertAgreementRecordMutable(existing, { signatures: nextSignatures });
+                } catch (err) {
+                    caught = err;
+                }
+                expect(caught).toBeInstanceOf(AgreementRecordImmutableError);
+                expect(caught).toMatchObject({
+                    code: 'AGREEMENT_RECORD_IMMUTABLE',
+                    statusCode: 409,
+                    details: { field: 'signatures', status: agreementStatus },
+                });
+            }
+        });
+
+        it('allows updates that omit signatures even when signatures already exist', () => {
+            const existing = agreementRow(1, {
+                agreementStatus: 'SIGNING',
+                data: { price: 10 },
+                signatures: [{ signatory: 'party-1', signature: 'sig-1' }],
+            });
+
+            expect(() =>
+                assertAgreementRecordMutable(existing, { description: 'note' }),
+            ).not.toThrow();
+        });
+
+        it('allows appending a signature after POST when PUT adds Concerto $class/$identifier and rewrites signedAt offset', () => {
+            // Simulates a signature stored raw by POST (no $class/$identifier, UTC signedAt)
+            // followed by a PUT serialized through Concerto (adds $class/$identifier and
+            // formats signedAt with a local timezone offset representing the same instant).
+            const aliceStoredByPost = {
+                signatory: {
+                    partyId: 'alice',
+                    name: 'Alice',
+                    signatory: true,
+                },
+                signedAt: '2026-12-24T10:00:00.000Z',
+                metadata: { values: [] as any[] },
+                signatureImage: [] as any[],
+            };
+            const aliceSerializedByPut = {
+                $class: 'org.accordproject.protocol@1.0.0.Signature',
+                signatory: {
+                    $class: 'org.accordproject.protocol@1.0.0.AgreementParty',
+                    $identifier: 'alice',
+                    partyId: 'alice',
+                    name: 'Alice',
+                    signatory: true,
+                },
+                signedAt: '2026-12-24T15:30:00.000+05:30',
+                metadata: {
+                    $class: 'org.accordproject.protocol@1.0.0.Metadata',
+                    values: [] as any[],
+                },
+                signatureImage: [] as any[],
+            };
+            const bobSerializedByPut = {
+                $class: 'org.accordproject.protocol@1.0.0.Signature',
+                signatory: {
+                    $class: 'org.accordproject.protocol@1.0.0.AgreementParty',
+                    $identifier: 'bob',
+                    partyId: 'bob',
+                    name: 'Bob',
+                    signatory: true,
+                },
+                signedAt: '2026-12-24T16:00:00.000+05:30',
+                metadata: {
+                    $class: 'org.accordproject.protocol@1.0.0.Metadata',
+                    values: [] as any[],
+                },
+                signatureImage: [] as any[],
+            };
+
+            const existing = agreementRow(1, {
+                agreementStatus: 'DRAFT',
+                data: { price: 10 },
+                signatures: [aliceStoredByPost],
+            });
+
+            expect(() =>
+                assertAgreementRecordMutable(existing, {
+                    signatures: [aliceSerializedByPut, bobSerializedByPut],
+                }),
+            ).not.toThrow();
+
+            // A different instant on signedAt must still be rejected.
+            expect(() =>
+                assertAgreementRecordMutable(existing, {
+                    signatures: [
+                        { ...aliceSerializedByPut, signedAt: '2026-12-24T15:30:01.000+05:30' },
+                        bobSerializedByPut,
+                    ],
+                }),
+            ).toThrow(AgreementRecordImmutableError);
+        });
+
         it('still allows signatures/agreementParties to change while SIGNING (only data is frozen)', () => {
             const existing = agreementRow(1, {
                 agreementStatus: 'SIGNING',
