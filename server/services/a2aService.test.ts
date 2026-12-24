@@ -98,19 +98,25 @@ describe('ApapA2AService', () => {
     describe.each([
         ['get-template', 'apap:templates:read', 'getTemplateById'],
         ['get-agreement', 'apap:agreements:read', 'getAgreementById'],
+        ['convert-agreement', 'apap:agreements:read', 'convertAgreement'],
         ['trigger-agreement', 'apap:trigger:invoke', 'triggerAgreement'],
     ])('%s identifier validation', (skillId, scope, operationName) => {
+        const extraFields = (skillId === 'trigger-agreement'
+            ? { request: {} }
+            : skillId === 'convert-agreement'
+                ? { format: 'html' }
+                : {});
         test.each([true, false, [1], [2], [], null, {}, '', ' ', 'abc', 0, -1, 1.5, 2147483648, '2147483648', '9007199254740991', '9007199254740993'])('rejects %p before the operation', async (id) => {
             const operation = jest.fn().mockResolvedValue({});
             const service = new ApapA2AService({ [operationName]: operation } as any);
-            await expect(service.execute(context([scope]), { skillId, input: { id, ...(skillId === 'trigger-agreement' ? { request: {} } : {}) } }))
+            await expect(service.execute(context([scope]), { skillId, input: { id, ...extraFields } }))
                 .rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
             expect(operation).not.toHaveBeenCalled();
         });
         test.each([[1, 1], ['1', 1], ['1.0', 1], ['1e2', 100], [2147483647, 2147483647], ['2147483647', 2147483647]])('accepts %p as %p', async (id, expected) => {
             const operation = jest.fn().mockResolvedValue({});
             const service = new ApapA2AService({ [operationName]: operation } as any);
-            await service.execute(context([scope]), { skillId, input: { id, ...(skillId === 'trigger-agreement' ? { request: {} } : {}) } });
+            await service.execute(context([scope]), { skillId, input: { id, ...extraFields } });
             expect(operation).toHaveBeenCalledTimes(1);
             expect(operation.mock.calls[0][1]).toBe(expected);
         });
@@ -145,6 +151,58 @@ describe('ApapA2AService', () => {
         });
     });
 
+    test.each([
+        ['html', '<h1>Draft Agreement</h1>'],
+        ['markdown', '# Draft Agreement'],
+    ] as const)('maps convert-agreement skill (%s) to the shared convertAgreement service operation', async (format, output) => {
+        const convertAgreement = jest.fn().mockResolvedValue(output);
+        const service = new ApapA2AService({ convertAgreement } as any);
+
+        await expect(service.execute(
+            context(['apap:agreements:read']),
+            { skillId: 'convert-agreement', input: { id: 5, format } },
+        )).resolves.toEqual({
+            skillId: 'convert-agreement',
+            result: { text: output, format },
+        });
+        expect(convertAgreement).toHaveBeenCalledWith(
+            expect.objectContaining({ db, principal: expect.objectContaining({ sub: 'agent-1' }) }),
+            5,
+            format,
+        );
+    });
+
+    test.each([
+        undefined,
+        null,
+        {},
+        { id: 5 },
+        { format: 'html' },
+        { id: 5, format: 'pdf' },
+        { id: 5, format: '' },
+        { id: 5, format: 'HTML' },
+        { id: 5, format: null },
+        { id: 5, format: 123 },
+        { id: 5, format: 'html', extra: true },
+    ])('rejects invalid convert-agreement input %p before invoking operation', async (input) => {
+        const convertAgreement = jest.fn();
+        const service = new ApapA2AService({ convertAgreement } as any);
+        await expect(service.execute(
+            context(['apap:agreements:read']),
+            { skillId: 'convert-agreement', input },
+        )).rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
+        expect(convertAgreement).not.toHaveBeenCalled();
+    });
+
+    test('rejects convert-agreement when principal lacks apap:agreements:read scope', async () => {
+        const convertAgreement = jest.fn();
+        const service = new ApapA2AService({ convertAgreement } as any);
+        await expect(service.execute(
+            context(['apap:templates:read']),
+            { skillId: 'convert-agreement', input: { id: 5, format: 'html' } },
+        )).rejects.toMatchObject({ code: 'INSUFFICIENT_SCOPE', statusCode: 403 });
+        expect(convertAgreement).not.toHaveBeenCalled();
+    });
 });
 
 describe('Explicit null skill input', () => {
