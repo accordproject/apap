@@ -13,7 +13,8 @@ import {
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
-import { TemplateArchiveProcessor } from '@accordproject/template-engine';
+import type { TemplateArchiveProcessor } from '@accordproject/template-engine';
+import { CachingTemplateProcessor } from './logicCache';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
@@ -548,7 +549,7 @@ export async function createAgreementDrafter(
 ): Promise<AgreementDrafter> {
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreement.id });
     const { apTemplate } = await resolveTemplateForAgreement(context.db, agreement);
-    const processor = new TemplateArchiveProcessor(apTemplate);
+    const processor = new CachingTemplateProcessor(apTemplate);
     return (format: string, currentTime?: string) =>
         draftWithProcessor(processor, agreement, format, currentTime);
 }
@@ -562,7 +563,7 @@ export async function convertAgreement(
     await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
     assertSupportedConversionFormat(format);
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
-    return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
+    return draftWithProcessor(new CachingTemplateProcessor(apTemplate), agreement, format, currentTime);
 }
 
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
@@ -608,7 +609,7 @@ export async function triggerAgreement(
             triggerRequest = await validateTriggerRequest(apTemplate, agreementId, requestBody);
         }
 
-        const processor = new TemplateArchiveProcessor(apTemplate);
+        const processor = new CachingTemplateProcessor(apTemplate);
         let triggerResult;
         try {
             const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
