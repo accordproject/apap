@@ -1,4 +1,5 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
+import { ModelManager } from '@accordproject/concerto-core';
 import { CommonMarkTransformer } from '@accordproject/markdown-common';
 import AdmZip from "adm-zip";
 import path from 'path';
@@ -119,6 +120,24 @@ export function grammarFromText(text: Record<string, any> | null | undefined): s
             reason: err?.message ?? String(err),
         });
     }
+}
+
+// Concerto's ModelManager preloads built-in system/decorator models (such as
+// `concerto_decorator_1.0.0.cto`). Legacy SharedModel rows stored before
+// external-fetch filtering carry them in `ctoFiles`; skip those preloaded
+// files when packing a `.cta` archive so `ApTemplate.fromArchive` does not fail
+// with duplicate namespace errors.
+const BUILTIN_CONCERTO_MANAGER = new ModelManager();
+const BUILTIN_CTO_FILES: ReadonlyMap<string, string> = new Map(
+    BUILTIN_CONCERTO_MANAGER.getNamespaces()
+        .map((ns: string) => BUILTIN_CONCERTO_MANAGER.getModelFile(ns))
+        .map((mf: any): [unknown, unknown] => [mf?.getName?.(), mf?.getDefinitions?.()])
+        .filter((entry): entry is [string, string] => typeof entry[0] === 'string' && typeof entry[1] === 'string'),
+);
+
+function isBuiltInConcertoFile(filename: string, contents: unknown): boolean {
+    const builtInContents = BUILTIN_CTO_FILES.get(filename);
+    return builtInContents !== undefined && typeof contents === 'string' && contents.trim() === builtInContents.trim();
 }
 
 /**
@@ -243,6 +262,9 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
                 const filename = data.filename || `model${index}.cto`;
                 const entryPath = `/model/${filename}`;
                 assertInsideArchiveFolder('model', entryPath, filename);
+                if (isBuiltInConcertoFile(filename, data.contents)) {
+                    return;
+                }
                 zip.addFile(entryPath, Buffer.from(data.contents || '', 'utf8'));
             }
         });

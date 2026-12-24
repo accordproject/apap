@@ -12,13 +12,15 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, beforeAll } from '@jest/globals';
+import { describe, it, expect, beforeAll, afterEach } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 import fs from 'fs';
 import path from 'path';
+import { ModelManager } from '@accordproject/concerto-core';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
+import sharedModelsRouter from './sharedmodels';
 import templatesRouter from './templates';
 import agreementsRouter from './agreements';
 import { templateFromDatabase } from './templatebuilder';
@@ -207,6 +209,44 @@ describe('SharedModel helpers & templateFromDatabase', () => {
             logic: { codes: [{ id: '', value: 'export {};' }] },
         })).rejects.toBeInstanceOf(InvalidPayloadError);
     });
+
+    it('skips exact built-in concerto_decorator_1.0.0.cto from legacy rows without skipping modified files', async () => {
+        const builtInDecorator = new ModelManager().getModelFile('concerto.decorator@1.0.0').getDefinitions();
+        const legacyDb = createMockDb({
+            sharedModels: [{
+                id: 1,
+                uri: 'legacy-sm',
+                model: {
+                    $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                    ctoFiles: [
+                        { filename: 'concerto_decorator_1.0.0.cto', contents: builtInDecorator },
+                        { filename: 'model.cto', contents: INLINE_CTO },
+                    ],
+                },
+            }],
+        });
+
+        const template = await templateFromDatabase({
+            ...base,
+            templateModel: { typeName: 'org.example@1.0.0.Clause', sharedModel: `${SHARED_MODEL_RELATIONSHIP_PREFIX}legacy-sm` },
+        }, legacyDb);
+        expect(template.getModelManager().getNamespaces()).toContain('org.example@1.0.0');
+
+        const customNamed = await templateFromDatabase({
+            ...base,
+            templateModel: {
+                typeName: 'org.example@1.0.0.Clause',
+                model: {
+                    $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                    ctoFiles: [
+                        { filename: 'concerto_decorator_1.0.0.cto', contents: 'namespace org.custom@1.0.0\nconcept Custom { o String v }' },
+                        { filename: 'model.cto', contents: INLINE_CTO },
+                    ],
+                },
+            },
+        });
+        expect(customNamed.getModelManager().getNamespaces()).toContain('org.custom@1.0.0');
+    });
 });
 
 describe('HTTP routes with SharedModel-linked templates', () => {
@@ -235,6 +275,12 @@ describe('HTTP routes with SharedModel-linked templates', () => {
         logicTs = fs.readFileSync(path.join(FIXTURE, 'logic/logic.ts'), 'utf8');
     });
 
+    const originalFetch = (global as any).fetch;
+
+    afterEach(() => {
+        (global as any).fetch = originalFetch;
+    });
+
     function buildApp(db = createMockDb()) {
         const app = express();
         app.use(express.json({ limit: '10mb' }));
@@ -243,6 +289,7 @@ describe('HTTP routes with SharedModel-linked templates', () => {
             res.locals.policyContext = createLegacyPolicyContext(db);
             next();
         });
+        app.use('/sharedmodels', sharedModelsRouter);
         app.use('/templates', templatesRouter);
         app.use('/agreements', agreementsRouter);
         app.use(globalErrorHandler);
@@ -367,5 +414,54 @@ describe('HTTP routes with SharedModel-linked templates', () => {
         const convOrphan = await request(app).get('/agreements/1/convert/html');
         expect(convOrphan.status).toBe(404);
         expect(convOrphan.body.error.code).toBe('SHARED_MODEL_NOT_FOUND');
+    });
+
+    it('creates an external-URL SharedModel via POST /sharedmodels and uses it in POST /templates and convert', async () => {
+        (global as any).fetch = async (url: unknown, options: unknown) => {
+            if (url === 'https://models.accordproject.org/external-clause.cto') {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: { get: (): string | null => null },
+                    text: async () => 'namespace org.extclause@1.0.0\n@template\nconcept ClauseData { o Double amount }',
+                };
+            }
+            return originalFetch(url, options);
+        };
+
+        const db = createMockDb();
+        const app = buildApp(db);
+
+        const smRes = await request(app).post('/sharedmodels').send({
+            uri: 'https://models.accordproject.org/external-clause.cto',
+        });
+        expect(smRes.status).toBe(200);
+        expect(smRes.body.model.ctoFiles.map((f: { filename: string }) => f.filename)).toEqual(['external.cto']);
+
+        const tplRes = await request(app).post('/templates').send({
+            uri: 'ap://ext-shared-tpl@1.0.0',
+            author: 'Accord Project',
+            version: '1.0.0',
+            license: 'Apache-2.0',
+            metadata: { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
+            templateModel: {
+                typeName: 'org.extclause@1.0.0.ClauseData',
+                sharedModel: `${SHARED_MODEL_RELATIONSHIP_PREFIX}${encodeURIComponent('https://models.accordproject.org/external-clause.cto')}`,
+            },
+            text: { templateText: 'Amount is {{amount}}' },
+        });
+        expect(tplRes.status).toBe(200);
+
+        const agRes = await request(app).post('/agreements').send({
+            uri: 'ag-ext-shared-1',
+            template: 'ap://ext-shared-tpl@1.0.0',
+            agreementStatus: 'DRAFT',
+            data: { $class: 'org.extclause@1.0.0.ClauseData', amount: 42 },
+        });
+        expect(agRes.status).toBe(200);
+
+        const convRes = await request(app).get('/agreements/1/convert/html');
+        expect(convRes.status).toBe(200);
+        expect(convRes.text).toContain('Amount is 42.0');
     });
 });
