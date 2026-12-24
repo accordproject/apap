@@ -1347,5 +1347,41 @@ describe('agreementService', () => {
             expect(processor.trigger).not.toHaveBeenCalled();
             expect(txDb.update).not.toHaveBeenCalled();
         });
+
+        describe('template engine errors that are not Error instances', () => {
+            // What the engine throws when template logic fails to load: a plain object
+            // whose message quotes the compiled module.
+            const loadFailure = {
+                message: `Failed to resolve module specifier "./helper" from "data:text/javascript;charset=utf-8,import%20x%20from%20'.%2Fhelper'%3B%0A": Invalid relative URL`,
+                stack: 'TypeError: Failed to resolve module specifier',
+            };
+            const readable = 'Failed to resolve module specifier "./helper" from "template logic": Invalid relative URL';
+
+            it.each([
+                ['a load failure', loadFailure, readable],
+                ['an Error', new Error('logic blew up'), 'logic blew up'],
+                ['a string', 'logic blew up', 'logic blew up'],
+                ['undefined', undefined, 'undefined'],
+            ])('reports the reason for %s on trigger and convert', async (_name, thrown, reason) => {
+                const agreement = agreementRow(1, { template: templateRow.uri, templateHash: null, data: { $class: 'org.example.TemplateModel' } });
+                (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                    getRequestTypes: () => ['org.example.Req'],
+                    getModelManager: () => ({}),
+                    isStateful: () => false,
+                });
+                (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => ({
+                    trigger: jest.fn<any>().mockRejectedValue(thrown),
+                    draft: jest.fn<any>().mockRejectedValue(thrown),
+                }));
+                jest.spyOn(concertoValidationModule, 'concertoValidation')
+                    .mockImplementation(async (_type, body) => ({ success: true, data: body }));
+
+                const txDb = buildTriggerTxDb(agreement, agreement);
+                await expect(triggerAgreement(context(txDb), 1, requestBody))
+                    .rejects.toMatchObject({ code: 'AGREEMENT_TRIGGER_FAILED', message: `Failed to trigger agreement 1: ${reason}` });
+                await expect(convertAgreement(context(buildTriggerTxDb(agreement, agreement)), 1, 'markdown'))
+                    .rejects.toMatchObject({ code: 'AGREEMENT_CONVERSION_FAILED', message: `Failed to convert agreement 1 to markdown: ${reason}` });
+            });
+        });
     });
 });
