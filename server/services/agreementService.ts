@@ -86,6 +86,17 @@ const STATUS_RANK: Readonly<Record<string, number>> = {
     SUPERSEDED: 3,
 };
 
+const ISO_DATETIME_WITH_TZ_RE =
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function sameInstant(a: unknown, b: unknown): boolean {
+    if (typeof a !== 'string' || typeof b !== 'string') return false;
+    if (!ISO_DATETIME_WITH_TZ_RE.test(a) || !ISO_DATETIME_WITH_TZ_RE.test(b)) return false;
+    const msA = Date.parse(a);
+    const msB = Date.parse(b);
+    return !Number.isNaN(msA) && msA === msB;
+}
+
 /**
  * Deep-equality check used only to tell "no-op resend of the same value"
  * apart from an actual attempted change, independent of key order.
@@ -100,14 +111,20 @@ function deepEqual(a: unknown, b: unknown): boolean {
         return a.every((item, i) => deepEqual(item, b[i]));
     }
     const aKeys = Object.keys(a as Record<string, unknown>);
-    // Rows stored from untagged input have no nested `$class`; Concerto adds it on PUT.
-    // Skip the incoming one only then. A stored `$class` is still compared.
-    const bKeys = Object.keys(b as Record<string, unknown>).filter((key) => key !== '$class' || aKeys.includes(key));
-    if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((key) =>
-        Object.prototype.hasOwnProperty.call(b, key) &&
-        deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    // Rows stored from untagged POST input may omit nested Concerto virtuals
+    // (`$class`, `$identifier`) that Concerto's Serializer adds on PUT. Skip
+    // incoming virtuals only when absent in `a`; stored values are still compared.
+    const bKeys = Object.keys(b as Record<string, unknown>).filter(
+        (key) => (key !== '$class' && key !== '$identifier') || aKeys.includes(key),
     );
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((key) => {
+        if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+        const aVal = (a as Record<string, unknown>)[key];
+        const bVal = (b as Record<string, unknown>)[key];
+        if (key === 'signedAt' && sameInstant(aVal, bVal)) return true;
+        return deepEqual(aVal, bVal);
+    });
 }
 
 /**
