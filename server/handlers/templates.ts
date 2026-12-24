@@ -1,4 +1,5 @@
 import express from 'express'
+import { DrizzleQueryError } from 'drizzle-orm';
 import type { DbExecutor } from '../db/client';
 import { Template, TemplateInsertSchema, } from '../db/schema';
 import { buildCrudRouter, ValidationResult } from './crud';
@@ -49,7 +50,9 @@ async function templateValidation(body:any, db?: DbExecutor) : Promise<Validatio
         }
     }
     catch (err: any) {
-        if (err instanceof ServiceError) {
+        // Resolving templateModel.sharedModel queries the database. A failed query is
+        // not a validation result: returning its message would show the client the SQL.
+        if (err instanceof ServiceError || err instanceof DrizzleQueryError) {
             throw err;
         }
         console.log(err);
