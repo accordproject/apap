@@ -111,9 +111,25 @@ export async function concertoValidation(typeName: string, body: any, modelManag
             }
         }
 
+        const expectedClass = typeName.includes('.')
+            ? typeName
+            : `org.accordproject.protocol@1.0.0.${typeName}`;
+
+        if (
+            body &&
+            typeof body === 'object' &&
+            !Array.isArray(body) &&
+            Object.prototype.hasOwnProperty.call(body, '$class') &&
+            body.$class !== undefined
+        ) {
+            if (typeof body.$class !== 'string' || body.$class !== expectedClass) {
+                throw new Error(`Invalid $class "${String(body.$class)}": expected "${expectedClass}"`);
+            }
+        }
+
         const factory = new Factory(activeModelManager);
         const serializer = new Serializer(factory, activeModelManager);
-        const instance = serializer.fromJSON({ $class: `org.accordproject.protocol@1.0.0.${typeName}`, ...body }, 
+        const instance = serializer.fromJSON({ ...body, $class: expectedClass }, 
             { acceptResourcesForRelationships: false, validate: true, strictQualifiedDateTimes: true });
         
         return {
