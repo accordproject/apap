@@ -1667,3 +1667,112 @@ describe('non-orderable columns in sortBy', () => {
         expect(capturedOrderClauses).toHaveLength(0);
     });
 });
+
+describe('two-stage validation preserves $class and unknown keys for custom validator', () => {
+    const buildTwoStageApp = (customImpl: jest.Mock<any>, orgId?: string) => {
+        const { buildCrudRouter } = require('./crud');
+        const { SharedModel, SharedModelInsertSchema } = require('../db/schema');
+
+        const insertValues = jest.fn<any>().mockReturnThis();
+        const updateSet = jest.fn<any>().mockReturnThis();
+        const dbMock: any = {
+            insert: jest.fn<any>().mockReturnThis(),
+            values: insertValues,
+            update: jest.fn<any>().mockReturnThis(),
+            set: updateSet,
+            where: jest.fn<any>().mockReturnThis(),
+            returning: jest.fn<any>().mockResolvedValue([{ id: 1, uri: 'https://models.accordproject.org/a.cto', model: {} }]),
+        };
+
+        const app = express();
+        app.use(express.json());
+        app.use((req, res, next) => {
+            res.locals.db = dbMock;
+            if (orgId !== undefined) {
+                res.locals.orgId = orgId;
+            }
+            next();
+        });
+        app.use('/sharedmodels', buildCrudRouter({
+            table: SharedModel,
+            typeName: 'SharedModel',
+            validateBody: {
+                schema: SharedModelInsertSchema as any,
+                custom: customImpl,
+            },
+        }));
+        app.use(globalErrorHandler);
+        return { app, dbMock, insertValues, updateSet };
+    };
+
+    const payloadWithExtraAndBadClass = {
+        $class: 'org.evil.Fake@1.0.0.Hack',
+        displyName: 'typo',
+        uri: 'https://models.accordproject.org/a.cto',
+        model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: [] as any[] },
+    };
+
+    it('passes $class and unknown keys through to validateBody.custom on POST without injecting organization', async () => {
+        const customMock = jest.fn<any>().mockResolvedValue({
+            success: false,
+            error: { errors: [{ message: 'Invalid $class or unexpected property' }] },
+        });
+        const { app, dbMock } = buildTwoStageApp(customMock);
+
+        const res = await request(app)
+            .post('/sharedmodels')
+            .send(payloadWithExtraAndBadClass);
+
+        expect(res.status).toBe(400);
+        expect(customMock).toHaveBeenCalledTimes(1);
+        const receivedBody = customMock.mock.calls[0][0];
+        expect(receivedBody).toHaveProperty('$class', 'org.evil.Fake@1.0.0.Hack');
+        expect(receivedBody).toHaveProperty('displyName', 'typo');
+        expect(receivedBody).not.toHaveProperty('organization');
+        expect(dbMock.insert).not.toHaveBeenCalled();
+    });
+
+    it('passes $class and unknown keys through to validateBody.custom on PUT without injecting organization', async () => {
+        const customMock = jest.fn<any>().mockResolvedValue({
+            success: false,
+            error: { errors: [{ message: 'Invalid $class or unexpected property' }] },
+        });
+        const { app, dbMock } = buildTwoStageApp(customMock);
+
+        const res = await request(app)
+            .put('/sharedmodels/1')
+            .send(payloadWithExtraAndBadClass);
+
+        expect(res.status).toBe(400);
+        expect(customMock).toHaveBeenCalledTimes(1);
+        const receivedBody = customMock.mock.calls[0][0];
+        expect(receivedBody).toHaveProperty('$class', 'org.evil.Fake@1.0.0.Hack');
+        expect(receivedBody).toHaveProperty('displyName', 'typo');
+        expect(receivedBody).not.toHaveProperty('organization');
+        expect(dbMock.update).not.toHaveBeenCalled();
+    });
+
+    it('persists custom validator output on POST and PUT without injecting organization: undefined', async () => {
+        const validated = {
+            $class: 'org.accordproject.protocol@1.0.0.SharedModel',
+            uri: 'https://models.accordproject.org/a.cto',
+            model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: [] as any[] },
+        };
+        const customMock = jest.fn<any>().mockResolvedValue({ success: true, data: validated });
+        const { app, insertValues, updateSet } = buildTwoStageApp(customMock);
+
+        const postRes = await request(app)
+            .post('/sharedmodels')
+            .send(validated);
+        expect(postRes.status).toBe(200);
+        expect(customMock.mock.calls[0][0]).not.toHaveProperty('organization');
+        expect(insertValues).toHaveBeenCalledWith(validated);
+
+        const putRes = await request(app)
+            .put('/sharedmodels/1')
+            .send(validated);
+        expect(putRes.status).toBe(200);
+        expect(customMock.mock.calls[1][0]).not.toHaveProperty('organization');
+        expect(updateSet).toHaveBeenCalledWith(validated);
+    });
+});
