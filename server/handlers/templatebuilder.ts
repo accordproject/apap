@@ -313,6 +313,7 @@ function stateTypeOf(apTemplate: ApTemplateInstance): string | undefined {
 export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
     const metadata = apTemplate.getMetadata();
     const packageJson = metadata.getPackageJson();
+    const accordproject = packageJson.accordproject || {};
     const author = typeof packageJson.author === 'string'
         ? packageJson.author
         : packageJson.author?.name;
@@ -364,7 +365,13 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         sampleRequest: request == null
             ? (packageJson.sampleRequest || null)
             : JSON.stringify(request),
-        metadata: packageJson.accordproject || {},
+        // Cicero supplies these defaults when loading the template. APAP's
+        // TemplateMetadata requires both values in the stored representation.
+        metadata: {
+            ...accordproject,
+            runtime: accordproject.runtime || 'typescript',
+            template: accordproject.template || 'contract',
+        },
         templateModel: { 
             // TemplateModel.typeName is required by the protocol model. It was
             // previously omitted, so archive- and externally-fetched rows

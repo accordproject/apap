@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { templateFromDatabase } from '../handlers/templatebuilder';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
@@ -393,6 +394,39 @@ describe('templateService', () => {
     });
 
     describe('createTemplateFromArchive', () => {
+        it.each([
+            [{ cicero: '^2.0.0' }, { runtime: 'typescript', template: 'contract', cicero: '^2.0.0' }],
+            [{ cicero: '^2.0.0', template: 'clause' }, { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' }],
+        ])('uploads and rebuilds archives with package metadata %j', async (accordproject, expected) => {
+            const archive = new AdmZip(buildArchive());
+            const packageJson = JSON.parse(archive.readAsText('package.json'));
+            archive.updateFile('package.json', Buffer.from(JSON.stringify({ ...packageJson, accordproject })));
+
+            let storedRow: any;
+            db.values = jest.fn((values: object) => {
+                storedRow = { id: 99, ...values };
+                return db;
+            });
+            db.returning = jest.fn(async () => [storedRow]);
+
+            const app = express();
+            app.use((_req, res, next) => {
+                res.locals.db = db;
+                next();
+            });
+            app.use('/templates', templatesRouter);
+            app.use(globalErrorHandler);
+
+            const response = await request(app).post('/templates/archive')
+                .set('Content-Type', 'application/octet-stream').send(archive.toBuffer());
+
+            expect(response.status).toBe(201);
+            expect(response.body.metadata).toMatchObject(expected);
+            expect(storedRow.metadata).toMatchObject(expected);
+            const rebuilt = await templateFromDatabase(storedRow);
+            expect(rebuilt.getMetadata().getPackageJson().accordproject).toMatchObject(expected);
+        }, 45_000);
+
         it('parses a valid archive whose declared Cicero range is satisfied and inserts it', async () => {
             db._setReturn([]); // no existing row with this hash
             // `.returning()` normally echoes the DB's inserted row; here it echoes
