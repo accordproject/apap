@@ -82,8 +82,11 @@ async function main() {
       }
     }
     
-    // Read sample request if available
-    let sampleRequest = null;
+    // Prefer request.json, otherwise preserve the package's JSON scalar.
+    const packageRequest = packageJson.sampleRequest;
+    let sampleRequest = packageRequest == null
+      ? null
+      : typeof packageRequest === 'string' ? packageRequest : JSON.stringify(packageRequest);
     const requestPath = path.join(templateDir, 'request.json');
     if (fs.existsSync(requestPath)) {
       sampleRequest = fs.readFileSync(requestPath, 'utf8');
