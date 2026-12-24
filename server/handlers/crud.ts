@@ -98,6 +98,13 @@ function defaultWhereClause<T extends PgTable<any>>(
 			throw new InvalidQueryParameterError(key);
 		}
 
+		// Postgres text cannot hold NUL (U+0000), so no row matches a value with
+		// one, and Postgres fails the query (SQLSTATE 22021) with a 500 that
+		// echoes the SQL. Reject it here, like the unusable values above.
+		if (typeof value === 'string' && value.includes('\u0000')) {
+			throw new InvalidQueryParameterError(key, 'a value without NUL (U+0000) characters');
+		}
+
 		const column = sql.raw(`"${snakeKey}"`);
 
 		if (value === null || value === 'null') {
@@ -408,7 +415,9 @@ export function pathIdentifierCondition<T extends PgTable<any> & TableWithId>(
     if (id !== undefined) {
         return eq(table.id, id);
     }
-    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    // A URI with NUL (U+0000) cannot match a row (Postgres text cannot hold it)
+    // and would fail the lookup with a 500, so it is not a usable identifier.
+    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw) && !raw.includes('\u0000')) {
         return eq(table.uri, raw);
     }
     return undefined;
