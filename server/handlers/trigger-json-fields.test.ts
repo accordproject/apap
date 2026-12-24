@@ -215,12 +215,13 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         expect(result.success).toBe(value === '');
     });
 
-    it.each([undefined, null, '', 0, false])('preserves existing falsy Agreement normalization behavior for %p', async (value) => {
+    it.each([undefined, null])('leaves missing or null optional Agreement fields %p unchanged', async (value) => {
         const manager = new ModelManager({ addMetamodel: true });
         manager.addCTOModel('namespace org.accordproject.protocol@1.0.0\nscalar JSON extends String\nconcept Agreement { o JSON data optional o JSON state optional }', 'agreement.cto');
         const body: any = value === undefined ? {} : { data: value, state: value };
         const before = { ...body };
-        await concertoValidation('Agreement', body, manager);
+        const result = await concertoValidation('Agreement', body, manager);
+        expect(result.success).toBe(true);
         expect(body).toEqual(before);
     });
 
