@@ -12,10 +12,51 @@ import { TemplateImmutableError, TemplateInUseError } from '../services/errors';
 // crud.ts hook mechanism (guard called/skipped, error mapping) is tested in
 // crud.test.ts with synthetic guards. This file only needs to prove
 // templates.ts actually passes the real functions through.
-jest.mock('../services/templateService', () => ({
-    assertTemplateContentImmutable: jest.fn(),
-    assertTemplateNotInUse: jest.fn(),
-}));
+jest.mock('../services/templateService', () => {
+    const actual = jest.requireActual('../services/templateService') as typeof import('../services/templateService');
+    const assertTemplateContentImmutable = jest.fn();
+    const assertTemplateNotInUse = jest.fn();
+    return {
+        ...actual,
+        assertTemplateContentImmutable,
+        assertTemplateNotInUse,
+        updateTemplateByCondition: jest.fn(async (context: any, identifier: string, condition: any, data: any) => {
+            const updated = await context.db.transaction(async (tx: any) => {
+                const existingRows = await tx
+                    .select()
+                    .from({})
+                    .where(condition)
+                    .for('update')
+                    .limit(1);
+                if (existingRows.length > 0) {
+                    assertTemplateContentImmutable(existingRows[0], data);
+                }
+                return tx.update({}).set(data).where(condition).returning();
+            });
+            if (updated.length === 0) {
+                throw new (jest.requireActual('../services/errors') as typeof import('../services/errors')).TemplateNotFoundError(identifier);
+            }
+            return updated[0];
+        }),
+        deleteTemplateByCondition: jest.fn(async (context: any, identifier: string, condition: any) => {
+            const result = await context.db.transaction(async (tx: any) => {
+                const existingRows = await tx
+                    .select()
+                    .from({})
+                    .where(condition)
+                    .for('update')
+                    .limit(1);
+                if (existingRows.length > 0) {
+                    await assertTemplateNotInUse(existingRows[0], tx);
+                }
+                return tx.delete({}).where(condition).returning();
+            });
+            if (result.length === 0) {
+                throw new (jest.requireActual('../services/errors') as typeof import('../services/errors')).TemplateNotFoundError(identifier);
+            }
+        }),
+    };
+});
 jest.mock('./concertovalidation', () => ({
     // Echoes the submitted body back as `data` so downstream assertions on
     // what the guard was called with reflect the actual request body, not a
