@@ -315,7 +315,7 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
 // can't have a header added there without threading LCP concerns into a
 // resource-agnostic router. Registered before `router.use('/', crudRouter)` so
-// it runs first; it only decorates GET requests for a single path segment
+// it runs first; it only decorates GET and HEAD requests for a single path segment
 // (never /:id/terms, /:id/legal-context, /:id/convert/:format, etc.) and only
 // when the crud handler ends up resolving the id (status 200) — the res.json
 // override lets it see the status crud.ts already set before deciding whether
@@ -325,7 +325,7 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // (#410). The sub-routes accept both (#446), so the links reuse the segment
 // exactly as the client sent it.
 router.use((req, res, next) => {
-    if (req.method === 'GET' && /^\/[^/]+$/.test(req.path)) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+$/.test(req.path)) {
         const id = req.path.slice(1);
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
