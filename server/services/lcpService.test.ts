@@ -262,6 +262,37 @@ describe('lcpService', () => {
             expect(() => advisoryLegalContextFromMetadata(undefined)).not.toThrow();
             expect(() => advisoryLegalContextFromMetadata({ values: [{ key: 1, value: 2 }] })).not.toThrow();
         });
+
+        it('omits non-https or relative URLs from returns, disputeResolution.source, and disputeResolution.catalog', () => {
+            const advisory = advisoryLegalContextFromMetadata({
+                values: [
+                    { key: 'lcp.returns', value: 'http://example.com/returns' },
+                    { key: 'lcp.disputeResolution.source', value: '../clause' },
+                    { key: 'lcp.disputeResolution.catalog', value: 'javascript:alert(1)' },
+                ],
+            });
+            expect(advisory.returns).toBeUndefined();
+            expect(advisory.disputeResolution).toBeUndefined();
+        });
+
+        it('preserves valid https URLs while stripping invalid ones in disputeResolution', () => {
+            const advisory = advisoryLegalContextFromMetadata({
+                values: [
+                    { key: 'lcp.returns', value: 'https://apap.example/returns' },
+                    { key: 'lcp.disputeResolution.source', value: 'http://example.com/clause' },
+                    { key: 'lcp.disputeResolution.catalog', value: 'https://apap.example/catalog' },
+                ],
+            });
+            expect(advisory.returns).toBe('https://apap.example/returns');
+            expect(advisory.disputeResolution).toEqual({
+                method: undefined,
+                jurisdiction: undefined,
+                contact: undefined,
+                clauseId: undefined,
+                source: undefined,
+                catalog: 'https://apap.example/catalog',
+            });
+        });
     });
 
     describe('buildAgreementLegalContext', () => {
