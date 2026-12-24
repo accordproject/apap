@@ -3,6 +3,7 @@ import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
+    AgreementNotTriggerableError,
     AgreementConversionError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
@@ -565,6 +566,15 @@ export async function convertAgreement(
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
+/** Statuses where an agreement has been replaced and can no longer be triggered. */
+const NON_TRIGGERABLE_STATUSES: ReadonlySet<string> = new Set(['SUPERSEDED']);
+
+function assertAgreementTriggerable(agreementId: number, status: string | undefined): void {
+    if (status && NON_TRIGGERABLE_STATUSES.has(status)) {
+        throw new AgreementNotTriggerableError(agreementId, status);
+    }
+}
+
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
@@ -574,6 +584,7 @@ export async function triggerAgreement(
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
+    assertAgreementTriggerable(agreementId, agreement.agreementStatus);
     const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
@@ -595,6 +606,7 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        assertAgreementTriggerable(agreementId, lockedAgreement.agreementStatus);
         let apTemplate = initialApTemplate;
         let triggerRequest = initialRequest;
 
