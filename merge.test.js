@@ -54,6 +54,7 @@ test('merges methods on shared paths and lets explicit operations override gener
         info: {},
         paths: {
             '/templates': { get: list, post: generatedCreate },
+            '/templates/{uri}': { get: { operationId: 'getTemplate', responses: jsonResponse } },
             '/agreements': { get: listAgreements },
             '/sharedmodels': { get: listSharedModels }
         }
@@ -79,6 +80,13 @@ test('merges methods on shared paths and lets explicit operations override gener
 
     assert.deepEqual(merged.paths['/templates'].post, create);
     assert.deepEqual(merged.paths['/templates'].delete, remove);
+    const lookup = merged.paths['/templates/{uri}'].get;
+    assert.deepEqual(lookup.responses['200'], jsonResponse['200']);
+    assert.deepEqual(lookup.responses['404'].content['application/json'].schema, {
+        type: 'object',
+        properties: { error: { type: 'string' } },
+        required: ['error']
+    });
 
     assert.equal(
         merged.paths['/agreements'].get.operationId,

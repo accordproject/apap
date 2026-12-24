@@ -41,4 +41,20 @@ if (merged.components?.schemas) {
     orderSchemas(merged, fs.readFileSync('./model/protocol.cto', 'utf8'));
 }
 
+const templateLookup = merged.paths['/templates/{uri}']?.get;
+if (templateLookup) {
+    templateLookup.responses['404'] ??= {
+        description: 'Template not found',
+        content: {
+            'application/json': {
+                schema: {
+                    type: 'object',
+                    properties: { error: { type: 'string' } },
+                    required: ['error']
+                }
+            }
+        }
+    };
+}
+
 fs.writeFileSync('./openapi.json', JSON.stringify(merged, null, 2));
