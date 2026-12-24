@@ -1592,7 +1592,8 @@ describe('POST / - Agreement Creation with External Template', () => {
                     'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(sent.template),
                 );
                 expect(inserted).not.toHaveProperty('$class');
-                putDb.limit.mockResolvedValueOnce([{ id: 5, ...inserted }]);
+                // PostgreSQL returns the stored JSON text parsed.
+                putDb.limit.mockResolvedValueOnce([{ id: 5, ...inserted, data: JSON.parse(inserted.data) }]);
                 putDb.returning.mockResolvedValueOnce([{ id: 5, ...inserted }]);
 
                 const res = await request(putApp)

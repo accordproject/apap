@@ -111,6 +111,23 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * Compares the stored `data` with an incoming one. Validation serializes `data` to
+ * JSON text before it is written, but Drizzle parses it when the row is read, so
+ * the same terms arrive here as an object on one side and as text on the other.
+ */
+function sameAgreementData(stored: unknown, incoming: unknown): boolean {
+    const parse = (value: unknown): unknown => {
+        if (typeof value !== 'string') return value;
+        try {
+            return JSON.parse(value);
+        } catch {
+            return value;
+        }
+    };
+    return deepEqual(parse(stored), parse(incoming));
+}
+
+/**
  * Guard for the generic CRUD PUT route (see `crud.ts`'s `guardUpdate` hook).
  *
  * - Any `agreementStatus` change must move to an equal-or-higher rank
@@ -130,6 +147,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
  * A field is only rejected if the request would actually change its value;
  * resending the current value (e.g. the same `data` with different key
  * order) is a no-op, not a violation.
+ *
+ * Once `data` is frozen, an equivalent `data` is removed from `updates`, so the
+ * stored terms are never rewritten, not even with a different spelling.
  */
 export function assertAgreementRecordMutable(existing: AgreementRow, updates: Record<string, unknown>): void {
     const status = existing.agreementStatus;
@@ -144,6 +164,14 @@ export function assertAgreementRecordMutable(existing: AgreementRow, updates: Re
         if (fromRank === undefined || toRank === undefined || toRank < fromRank) {
             throw new AgreementStatusTransitionError(existing.id, status, nextStatus);
         }
+    }
+
+    const dataIsFrozen = status === DATA_FROZEN_STATUS || FULLY_FROZEN_STATUSES.has(status);
+    if (dataIsFrozen && Object.prototype.hasOwnProperty.call(updates, 'data')) {
+        if (!sameAgreementData(existing.data, updates.data)) {
+            throw new AgreementRecordImmutableError(existing.id, status, 'data');
+        }
+        delete updates.data;
     }
 
     if (FULLY_FROZEN_STATUSES.has(status)) {
@@ -163,14 +191,6 @@ export function assertAgreementRecordMutable(existing: AgreementRow, updates: Re
             throw new AgreementRecordImmutableError(existing.id, status, key);
         }
         return;
-    }
-
-    if (
-        status === DATA_FROZEN_STATUS &&
-        Object.prototype.hasOwnProperty.call(updates, 'data') &&
-        !deepEqual(existing.data, updates.data)
-    ) {
-        throw new AgreementRecordImmutableError(existing.id, status, 'data');
     }
 
     // Runtime resolves cached agreements by hash. PUT cannot rebind that hash.
