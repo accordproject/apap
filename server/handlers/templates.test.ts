@@ -54,11 +54,13 @@ describe('templateValidation', () => {
     app.use(express.json());
     // Create mock DB middleware just like agreements.test.ts
     app.use((req, res, next) => {
-        res.locals.db = {
+        const mockDb: any = {
             insert: jest.fn().mockReturnThis(),
             values: jest.fn().mockReturnThis(),
-            returning: jest.fn<any>().mockResolvedValue([{ id: 1 }])
+            returning: jest.fn<any>().mockResolvedValue([{ id: 1 }]),
         };
+        mockDb.transaction = jest.fn((cb: any) => cb(mockDb));
+        res.locals.db = mockDb;
         next();
     });
     app.use('/templates', templatesRouter);

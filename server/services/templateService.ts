@@ -15,11 +15,18 @@ import {
     TemplateCiceroVersionMismatchError,
     SharedModelImmutableError,
     SharedModelInUseError,
+    SharedModelNotFoundError,
     InvalidPayloadError,
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
-import { matchAnyUri, sharedModelUriCandidates, templateUriCandidates } from './templateUri';
+import {
+    matchAnyUri,
+    sharedModelUriCandidates,
+    templateNeedsSharedModel,
+    templateUriCandidates,
+    templateUriFromReference,
+} from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -157,7 +164,15 @@ export async function createTemplate(
     await authorize(context, 'templates:create', { type: 'template', id: data.uri });
     const { db } = context;
     try {
-        const rows = await db.insert(Template).values(data).returning();
+        // When a template points at a SharedModel, lock that row inside the
+        // insert transaction so a concurrent DELETE /sharedmodels/:id cannot
+        // commit between the reference check and the INSERT.
+        const rows = templateNeedsSharedModel(data)
+            ? await db.transaction(async (tx) => {
+                await lockSharedModelForTemplate(data, tx);
+                return tx.insert(Template).values(data).returning();
+            })
+            : await db.insert(Template).values(data).returning();
         return rows[0];
     } catch (err: unknown) {
         if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
@@ -522,6 +537,53 @@ export async function assertSharedModelNotInUse(existing: SharedModelRow, db: Db
 
     if (referencing.length > 0) {
         throw new SharedModelInUseError(existing.id);
+    }
+}
+
+/**
+ * Locks the referenced `SharedModel` row with `FOR KEY SHARE` inside a write
+ * transaction whenever a template omits an inline `model` and points at
+ * `templateModel.sharedModel`.
+ *
+ * `FOR KEY SHARE` conflicts with `DELETE /sharedmodels/:id`'s `FOR UPDATE`
+ * lock while letting concurrent template creations share the same model:
+ * - If this transaction locks first, `DELETE` blocks until the INSERT commits,
+ *   then re-checks `assertSharedModelNotInUse` under `READ COMMITTED` and
+ *   rejects with `409 SHARED_MODEL_IN_USE`.
+ * - If `DELETE` locks first and commits, this query re-evaluates under
+ *   `READ COMMITTED`, observes zero rows, and throws `404 SHARED_MODEL_NOT_FOUND`
+ *   so no dangling template is inserted.
+ *
+ * Locking in ascending `SharedModel.id` order keeps lock acquisition
+ * deterministic if legacy rows ever match more than one equivalent URI spelling.
+ */
+export async function lockSharedModelForTemplate(
+    template: unknown,
+    db: DbExecutor,
+): Promise<void> {
+    if (!templateNeedsSharedModel(template)) {
+        return;
+    }
+
+    const templateModel = (template as Record<string, unknown>).templateModel as Record<string, unknown>;
+    const sharedModelRef = templateModel.sharedModel as string;
+    const bareUri = templateUriFromReference(sharedModelRef) || sharedModelRef;
+    const lookupUris = sharedModelUriCandidates(sharedModelRef);
+    const whereCondition = matchAnyUri(SharedModel.uri, lookupUris);
+    if (!whereCondition) {
+        throw new SharedModelNotFoundError(bareUri);
+    }
+
+    const rows = await db
+        .select({ id: SharedModel.id })
+        .from(SharedModel)
+        .where(whereCondition)
+        .orderBy(asc(SharedModel.id))
+        .for('key share')
+        .limit(lookupUris.length);
+
+    if (rows.length === 0) {
+        throw new SharedModelNotFoundError(bareUri);
     }
 }
 

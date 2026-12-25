@@ -9,6 +9,7 @@ import {
     assertTemplateNotInUse,
     createTemplateFromArchive,
     listTemplatesPaged,
+    lockSharedModelForTemplate,
 } from '../services/templateService';
 import { InvalidPayloadError, ServiceError } from '../services/errors';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -77,6 +78,7 @@ const crudRouter = buildCrudRouter({
     // cited by `uri` (for directly-posted ones) — either way a template's
     // content is not supposed to change after creation. A new version is a
     // new template, not an edit in place. See templateService.ts.
+    guardCreate: (body, tx) => lockSharedModelForTemplate(body, tx),
     guardUpdate: (existing, body) => assertTemplateContentImmutable(existing, body),
     guardDelete: (existing, db) => assertTemplateNotInUse(existing, db),
     listService: (context, opts) => listTemplatesPaged(context, opts),
