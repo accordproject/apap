@@ -701,30 +701,46 @@ export const MAX_MCP_SESSIONS = parseEnvMs(process.env.MCP_MAX_SESSIONS, DEFAULT
 export let sessionCleanupInterval: NodeJS.Timeout | undefined;
 
 /**
+ * Closes and removes a single MCP session, logging its idle duration.
+ */
+function evictSession(sessionId: string, idleMs: number): void {
+    console.log({
+        type: 'session_cleanup',
+        sessionId,
+        idleMs,
+        reason: 'idle_timeout'
+    });
+    const transport = transports[sessionId];
+    if (transport) {
+        try {
+            transport.close?.();
+        } catch (err) {
+            console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
+        }
+    }
+    delete transports[sessionId];
+    delete sessionLastActivity[sessionId];
+}
+
+/**
+ * Evicts an MCP session if its idle time exceeds `SESSION_TIMEOUT_MS`.
+ * Returns `true` when the session was evicted.
+ */
+function evictIfExpired(sessionId: string, now: number): boolean {
+    const lastActivity = sessionLastActivity[sessionId];
+    if (lastActivity !== undefined && now - lastActivity > SESSION_TIMEOUT_MS) {
+        evictSession(sessionId, now - lastActivity);
+        return true;
+    }
+    return false;
+}
+
+/**
  * Evicts idle MCP sessions whose last activity exceeded `SESSION_TIMEOUT_MS`.
  */
 export function evictExpiredSessions(now: number = Date.now()): void {
     for (const sessionId of Object.keys(transports)) {
-        const lastActivity = sessionLastActivity[sessionId];
-        if (lastActivity &&
-            now - lastActivity > SESSION_TIMEOUT_MS) {
-            console.log({
-                type: 'session_cleanup',
-                sessionId,
-                idleMs: now - lastActivity,
-                reason: 'idle_timeout'
-            });
-            const transport = transports[sessionId];
-            if (transport) {
-                try {
-                    transport.close?.();
-                } catch (err) {
-                    console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
-                }
-            }
-            delete transports[sessionId];
-            delete sessionLastActivity[sessionId];
-        }
+        evictIfExpired(sessionId, now);
     }
 }
 
@@ -859,11 +875,12 @@ router.all('/mcp', async (req: Request, res: Response) => {
         let transport: NodeStreamableHTTPServerTransport;
 
         if (sessionId) {
-            if (transports[sessionId]) {
+            const now = Date.now();
+            if (transports[sessionId] && !evictIfExpired(sessionId, now)) {
                 // Reuse existing transport (map is now single-type: only Streamable HTTP).
                 transport = transports[sessionId];
                 // Update last activity on every request
-                sessionLastActivity[sessionId] = Date.now();
+                sessionLastActivity[sessionId] = now;
             } else {
                 console.log({ type: 'unknown_mcp_session', sessionId });
                 // Session expired or unknown - Streamable HTTP spec requires 404 Not Found so client re-initializes
