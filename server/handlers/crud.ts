@@ -195,10 +195,9 @@ function defaultWhereClause<T extends PgTable<any>>(
 					continue;
 				}
 
-				const operand = parseValue(operandRaw);
-				if (isIntegerColumn(col)) {
-					assertInt4(key, operand);
-				}
+				const operand = isIntegerColumn(col)
+					? parseInt4(key, operandRaw)
+					: parseValue(operandRaw);
 				conditions.push(sql`${column} ${sql.raw(operator)} ${operand}`);
 				continue;
 			}
@@ -213,10 +212,9 @@ function defaultWhereClause<T extends PgTable<any>>(
 		}
 
 		// default equality. On an integer column, a value Postgres cannot
-		// store as an integer is a client error, not a failed query (#340).
+		// store as a base-10 integer is a client error, not a failed query (#340, #616).
 		if (typeof value === 'string' && isIntegerColumn(col)) {
-			const parsed = parseValue(value);
-			assertInt4(key, parsed);
+			const parsed = parseInt4(key, value);
 			conditions.push(sql`${column} = ${parsed}`);
 			continue;
 		}
@@ -236,6 +234,7 @@ const JSON_OR_ARRAY_COLUMN_TYPES = ['PgJson', 'PgJsonb', 'PgArray'];
 const INTEGER_COLUMN_TYPES = ['PgSerial', 'PgInteger'];
 const INT4_MIN = -2147483648;
 const INT4_MAX = 2147483647;
+const STRICT_DECIMAL_INT_RX = /^-?\d+$/;
 
 /** True when `col` is a character-based column (`text`, `varchar`, `char`). */
 function isTextColumn(col: AnyColumn): boolean {
@@ -273,18 +272,21 @@ function isIntegerColumn(col: AnyColumn): boolean {
 }
 
 /**
- * Throws a typed 400 unless `operand` is a whole number that fits a Postgres
- * `integer`. Without this, Postgres rejects the query and the client gets a
- * 500 that echoes the SQL (#340).
+ * Parses a strict base-10 integer filter operand that fits a Postgres `integer`
+ * (`int4`). Rejects non-decimal literals (`0x10`, `0b10`, `0o10`, `1e2`, `1.0`,
+ * `+1`) that `Number()` would otherwise coerce (#616), as well as out-of-range
+ * values that Postgres rejects with a 500 (#340).
  */
-function assertInt4(key: string, operand: unknown): void {
-	const valid = typeof operand === 'number'
-		&& Number.isInteger(operand)
-		&& operand >= INT4_MIN
-		&& operand <= INT4_MAX;
-	if (!valid) {
+function parseInt4(key: string, raw: string): number {
+	const trimmed = raw.trim();
+	if (!STRICT_DECIMAL_INT_RX.test(trimmed)) {
 		throw new InvalidQueryParameterError(key, 'an integer');
 	}
+	const value = Number(trimmed);
+	if (!Number.isSafeInteger(value) || value < INT4_MIN || value > INT4_MAX) {
+		throw new InvalidQueryParameterError(key, 'an integer');
+	}
+	return value === 0 ? 0 : value;
 }
 
 /**
