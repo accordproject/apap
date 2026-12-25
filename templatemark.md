@@ -184,7 +184,7 @@ concept TemplateModel {
 
 The template model is critical in ensuring that variable values conform to the model, as well as providing the basis for downstream processing of agreement data, charts, reporting and a guided user-experience when supplying variable values.
 
-> Note: This example syntax/semantics for tempates is heavily inspired by [Handlebars](https://handlebarsjs.com/guide/builtin-helpers.html), so you may want to review that.
+> Note: This example syntax/semantics for templates is heavily inspired by [Handlebars](https://handlebarsjs.com/guide/builtin-helpers.html), so you may want to review that.
 
 ### Template Safety
 An explicit goal of the agreement template format is that we should be able to statically validate (potentially compile) the logic of a template, ensuring that all variable references and formula usage is valid and that if the template is presented with valid data it is guaranteed to produce valid output. This contrasts with many current template technologies which fail in unpredictable ways, due to bugs in the template syntax/expressions, or invalid assumptions about the shape of incoming data. For example, if a contract attribute has been marked as optional the template must include appropriate guards to handle cases where the contract attribute is missing.
@@ -236,7 +236,7 @@ The query string is a SQL-like dialect to select templates based on their proper
 ### Formula
 Formulae allow the template author to include a dynamically calculated value, calculated from agreement data values.
 
-In the example below an inline JS expression is being called. The JS expresson is evaluated, and the expression return value is inlined into the AgreementMark document.
+In the example below an inline JS expression is being called. The JS expression is evaluated, and the expression return value is inlined into the AgreementMark document.
 
 ```
 Hello {{data.firstName}}{{#if data.lastName && data.lastName !== 'Selman'}} {{data.lastName}}{{/if}}!
@@ -382,7 +382,7 @@ Dynamic content may be included in a template by using a formula that returns fo
 
 > Pull requests with additional vendors welcome!
 
-### Open Souce
+### Open Source
 
 1. [Docassemble](https://docassemble.org)
 1. [M2Doc](https://www.m2doc.org)
