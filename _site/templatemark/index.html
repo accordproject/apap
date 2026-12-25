@@ -131,7 +131,7 @@ This is a fixed interest loan to the amount of <strong>£100,000.00</strong> at 
 </code></pre>
 <p>The template model is critical in ensuring that variable values conform to the model, as well as providing the basis for downstream processing of agreement data, charts, reporting and a guided user-experience when supplying variable values.</p>
 <blockquote>
-<p>Note: This example syntax/semantics for tempates is heavily inspired by <a href="https://handlebarsjs.com/guide/builtin-helpers.html">Handlebars</a>, so you may want to review that.</p>
+<p>Note: This example syntax/semantics for templates is heavily inspired by <a href="https://handlebarsjs.com/guide/builtin-helpers.html">Handlebars</a>, so you may want to review that.</p>
 </blockquote>
 <h3 id="template-safety">Template Safety</h3>
 <p>An explicit goal of the agreement template format is that we should be able to statically validate (potentially compile) the logic of a template, ensuring that all variable references and formula usage is valid and that if the template is presented with valid data it is guaranteed to produce valid output. This contrasts with many current template technologies which fail in unpredictable ways, due to bugs in the template syntax/expressions, or invalid assumptions about the shape of incoming data. For example, if a contract attribute has been marked as optional the template must include appropriate guards to handle cases where the contract attribute is missing.</p>
@@ -169,7 +169,7 @@ Otherwise include this content.
 </blockquote>
 <h3 id="formula">Formula</h3>
 <p>Formulae allow the template author to include a dynamically calculated value, calculated from agreement data values.</p>
-<p>In the example below an inline JS expression is being called. The JS expresson is evaluated, and the expression return value is inlined into the AgreementMark document.</p>
+<p>In the example below an inline JS expression is being called. The JS expression is evaluated, and the expression return value is inlined into the AgreementMark document.</p>
 <pre><code>Hello  !
 
 Thank you for visiting us NaN days ago.
@@ -282,7 +282,7 @@ concept TemplateModel {
 <blockquote>
 <p>Pull requests with additional vendors welcome!</p>
 </blockquote>
-<h3 id="open-souce">Open Souce</h3>
+<h3 id="open-source">Open Source</h3>
 <ol>
 <li><a href="https://docassemble.org">Docassemble</a></li>
 <li><a href="https://www.m2doc.org">M2Doc</a></li>
