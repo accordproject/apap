@@ -1968,6 +1968,17 @@ export interface operations {
                     "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Template"];
                 };
             };
+            /** @description Template not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                    };
+                };
+            };
         };
     };
     replaceTemplate: {
