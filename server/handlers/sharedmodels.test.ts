@@ -188,4 +188,100 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
             expect(response.body.success).toBe(true);
         });
     });
+
+    describe('duplicate external uri pre-fetch check (#624)', () => {
+        function createAppWithDb(db: any) {
+            const dbApp = express();
+            dbApp.use(express.json());
+            dbApp.use((_req, res, next) => {
+                res.locals.db = db;
+                next();
+            });
+            dbApp.use('/sharedmodels', sharedModelsRouter);
+            dbApp.use(globalErrorHandler);
+            return dbApp;
+        }
+
+        function createMockDb(rows: unknown[] | Error) {
+            const limit = rows instanceof Error
+                ? jest.fn<any>().mockRejectedValue(rows)
+                : jest.fn<any>().mockResolvedValue(rows);
+            return {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                limit,
+            };
+        }
+
+        it('returns 409 DUPLICATE_RESOURCE without fetching when an allowlisted uri already exists', async () => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+            const db = createMockDb([{ id: 1 }]);
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/existing.cto' });
+
+            expect(response.status).toBe(409);
+            expect(response.body.error.code).toBe('DUPLICATE_RESOURCE');
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('fetches and forwards when an allowlisted uri does not exist yet', async () => {
+            const mockCtoText = `
+                namespace org.accordproject.fresh@1.0.0
+                concept FreshConcept {
+                    o String name
+                }
+            `;
+            const fetchMock = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+                if (url === 'https://models.accordproject.org/fresh.cto') {
+                    return createMockResponse(mockCtoText);
+                }
+                return originalFetch(url, options);
+            });
+            (global as any).fetch = fetchMock;
+            const db = createMockDb([]);
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/fresh.cto' });
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('rejects disallowed URLs without querying the DB or fetching', async () => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+            const db = createMockDb([{ id: 1 }]);
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://evil-attacker.com/model.cto' });
+
+            expect(response.status).toBe(400);
+            expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
+            expect(db.select).not.toHaveBeenCalled();
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('propagates DB lookup failures as 500 instead of masking them as fetch errors', async () => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+            const db = createMockDb(new Error('db connection lost'));
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/check.cto' });
+
+            expect(response.status).toBe(500);
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+    });
 });
