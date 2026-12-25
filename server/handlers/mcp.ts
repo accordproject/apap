@@ -41,8 +41,7 @@ import { authorize, createLegacyPolicyContext } from '../services/policy';
 import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
 
 const HOST = process.env.HOST || 'localhost';
-const PORT = parseInt(process.env.PORT || '9000', 10);
-const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, PORT);
+const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, process.env.PORT);
 
 // Get API authorization header from environment variable (optional)
 const API_AUTH_HEADER = process.env.APAP_API_AUTH_HEADER;
@@ -257,10 +256,10 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
 async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
     return withResourceError(async () => {
         console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
-        const { items: templates, hasMore } = await listTemplatesWithHasMore(context, opts);
+        const { items: templates, hasMore, nextOffset } = await listTemplatesWithHasMore(context, opts);
         console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
         return {
-            _meta: { hasMore },
+            _meta: { hasMore, ...(nextOffset === undefined ? {} : { nextOffset }) },
             contents: templates.map((t) => ({
                 uri: `apap://templates/${t.id}`,
                 mimeType: "application/json",
@@ -280,10 +279,10 @@ async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: nu
 async function getAgreements(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
     return withResourceError(async () => {
         console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
-        const { items: agreements, hasMore } = await listAgreementsWithHasMore(context, opts);
+        const { items: agreements, hasMore, nextOffset } = await listAgreementsWithHasMore(context, opts);
         console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
         return {
-            _meta: { hasMore },
+            _meta: { hasMore, ...(nextOffset === undefined ? {} : { nextOffset }) },
             // FIX for issue #128: The previous version spread the full agreement object
             // (...a) after setting the uri field. Because the Agreement row from the
             // database carries its own `uri` property (e.g. "resource:org.accordproject..."),
@@ -958,7 +957,6 @@ router.all('/mcp', async (req: Request, res: Response) => {
         await transport.handleRequest(req, res, req.body);
         console.log({ type: 'transport_handled_request' });
     } catch (error) {
-        releaseSessionReservation?.();
         console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
         if (!res.headersSent) {
             res.status(500).json({
@@ -970,6 +968,8 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 id: getRequestId(req.body),
             });
         }
+    } finally {
+        releaseSessionReservation?.();
     }
 });
 

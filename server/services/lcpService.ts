@@ -329,16 +329,20 @@ export async function buildAgreementLegalContext(
         ? await reproducibleTermsDigest(db, agreement)
         : undefined;
 
+    // Normalize with a single trailing slash and use relative paths so
+    // WHATWG URL resolution preserves any subpath prefix in baseUrl.
+    const normalizedBaseUrl = `${baseUrl.replace(/\/+$/, '')}/`;
+
     return {
         $class: LEGAL_CONTEXT_CLASS,
-        terms: new URL(`/agreements/${agreementId}/terms`, baseUrl).toString(),
+        terms: new URL(`agreements/${agreementId}/terms`, normalizedBaseUrl).toString(),
         termsFormat: DEFAULT_TERMS_FORMAT,
         atrHash,
         acceptanceRequired: advisory.acceptanceRequired,
         disputeResolution: withClass(advisory.disputeResolution, DISPUTE_RESOLUTION_CLASS),
         returns: advisory.returns,
         contact: withClass(advisory.contact, CONTACT_CLASS),
-        api: new URL(`/agreements/${agreementId}`, baseUrl).toString(),
+        api: new URL(`agreements/${agreementId}`, normalizedBaseUrl).toString(),
     };
 }
 

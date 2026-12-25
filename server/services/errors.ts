@@ -79,6 +79,51 @@ export class TemplateNotFoundError extends ServiceError {
     }
 }
 
+export class SharedModelNotFoundError extends ServiceError {
+    constructor(identifier: string | number) {
+        super('SHARED_MODEL_NOT_FOUND', 404, `SharedModel not found: ${identifier}`, {
+            identifier,
+        });
+        this.name = 'SharedModelNotFoundError';
+    }
+}
+
+/**
+ * Raised by PUT /sharedmodels/:id. Templates may link to a SharedModel via
+ * `templateModel.sharedModel` instead of embedding `model.ctoFiles` inline, so
+ * mutating a SharedModel in place would retroactively change the Concerto model
+ * backing immutable Templates and frozen/atrHash-pinned Agreements. Create a
+ * new SharedModel for a new version instead.
+ */
+export class SharedModelImmutableError extends ServiceError {
+    constructor(identifier: string | number) {
+        super(
+            'SHARED_MODEL_IMMUTABLE',
+            409,
+            `SharedModel ${identifier} is immutable: content cannot be changed after creation. Create a new shared model for a new version.`,
+            { identifier },
+        );
+        this.name = 'SharedModelImmutableError';
+    }
+}
+
+/**
+ * Raised by DELETE /sharedmodels/:id when at least one Template still
+ * references this SharedModel via `templateModel.sharedModel`. Deleting it
+ * would orphan those templates and break agreement convert/trigger/LCP calls.
+ */
+export class SharedModelInUseError extends ServiceError {
+    constructor(identifier: string | number) {
+        super(
+            'SHARED_MODEL_IN_USE',
+            409,
+            `SharedModel ${identifier} cannot be deleted: still referenced by at least one template`,
+            { identifier },
+        );
+        this.name = 'SharedModelInUseError';
+    }
+}
+
 export class TemplateDuplicateError extends ServiceError {
     constructor(uri: string) {
         super('TEMPLATE_DUPLICATE', 409, `Template with URI already exists: ${uri}`, {

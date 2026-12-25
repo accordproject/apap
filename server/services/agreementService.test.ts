@@ -265,6 +265,15 @@ describe('agreementService', () => {
             const result = await listAgreementsWithHasMore(context(db), { limit: 2, offset: 0 });
             expect(result.hasMore).toBe(true);
             expect(result.items).toEqual(rows.slice(0, 2));
+            expect(result.nextOffset).toBe(2);
+        });
+
+        it('uses the clamped page size and offset for nextOffset', async () => {
+            db._setReturn(Array.from({ length: 101 }, (_, i) => agreementRow(i + 1)));
+
+            const result = await listAgreementsWithHasMore(context(db), { limit: 1000, offset: -5 });
+            expect(result.items).toHaveLength(100);
+            expect(result.nextOffset).toBe(100);
         });
 
         it('clamps limit to [1, 100] with +1 lookahead and clamps negative offset to 0', async () => {
@@ -631,6 +640,37 @@ describe('agreementService', () => {
         const template = `${prefix}test://templates/a`;
         const templateHash = 'a'.repeat(64);
 
+        // POST stores nested concepts as the client sent them, often without `$class`.
+        // PUT stores Concerto's toJSON(), which adds `$class` to every nested concept.
+        const metadataClass = 'org.accordproject.protocol@1.0.0.Metadata';
+        const keyValueClass = 'org.accordproject.protocol@1.0.0.KeyValue';
+        const untaggedMetadata = { values: [{ key: 'k', value: 'v' }] };
+        const taggedMetadata = { $class: metadataClass, values: [{ $class: keyValueClass, key: 'k', value: 'v' }] };
+
+        it('allows COMPLETED -> SUPERSEDED when the stored metadata has no nested $class', () => {
+            const existing = agreementRow(1, { agreementStatus: 'COMPLETED', metadata: untaggedMetadata });
+            expect(() => assertAgreementRecordMutable(existing, {
+                agreementStatus: 'SUPERSEDED',
+                metadata: taggedMetadata,
+            })).not.toThrow();
+        });
+
+        it('still rejects a changed value when only the update carries nested $class', () => {
+            const existing = agreementRow(1, { agreementStatus: 'COMPLETED', metadata: untaggedMetadata });
+            expect(() => assertAgreementRecordMutable(existing, {
+                metadata: { $class: metadataClass, values: [{ $class: keyValueClass, key: 'k', value: 'changed' }] },
+            })).toThrow(AgreementRecordImmutableError);
+        });
+
+        it('still compares a nested $class that is stored', () => {
+            const existing = agreementRow(1, { agreementStatus: 'COMPLETED', metadata: taggedMetadata });
+            expect(() => assertAgreementRecordMutable(existing, { metadata: untaggedMetadata }))
+                .toThrow(AgreementRecordImmutableError);
+            expect(() => assertAgreementRecordMutable(existing, {
+                metadata: { ...taggedMetadata, $class: 'org.example@1.0.0.OtherMetadata' },
+            })).toThrow(AgreementRecordImmutableError);
+        });
+
         it.each(['DRAFT', 'SIGNING'] as const)('rejects changing a cached template in %s', (agreementStatus) => {
             const existing = agreementRow(1, { agreementStatus, template, templateHash });
             expect(() => assertAgreementRecordMutable(existing, { template: `${prefix}test://templates/b` }))
@@ -921,7 +961,7 @@ describe('agreementService', () => {
             jest.restoreAllMocks();
         });
 
-        it('re-resolves template and re-validates when locked agreement template changed after initial read', async () => {
+        it('uses the request normalized by the template resolved under lock', async () => {
             const unlockedAgreement = agreementRow(1, {
                 template: templateA.uri,
                 templateHash: null,
@@ -938,15 +978,12 @@ describe('agreementService', () => {
             const apTemplateA = {
                 getRequestTypes: () => ['org.example.ReqB'],
                 getModelManager: () => ({ id: 'mmA' }),
+                isStateful: () => false,
             };
             const apTemplateB = {
                 getRequestTypes: () => ['org.example.ReqB'],
                 getModelManager: () => ({ id: 'mmB' }),
-            };
-
-            const processorA = {
-                init: jest.fn(),
-                trigger: jest.fn(),
+                isStateful: () => true,
             };
             const processorB = {
                 init: jest.fn(),
@@ -956,12 +993,12 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>)
                 .mockResolvedValueOnce(apTemplateA)
                 .mockResolvedValueOnce(apTemplateB);
-            (TemplateArchiveProcessor as jest.Mock<any>)
-                .mockImplementationOnce(() => processorA)
-                .mockImplementationOnce(() => processorB);
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementationOnce(() => processorB);
 
+            const lockedRequest = { ...requestBody, multiplier: 3 };
             const valSpy = jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockResolvedValueOnce({ success: true, data: { ...requestBody, multiplier: 2 } })
+                .mockResolvedValueOnce({ success: true, data: lockedRequest });
 
             // 1. unlocked agreement, 2. templateA, 3. lockedAgreement (FOR UPDATE), 4. templateB
             const selectQueue = [[unlockedAgreement], [templateA], [lockedAgreement], [templateB]];
@@ -984,8 +1021,88 @@ describe('agreementService', () => {
             expect(templateFromDatabase).toHaveBeenCalledTimes(2);
             expect(valSpy).toHaveBeenCalledTimes(2);
             expect(valSpy).toHaveBeenLastCalledWith('org.example.ReqB', requestBody, { id: 'mmB' });
-            expect(processorA.trigger).not.toHaveBeenCalled();
-            expect(processorB.trigger).toHaveBeenCalledWith(lockedAgreement.data, requestBody, lockedAgreement.state);
+            expect(TemplateArchiveProcessor).toHaveBeenCalledTimes(1);
+            expect(TemplateArchiveProcessor).toHaveBeenCalledWith(apTemplateB);
+            expect(processorB.trigger).toHaveBeenCalledWith(lockedAgreement.data, lockedRequest, lockedAgreement.state);
+        });
+
+        it.each([
+            { binding: 'URI', templateHash: null, total: 60, count: 1, writes: 0 },
+            { binding: 'hash', templateHash: 'aaa', total: 61, count: 2, writes: 1 },
+        ])('uses the locked draft data and honors the $binding binding after a URI spelling change', async ({
+            templateHash, total, count, writes,
+        }) => {
+            const prefix = 'resource:org.accordproject.protocol@1.0.0.Template#';
+            const originalTemplate = { ...templateA, uri: prefix + 'ap%3A%2F%2Fquote' };
+            const updatedTemplate = { ...templateB, uri: prefix + 'ap://quote' };
+            const retainedState = { $class: 'org.example.QuoteState', count: 1 };
+            const initial = agreementRow(1, {
+                template: originalTemplate.uri,
+                templateHash,
+                data: { $class: 'org.example.Quote', unitPrice: 14 },
+                state: retainedState,
+            });
+            const locked = {
+                ...initial,
+                template: updatedTemplate.uri,
+                data: { ...initial.data, unitPrice: 20 },
+            };
+            const quote = { ...requestBody, units: 3 };
+            const stateful = {
+                getRequestTypes: () => [quote.$class],
+                getModelManager: () => ({ id: 'stateful' }),
+                isStateful: () => true,
+            };
+            const stateless = {
+                ...stateful,
+                getModelManager: () => ({ id: 'stateless' }),
+                isStateful: () => false,
+            };
+
+            (templateFromDatabase as jest.Mock<any>).mockImplementation(async ({ id }: { id: number }) =>
+                id === originalTemplate.id ? stateful : stateless);
+            const statefulTrigger = jest.fn(async (data: typeof locked.data, input: typeof quote, state: typeof retainedState) => ({
+                result: { total: data.unitPrice * input.units + 1 },
+                state: { ...state, count: state.count + 1 },
+            }));
+            const statelessTrigger = jest.fn(async (data: typeof locked.data, input: typeof quote) => ({
+                result: { total: data.unitPrice * input.units },
+            }));
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation((template: unknown) => ({
+                trigger: template === stateful ? statefulTrigger : statelessTrigger,
+            }));
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
+
+            const txDb = createMockDb();
+            txDb.for = jest.fn().mockReturnThis();
+            txDb.limit
+                .mockResolvedValueOnce([initial])
+                .mockResolvedValueOnce(templateHash ? [originalTemplate] : [updatedTemplate, originalTemplate])
+                .mockResolvedValueOnce([locked])
+                .mockResolvedValueOnce([originalTemplate, updatedTemplate]);
+            txDb.transaction = jest.fn(async (fn: (tx: typeof txDb) => Promise<unknown>) => fn(txDb));
+            let savedState = retainedState;
+            txDb.update = jest.fn().mockReturnThis();
+            txDb.set = jest.fn(({ state }: { state: typeof retainedState }) => {
+                savedState = state;
+                return txDb;
+            });
+
+            const result = await triggerAgreement(context(txDb), 1, quote);
+
+            expect(result.result).toEqual({ total });
+            expect(savedState).toEqual({ ...retainedState, count });
+            expect(txDb.set).toHaveBeenCalledTimes(writes);
+            expect(txDb.for).toHaveBeenCalledWith('update');
+            if (templateHash) {
+                expect(templateFromDatabase).toHaveBeenCalledTimes(1);
+                expect(statefulTrigger).toHaveBeenCalledWith(locked.data, quote, retainedState);
+            } else {
+                expect(templateFromDatabase).toHaveBeenLastCalledWith(updatedTemplate);
+                expect(statelessTrigger).toHaveBeenCalledWith(locked.data, quote, undefined);
+                expect(result).not.toHaveProperty('state');
+            }
         });
 
         it('rejects if the locked template no longer accepts the request type', async () => {
@@ -1000,7 +1117,7 @@ describe('agreementService', () => {
                 .mockResolvedValueOnce(apTemplateB);
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => ({ init: jest.fn(), trigger: jest.fn() }));
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const selectQueue = [[unlockedAgreement], [templateA], [lockedAgreement], [templateB]];
             const txDb: any = {
@@ -1029,6 +1146,7 @@ describe('agreementService', () => {
             const apTemplate = {
                 getRequestTypes: () => ['org.example.ReqB'],
                 getModelManager: () => ({ id: 'mmResource' }),
+                isStateful: () => true,
             };
             const processor = {
                 init: jest.fn(),
@@ -1038,7 +1156,7 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValueOnce(apTemplate);
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementationOnce(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const selectQueue = [[agreement], [template], [agreement]];
             const txDb: any = {
@@ -1143,10 +1261,11 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
                 getRequestTypes: () => ['org.example.Req'],
                 getModelManager: () => ({}),
+                isStateful: () => true,
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const txDb = buildTriggerTxDb(agreement, agreement);
             const result = await triggerAgreement(context(txDb), 1, requestBody);
@@ -1173,10 +1292,11 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
                 getRequestTypes: () => ['org.example.Req'],
                 getModelManager: () => ({}),
+                isStateful: () => true,
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const txDb = buildTriggerTxDb(agreement, agreement);
             await triggerAgreement(context(txDb), 1, requestBody);
@@ -1204,10 +1324,11 @@ describe('agreementService', () => {
             (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
                 getRequestTypes: () => ['org.example.Req'],
                 getModelManager: () => ({}),
+                isStateful: () => true,
             });
             (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
             jest.spyOn(concertoValidationModule, 'concertoValidation')
-                .mockResolvedValue({ success: true, error: null } as any);
+                .mockImplementation(async (_type, body) => ({ success: true, data: body }));
 
             const txDb = buildTriggerTxDb(agreement, agreement);
             let caught: unknown;

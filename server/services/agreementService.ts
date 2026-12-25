@@ -22,6 +22,7 @@ import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
     templateUriCandidates,
+    templateNeedsSharedModel,
     matchAnyUri,
 } from './templateUri';
 
@@ -99,7 +100,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
         return a.every((item, i) => deepEqual(item, b[i]));
     }
     const aKeys = Object.keys(a as Record<string, unknown>);
-    const bKeys = Object.keys(b as Record<string, unknown>);
+    // Rows stored from untagged input have no nested `$class`; Concerto adds it on PUT.
+    // Skip the incoming one only then. A stored `$class` is still compared.
+    const bKeys = Object.keys(b as Record<string, unknown>).filter((key) => key !== '$class' || aKeys.includes(key));
     if (aKeys.length !== bKeys.length) return false;
     return aKeys.every((key) =>
         Object.prototype.hasOwnProperty.call(b, key) &&
@@ -204,7 +207,7 @@ async function queryAgreements(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
     lookahead: 0 | 1 = 0,
-): Promise<{ rows: AgreementRow[]; limit: number }> {
+): Promise<{ rows: AgreementRow[]; limit: number; offset: number }> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
     const { db } = context;
     const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
@@ -221,7 +224,7 @@ async function queryAgreements(
         .orderBy(asc(Agreement.id))
         .limit(limit + lookahead)
         .offset(offset);
-    return { rows, limit };
+    return { rows, limit, offset };
 }
 
 /**
@@ -244,16 +247,19 @@ export async function listAgreements(
  * Lists agreements with an exact `hasMore` signal using a `limit + 1` lookahead
  * query, avoiding false positives when the total row count is an exact multiple
  * of `limit`. Shares `queryAgreements` with `listAgreements` so authorization,
- * clamping, and ordering stay in one place.
+ * clamping, and ordering stay in one place. `nextOffset` uses the effective
+ * page size and is present only when another page exists.
  */
 export async function listAgreementsWithHasMore(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
-): Promise<{ items: AgreementRow[]; hasMore: boolean }> {
-    const { rows, limit } = await queryAgreements(context, opts, 1);
+): Promise<{ items: AgreementRow[]; hasMore: boolean; nextOffset?: number }> {
+    const { rows, limit, offset } = await queryAgreements(context, opts, 1);
+    const hasMore = rows.length > limit;
     return {
         items: rows.slice(0, limit),
-        hasMore: rows.length > limit,
+        hasMore,
+        ...(hasMore ? { nextOffset: offset + limit } : {}),
     };
 }
 
@@ -378,7 +384,9 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
                 .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
     }
 
-    const apTemplate = await templateFromDatabase(templateRow);
+    const apTemplate = templateNeedsSharedModel(templateRow)
+        ? await templateFromDatabase(templateRow, db)
+        : await templateFromDatabase(templateRow);
     return { template: templateRow, apTemplate };
 }
 
@@ -409,7 +417,25 @@ function mostSpecificRequestTypes(apTemplate: any, requestTypes: string[]): stri
     return requestTypes.filter((fqn) => !extended.has(fqn));
 }
 
-async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<void> {
+/** Fill omitted fields from Concerto without changing supplied values or adding runtime metadata. */
+function applyRequestDefaults(input: unknown, normalized: unknown): unknown {
+    if (Array.isArray(input) && Array.isArray(normalized)) {
+        return input.map((item, index) => applyRequestDefaults(item, normalized[index]));
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+        !normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+        return input;
+    }
+
+    const defaults = Object.entries(normalized).filter(([key]) =>
+        !key.startsWith('$') && !Object.prototype.hasOwnProperty.call(input, key));
+    const normalizedFields = normalized as Record<string, unknown>;
+    const supplied = Object.entries(input).map(([key, value]) =>
+        [key, applyRequestDefaults(value, normalizedFields[key])]);
+    return Object.fromEntries([...defaults, ...supplied]);
+}
+
+async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<unknown> {
     if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
         throw new InvalidPayloadError('Request payload must include a $class discriminator', {
             agreementId,
@@ -428,7 +454,7 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
         );
     }
 
-    const { success, error } = await concertoValidation(
+    const { success, error, data } = await concertoValidation(
         requestBody.$class,
         requestBody,
         apTemplate.getModelManager(),
@@ -439,6 +465,7 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
             errors: error?.errors ?? [],
         });
     }
+    return applyRequestDefaults(requestBody, data);
 }
 
 export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
@@ -547,8 +574,7 @@ export async function triggerAgreement(
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
-    await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
-    let processor = new TemplateArchiveProcessor(initialApTemplate);
+    const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
@@ -569,27 +595,32 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        let apTemplate = initialApTemplate;
+        let triggerRequest = initialRequest;
 
+        // Hashes take precedence over URIs. For URI-bound agreements, different
+        // stored spellings can select different exact matches before URI fallback.
         if (
-            templateUriFromReference(lockedAgreement.template) !== templateUriFromReference(agreement.template) ||
-            lockedAgreement.templateHash !== agreement.templateHash
+            lockedAgreement.templateHash !== agreement.templateHash ||
+            (!lockedAgreement.templateHash && lockedAgreement.template !== agreement.template)
         ) {
-            const { apTemplate: refreshedTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement);
-            await validateTriggerRequest(refreshedTemplate, agreementId, requestBody);
-            processor = new TemplateArchiveProcessor(refreshedTemplate);
+            ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
+            triggerRequest = await validateTriggerRequest(apTemplate, agreementId, requestBody);
         }
 
+        const processor = new TemplateArchiveProcessor(apTemplate);
         let triggerResult;
         try {
             const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
-            let currentState = lockedAgreement.state;
-            if (currentState == null) {
-                const initResult = await processor.init(agreementData);
-                currentState = initResult.state;
-            } else {
-                currentState = parseAgreementJsonObject(currentState, 'state');
+            let currentState: unknown;
+            // A stateless template needs neither initialization nor persisted state.
+            if (apTemplate.isStateful()) {
+                const storedState = lockedAgreement.state;
+                currentState = storedState == null
+                    ? (await processor.init(agreementData)).state
+                    : parseAgreementJsonObject(storedState, 'state');
             }
-            triggerResult = await processor.trigger(agreementData, requestBody, currentState);
+            triggerResult = await processor.trigger(agreementData, triggerRequest, currentState);
         } catch (err) {
             const reason = err instanceof Error ? err.message : String(err);
             throw new AgreementTriggerError(String(agreementId), reason);

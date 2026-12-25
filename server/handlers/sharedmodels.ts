@@ -8,6 +8,10 @@ import { HttpModelRetriever } from './retrievers/HttpModelRetriever';
 import { assertAllowedUrl } from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
 import { InvalidPayloadError } from '../services/errors';
+import {
+    assertSharedModelContentImmutable,
+    assertSharedModelNotInUse,
+} from '../services/templateService';
 import { sharedModelToConcerto } from './concertoSerialization';
 
 const router = express.Router();
@@ -27,12 +31,17 @@ export class SecureFileLoader {
 
     async load(url: string, options: any): Promise<any> {
         try {
-            const retriever = new HttpModelRetriever();
-            const ctoText = await retriever.fetchModel(url);
-            return this.modelManager.addCTOModel(ctoText, url, true);
+            assertAllowedUrl(url);
         } catch (e: any) {
-            throw new Error(`SSRF Prevention: Transitive import domain or URL not allowed: ${url}. Details: ${e.message}`);
+            throw new Error(
+                `SSRF Prevention: Transitive import domain or URL not allowed: ${url}. Details: ${e.message}`
+            );
         }
+
+        const retriever = new HttpModelRetriever();
+        const ctoText = await retriever.fetchModel(url);
+
+        return this.modelManager.addCTOModel(ctoText, url, true);
     }
 }
 
@@ -69,8 +78,9 @@ router.post('/', asyncHandler(async (req, res, next) => {
             const namespaces = modelManager.getNamespaces();
             const ctoFiles = namespaces
                 .map((ns: string) => modelManager.getModelFile(ns))
-                .filter((mf: any) => mf && !mf.isSystemModelFile())
+                .filter((mf: any) => mf && !mf.isSystemModelFile() && typeof mf.getDefinitions?.() === 'string')
                 .map((mf: any) => ({
+                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
                     filename: mf.getName ? mf.getName() : `${mf.getNamespace()}.cto`,
                     contents: mf.getDefinitions()
                 }));
@@ -95,6 +105,11 @@ const crudRouter = buildCrudRouter({
     table: SharedModel,
     typeName: 'SharedModel',
     validateBody: { schema: SharedModelInsertSchema as any, custom: (body) => concertoValidation('SharedModel', body) },
+    // Templates may reference a SharedModel via templateModel.sharedModel, so
+    // SharedModels share Template's immutability and reference-integrity guards
+    // to protect finalized agreements and LCP atrHash proofs.
+    guardUpdate: (existing, body) => assertSharedModelContentImmutable(existing, body),
+    guardDelete: (existing, db) => assertSharedModelNotInUse(existing, db),
     transformResponse: sharedModelToConcerto,
 });
 

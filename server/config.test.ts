@@ -1,6 +1,17 @@
 import { loadA2AConfig } from './config';
 
 describe('loadA2AConfig', () => {
+    test.each(['9000junk', '65536', '0', '9000.5'])('rejects invalid HTTP port %s', (PORT) => {
+        expect(() => loadA2AConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'none', PORT }))
+            .toThrow(/PORT.*1.*65535/);
+    });
+
+    test('uses the same decimal port in the public URL that the HTTP listener binds', () => {
+        expect(loadA2AConfig({
+            NODE_ENV: 'test', AUTH_ADAPTER: 'none', PORT: ' 09001 ',
+        }).publicBaseUrl).toBe('http://localhost:9001');
+    });
+
     test('uses the explicit local unauthenticated development configuration', () => {
         expect(loadA2AConfig({ NODE_ENV: 'development', AUTH_ADAPTER: 'none' })).toMatchObject({
             authAdapter: 'none',
@@ -53,6 +64,22 @@ describe('loadA2AConfig', () => {
             AUTH_ADAPTER: 'none',
             PUBLIC_BASE_URL,
         })).toThrow(/PUBLIC_BASE_URL must not contain a fragment/);
+    });
+
+    test.each(['ftp://apap.example.com', 'file:///tmp/apap', 'mailto:apap@example.com'])(
+        'rejects an unusable A2A HTTP endpoint in PUBLIC_BASE_URL: %s',
+        (PUBLIC_BASE_URL) => {
+            expect(() => loadA2AConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'none', PUBLIC_BASE_URL }))
+                .toThrow(/PUBLIC_BASE_URL must use HTTP or HTTPS/);
+        },
+    );
+
+    test('allows an explicit HTTP base URL for local development', () => {
+        expect(loadA2AConfig({
+            NODE_ENV: 'development',
+            AUTH_ADAPTER: 'none',
+            PUBLIC_BASE_URL: 'http://localhost:9000/apap/',
+        }).publicBaseUrl).toBe('http://localhost:9000/apap');
     });
 
     test('allows percent-encoded query and fragment delimiters in path prefixes', () => {

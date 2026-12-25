@@ -274,17 +274,77 @@ describe('DELETE /:id', () => {
             next();
         });
         notFoundApp.use('/templates', templatesRouter);
+        notFoundApp.use(globalErrorHandler);
 
         const res = await request(notFoundApp)
             .delete('/templates/999');
         expect(res.status).toBe(404);
-        expect(res.body.error).toBe('Not found');
+        expect(res.body).toEqual({
+            error: { code: 'TEMPLATE_NOT_FOUND', message: 'Template not found: 999', details: { identifier: '999' } },
+        });
     });
 
     it('returns 200 when resource exists and is deleted', async () => {
         const res = await request(app)
             .delete('/templates/1');
         expect(res.status).toBe(200);
+    });
+});
+
+describe('typed 404s from single-resource routes', () => {
+    // A /:id route that matches no row answers with the same typed error body as the
+    // service routes, e.g. GET /agreements/:id/terms gives AGREEMENT_NOT_FOUND.
+    function emptyApp(typeName: string) {
+        const db: any = {
+            select: jest.fn().mockReturnThis(), from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(), limit: jest.fn<any>().mockResolvedValue([]),
+            update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(),
+            delete: jest.fn().mockReturnThis(), returning: jest.fn<any>().mockResolvedValue([]),
+        };
+        db.transaction = jest.fn((cb: any) => cb(db));
+        const app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => { res.locals.db = db; next(); });
+        app.use('/test', buildCrudRouter({ table: RealTemplate, typeName }));
+        app.use(globalErrorHandler);
+        return app;
+    }
+
+    const send = {
+        get: (app: express.Application, id: string) => request(app).get(`/test/${id}`),
+        put: (app: express.Application, id: string) => request(app).put(`/test/${id}`).send({ uri: 'urn:test' }),
+        delete: (app: express.Application, id: string) => request(app).delete(`/test/${id}`),
+    };
+
+    it.each([
+        ['Agreement', 'AGREEMENT_NOT_FOUND'],
+        ['Template', 'TEMPLATE_NOT_FOUND'],
+        ['SharedModel', 'SHARED_MODEL_NOT_FOUND'],
+    ])('%s routes answer an unknown id with %s', async (typeName, code) => {
+        for (const method of ['get', 'put', 'delete'] as const) {
+            const res = await send[method](emptyApp(typeName), '999');
+            expect(res.status).toBe(404);
+            expect(res.body).toEqual({
+                error: { code, message: `${typeName} not found: 999`, details: { identifier: '999' } },
+            });
+        }
+    });
+
+    it('reports an unknown URI as the identifier the client sent', async () => {
+        const uri = 'apap://agreements/404';
+        const res = await request(emptyApp('Agreement')).get(`/test/${encodeURIComponent(uri)}`);
+        expect(res.status).toBe(404);
+        expect(res.body.error).toEqual({
+            code: 'AGREEMENT_NOT_FOUND', message: `Agreement not found: ${uri}`, details: { identifier: uri },
+        });
+    });
+
+    it('uses a generic NOT_FOUND for other resource types', async () => {
+        const res = await request(emptyApp('Widget')).get('/test/999');
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual({
+            error: { code: 'NOT_FOUND', message: 'Widget not found: 999', details: { identifier: '999' } },
+        });
     });
 });
 
@@ -1455,7 +1515,7 @@ describe('table-column validation against non-column Drizzle properties', () => 
 
         expect(capturedOrderClauses.length).toBeGreaterThan(0);
         const compiledOrder = dialect.sqlToQuery(capturedOrderClauses[0]);
-        expect(compiledOrder.sql).toBe('"Template"."author" desc');
+        expect(compiledOrder.sql).toBe('"Template"."author" desc, "Template"."id" asc');
     });
 });
 
@@ -1554,16 +1614,31 @@ describe('non-orderable columns in sortBy', () => {
         const allowed = await request(app).get('/agreements?sortBy=uri&sortBy=data');
         expect(allowed.status).toBe(200);
         const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
-        expect(compiled.sql).toBe('"Agreement"."uri" asc');
+        expect(compiled.sql).toBe('"Agreement"."uri" asc, "Agreement"."id" asc');
     });
 
     it.each([
-        ['/templates', 'keywords', 'asc', '"Template"."keywords" asc'],
-        ['/agreements', 'references', 'desc', '"Agreement"."references" desc'],
-        ['/agreements', 'agreementStatus', 'asc', '"Agreement"."agreementStatus" asc'],
-        ['/sharedmodels', 'uri', 'desc', '"SharedModel"."uri" desc'],
+        ['/templates', 'keywords', 'asc', '"Template"."keywords" asc, "Template"."id" asc'],
+        ['/agreements', 'references', 'desc', '"Agreement"."references" desc, "Agreement"."id" asc'],
+        ['/agreements', 'agreementStatus', 'asc', '"Agreement"."agreementStatus" asc, "Agreement"."id" asc'],
+        ['/sharedmodels', 'uri', 'desc', '"SharedModel"."uri" desc, "SharedModel"."id" asc'],
     ])(
-        'still sorts normally on orderable scalar, enum, and text[] columns: %s?sortBy=%s&sortOrder=%s',
+        'appends the id tie-breaker for orderable scalar, enum, and text[] columns: %s?sortBy=%s&sortOrder=%s',
+        async (path, column, order, expectedSql) => {
+            const res = await request(app).get(`${path}?sortBy=${column}&sortOrder=${order}`);
+
+            expect(res.status).toBe(200);
+            expect(capturedOrderClauses.length).toBeGreaterThan(0);
+            const compiled = new PgDialect().sqlToQuery(capturedOrderClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+        },
+    );
+
+    it.each([
+        ['/templates', 'id', 'desc', '"Template"."id" desc'],
+        ['/agreements', 'id', 'asc', '"Agreement"."id" asc'],
+    ])(
+        'does not duplicate the id tie-breaker when sorting by id: %s?sortBy=%s&sortOrder=%s',
         async (path, column, order, expectedSql) => {
             const res = await request(app).get(`${path}?sortBy=${column}&sortOrder=${order}`);
 
@@ -1590,5 +1665,114 @@ describe('non-orderable columns in sortBy', () => {
         const sharedModelUnknownRes = await request(app).get('/sharedmodels?sortBy=nonexistentColumn');
         expect(sharedModelUnknownRes.status).toBe(200);
         expect(capturedOrderClauses).toHaveLength(0);
+    });
+});
+
+describe('two-stage validation preserves $class and unknown keys for custom validator', () => {
+    const buildTwoStageApp = (customImpl: jest.Mock<any>, orgId?: string) => {
+        const { buildCrudRouter } = require('./crud');
+        const { SharedModel, SharedModelInsertSchema } = require('../db/schema');
+
+        const insertValues = jest.fn<any>().mockReturnThis();
+        const updateSet = jest.fn<any>().mockReturnThis();
+        const dbMock: any = {
+            insert: jest.fn<any>().mockReturnThis(),
+            values: insertValues,
+            update: jest.fn<any>().mockReturnThis(),
+            set: updateSet,
+            where: jest.fn<any>().mockReturnThis(),
+            returning: jest.fn<any>().mockResolvedValue([{ id: 1, uri: 'https://models.accordproject.org/a.cto', model: {} }]),
+        };
+
+        const app = express();
+        app.use(express.json());
+        app.use((req, res, next) => {
+            res.locals.db = dbMock;
+            if (orgId !== undefined) {
+                res.locals.orgId = orgId;
+            }
+            next();
+        });
+        app.use('/sharedmodels', buildCrudRouter({
+            table: SharedModel,
+            typeName: 'SharedModel',
+            validateBody: {
+                schema: SharedModelInsertSchema as any,
+                custom: customImpl,
+            },
+        }));
+        app.use(globalErrorHandler);
+        return { app, dbMock, insertValues, updateSet };
+    };
+
+    const payloadWithExtraAndBadClass = {
+        $class: 'org.evil.Fake@1.0.0.Hack',
+        displyName: 'typo',
+        uri: 'https://models.accordproject.org/a.cto',
+        model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: [] as any[] },
+    };
+
+    it('passes $class and unknown keys through to validateBody.custom on POST without injecting organization', async () => {
+        const customMock = jest.fn<any>().mockResolvedValue({
+            success: false,
+            error: { errors: [{ message: 'Invalid $class or unexpected property' }] },
+        });
+        const { app, dbMock } = buildTwoStageApp(customMock);
+
+        const res = await request(app)
+            .post('/sharedmodels')
+            .send(payloadWithExtraAndBadClass);
+
+        expect(res.status).toBe(400);
+        expect(customMock).toHaveBeenCalledTimes(1);
+        const receivedBody = customMock.mock.calls[0][0];
+        expect(receivedBody).toHaveProperty('$class', 'org.evil.Fake@1.0.0.Hack');
+        expect(receivedBody).toHaveProperty('displyName', 'typo');
+        expect(receivedBody).not.toHaveProperty('organization');
+        expect(dbMock.insert).not.toHaveBeenCalled();
+    });
+
+    it('passes $class and unknown keys through to validateBody.custom on PUT without injecting organization', async () => {
+        const customMock = jest.fn<any>().mockResolvedValue({
+            success: false,
+            error: { errors: [{ message: 'Invalid $class or unexpected property' }] },
+        });
+        const { app, dbMock } = buildTwoStageApp(customMock);
+
+        const res = await request(app)
+            .put('/sharedmodels/1')
+            .send(payloadWithExtraAndBadClass);
+
+        expect(res.status).toBe(400);
+        expect(customMock).toHaveBeenCalledTimes(1);
+        const receivedBody = customMock.mock.calls[0][0];
+        expect(receivedBody).toHaveProperty('$class', 'org.evil.Fake@1.0.0.Hack');
+        expect(receivedBody).toHaveProperty('displyName', 'typo');
+        expect(receivedBody).not.toHaveProperty('organization');
+        expect(dbMock.update).not.toHaveBeenCalled();
+    });
+
+    it('persists custom validator output on POST and PUT without injecting organization: undefined', async () => {
+        const validated = {
+            $class: 'org.accordproject.protocol@1.0.0.SharedModel',
+            uri: 'https://models.accordproject.org/a.cto',
+            model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: [] as any[] },
+        };
+        const customMock = jest.fn<any>().mockResolvedValue({ success: true, data: validated });
+        const { app, insertValues, updateSet } = buildTwoStageApp(customMock);
+
+        const postRes = await request(app)
+            .post('/sharedmodels')
+            .send(validated);
+        expect(postRes.status).toBe(200);
+        expect(customMock.mock.calls[0][0]).not.toHaveProperty('organization');
+        expect(insertValues).toHaveBeenCalledWith(validated);
+
+        const putRes = await request(app)
+            .put('/sharedmodels/1')
+            .send(validated);
+        expect(putRes.status).toBe(200);
+        expect(customMock.mock.calls[1][0]).not.toHaveProperty('organization');
+        expect(updateSet).toHaveBeenCalledWith(validated);
     });
 });

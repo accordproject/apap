@@ -65,7 +65,9 @@ export function parseSkillInvocation(message: Message): SkillInvocation {
     let candidate: unknown = data?.content?.$case === 'data' ? data.content.value : undefined;
 
     if (candidate === undefined) {
-        const text = message.parts.find((part) => part.content?.$case === 'text');
+        const text = message.parts.find((part) =>
+            part.content?.$case === 'text' && part.content.value.trim() !== '',
+        );
         const value = text?.content?.$case === 'text' ? text.content.value.trim() : '';
         if (value) {
             try {

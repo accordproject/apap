@@ -127,6 +127,16 @@ describe('ApapAgentExecutor', () => {
             .toBe(TaskState.TASK_STATE_COMPLETED);
     });
 
+    test('uses the first non-blank text part for a JSON invocation', () => {
+        const message = userMessage({});
+        const part = message.parts[0];
+        message.parts = [
+            { ...part, content: { $case: 'text', value: ' \n ' }, mediaType: 'text/plain' },
+            { ...part, content: { $case: 'text', value: '{"skillId":"list-templates"}' }, mediaType: 'text/plain' },
+        ];
+        expect(parseSkillInvocation(message)).toEqual({ skillId: 'list-templates', input: {} });
+    });
+
     test('accepts only structured data or JSON text invocations', () => {
         expect(parseSkillInvocation(userMessage({ skillId: 'list-templates', input: { limit: 1 } })))
             .toEqual({ skillId: 'list-templates', input: { limit: 1 } });
