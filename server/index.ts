@@ -17,7 +17,7 @@ import templatesRouter from './handlers/templates';
 import agreementsRouter from './handlers/agreements';
 import sharedModelsRouter from './handlers/sharedmodels';
 import capabilitiesRouter from './handlers/capabilities';
-import mcpRouter, { startSessionCleanup } from './handlers/mcp';
+import { createMcpRouter, startSessionCleanup } from './handlers/mcp';
 import authRouter from './handlers/auth';
 import lcpRouter from './handlers/lcp';
 import { createA2AComponents } from './handlers/a2a';
@@ -70,7 +70,7 @@ app.use('/templates', templatesRouter);
 app.use('/agreements', agreementsRouter);
 app.use('/sharedmodels', sharedModelsRouter);
 app.use('/capabilities', capabilitiesRouter);
-app.use('/', mcpRouter);
+app.use('/', createMcpRouter({ authAdapter, rejectUnauthenticated: a2aConfig.isProduction }));
 app.use('/', authRouter);
 app.use('/', lcpRouter);
 

@@ -37,7 +37,9 @@ import {
     triggerAgreement as triggerAgreementService,
 } from '../services/agreementService';
 import type { PolicyContext } from '../services/policy';
-import { authorize, createLegacyPolicyContext } from '../services/policy';
+import { authorize, createLegacyPolicyContext, createPolicyContext } from '../services/policy';
+import type { AuthAdapter, Principal } from '../auth/types';
+import { createMcpAuthMiddleware, type AuthenticatedA2ARequest } from '../auth/middleware';
 import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
 
 const HOST = process.env.HOST || 'localhost';
@@ -387,7 +389,22 @@ async function listResourcesForDiscovery(context: PolicyContext, cursor: string 
  * @details Creates a new MCP server and registers the template and agreement
  * resources, resource templates, and tool handlers currently exposed by APAP.
  */
+interface AsyncLocalStorageLike<T> {
+    run<R>(store: T, callback: () => R): R;
+    getStore(): T | undefined;
+}
+
+const { AsyncLocalStorage } = require('async_hooks') as {
+    AsyncLocalStorage: new <T>() => AsyncLocalStorageLike<T>;
+};
+
+const mcpRequestContextStorage = new AsyncLocalStorage<PolicyContext>();
+
 export const getServer = (context: PolicyContext) => {
+    // Prefer the per-HTTP-request PolicyContext when running inside router.all('/mcp')
+    // so an existing session never reuses stale initialization scopes after token
+    // claims change; direct callers (e.g. InMemoryTransport tests) fall back to `context`.
+    const currentContext = () => mcpRequestContextStorage.getStore() ?? context;
     const server = new McpServer({
         name: 'apap-mcp-server',
         version: '1.0.0',
@@ -424,7 +441,7 @@ export const getServer = (context: PolicyContext) => {
         TEMPLATES_RESOURCE.name,
         TEMPLATES_RESOURCE.uri,
         { mimeType: TEMPLATES_RESOURCE.mimeType },
-        (uri: URL) => getTemplates(context, uri),
+        (uri: URL) => getTemplates(currentContext(), uri),
     );
 
     // register the agreements (see #217 dispatch-order note on templates above).
@@ -432,7 +449,7 @@ export const getServer = (context: PolicyContext) => {
         AGREEMENTS_RESOURCE.name,
         AGREEMENTS_RESOURCE.uri,
         { mimeType: AGREEMENTS_RESOURCE.mimeType },
-        (uri: URL) => getAgreements(context, uri),
+        (uri: URL) => getAgreements(currentContext(), uri),
     );
 
     // Paged variants for #217: RFC 6570 form-style query expansion
@@ -453,7 +470,7 @@ export const getServer = (context: PolicyContext) => {
         new ResourceTemplate('apap://templates{?limit,offset}', { list: undefined }),
         { title: 'Templates (paged)', mimeType: 'application/json' },
         (uri: URL, variables: Record<string, string | string[]>) =>
-            getTemplates(context, uri, pageOpts(variables)),
+            getTemplates(currentContext(), uri, pageOpts(variables)),
     );
 
     server.registerResource(
@@ -461,7 +478,7 @@ export const getServer = (context: PolicyContext) => {
         new ResourceTemplate('apap://agreements{?limit,offset}', { list: undefined }),
         { title: 'Agreements (paged)', mimeType: 'application/json' },
         (uri: URL, variables: Record<string, string | string[]>) =>
-            getAgreements(context, uri, pageOpts(variables)),
+            getAgreements(currentContext(), uri, pageOpts(variables)),
     );
 
     // register resource template for agreements
@@ -471,7 +488,7 @@ export const getServer = (context: PolicyContext) => {
         DISCOVERY_METADATA,
         async (uri: URL, variables: Record<string, string | string[]>) => {
             const agreementId = String(variables.agreementId);
-            return await getAgreement(context, uri.toString(), { agreementId });
+            return await getAgreement(currentContext(), uri.toString(), { agreementId });
         }
     );
 
@@ -487,7 +504,7 @@ export const getServer = (context: PolicyContext) => {
                 throw serviceErrorToResourceError(new InvalidIdentifierError('Template', templateId));
             }
             return withResourceError(async () => {
-                const template = await getTemplateById(context, id);
+                const template = await getTemplateById(currentContext(), id);
                 return {
                     contents: [{
                         uri: uri.toString(),
@@ -526,7 +543,7 @@ export const getServer = (context: PolicyContext) => {
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
             }
             try {
-                const text = await convertAgreement(context, id, format);
+                const text = await convertAgreement(currentContext(), id, format);
                 return {
                     content: [{ type: "text", text }]
                 };
@@ -578,7 +595,7 @@ Refer to the agreement's template model to determine which fields are required o
                 );
             }
             try {
-                const result = await triggerAgreementService(context, id, parsedPayload);
+                const result = await triggerAgreementService(currentContext(), id, parsedPayload);
                 return {
                     content: [{ type: "text", text: JSON.stringify(result) }]
                 };
@@ -610,7 +627,7 @@ Refer to the agreement's template model to determine which fields are required o
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Template', templateId));
             }
             try {
-                const template = await getTemplateById(context, id);
+                const template = await getTemplateById(currentContext(), id);
                 return {
                     content: [{
                         type: "text",
@@ -645,7 +662,7 @@ Refer to the agreement's template model to determine which fields are required o
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
             }
             try {
-                const agreement = await getAgreementById(context, id);
+                const agreement = await getAgreementById(currentContext(), id);
                 return {
                     content: [{
                         type: "text",
@@ -664,7 +681,7 @@ Refer to the agreement's template model to determine which fields are required o
     // The SDK's default discovery handler has no cursor support. Replace just
     // that method after resource registration installs the default handlers.
     server.server.setRequestHandler('resources/list', ({ params }) =>
-        listResourcesForDiscovery(context, params?.cursor),
+        listResourcesForDiscovery(currentContext(), params?.cursor),
     );
 
     return server;
@@ -677,6 +694,19 @@ Refer to the agreement's template model to determine which fields are required o
 export const transports: Record<string, NodeStreamableHTTPServerTransport> = Object.create(null);
 
 export const sessionLastActivity: Record<string, number> = Object.create(null);
+
+export const sessionPrincipals: Record<string, string> = Object.create(null);
+
+/**
+ * Encodes the (orgId, sub) tuple unambiguously so `{ orgId: 'acme', sub: 'agent' }`
+ * and `{ orgId: undefined, sub: 'acme:agent' }` never collide.
+ */
+export function resolvePrincipalOwner(principal: Principal | undefined): string {
+    if (!principal || !('sub' in principal)) {
+        return JSON.stringify([null, 'anonymous']);
+    }
+    return JSON.stringify([principal.orgId ?? null, principal.sub]);
+}
 
 // Initializations reserve capacity before the transport is added to `transports`.
 // This closes the race where concurrent requests all pass the active-session check.
@@ -724,6 +754,7 @@ export function evictExpiredSessions(now: number = Date.now()): void {
             }
             delete transports[sessionId];
             delete sessionLastActivity[sessionId];
+            delete sessionPrincipals[sessionId];
         }
     }
 }
@@ -825,152 +856,193 @@ export const getRequestId = (body: unknown): string | number | null => {
     return null;
 };
 
-const router = express.Router();
+export interface McpRouterOptions {
+    readonly authAdapter?: AuthAdapter;
+    readonly rejectUnauthenticated?: boolean;
+}
 
 /**
- * @param req The incoming Express request for the Streamable HTTP MCP endpoint.
- * @param res The Express response used to return JSON-RPC output.
- * @return Resolves after the request has been processed or an error response has been written.
- * @details Handles all `/mcp` traffic for the Streamable HTTP transport. The handler
- * reuses an existing session transport when a valid `mcp-session-id` is supplied, creates
- * a new transport during MCP initialization requests, and rejects invalid session usage.
+ * @param options Optional authentication configuration for the `/mcp` endpoint.
+ * @return An Express router serving Streamable HTTP MCP traffic at `/mcp`.
  */
-router.all('/mcp', async (req: Request, res: Response) => {
-    let releaseSessionReservation: (() => void) | undefined;
-    // Structured log without PII
-    console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
+export function createMcpRouter(options: McpRouterOptions = {}): express.Router {
+    const router = express.Router();
 
-    if (!isAllowedMcpOrigin(req.headers.origin)) {
-        console.warn({ type: 'mcp_origin_rejected' });
-        res.status(403).json({
-            jsonrpc: '2.0',
-            error: {
-                code: -32000,
-                message: 'Forbidden: Origin not allowed',
-            },
-            id: getRequestId(req.body),
-        });
-        return;
+    if (options.authAdapter) {
+        router.use('/mcp', createMcpAuthMiddleware(options.authAdapter, {
+            rejectUnauthenticated: options.rejectUnauthenticated,
+        }));
     }
 
-    try {
-        // Check for existing session ID
-        const sessionId = req.headers['mcp-session-id'] as string | undefined;
-        let transport: NodeStreamableHTTPServerTransport;
+    /**
+     * @param req The incoming Express request for the Streamable HTTP MCP endpoint.
+     * @param res The Express response used to return JSON-RPC output.
+     * @return Resolves after the request has been processed or an error response has been written.
+     * @details Handles all `/mcp` traffic for the Streamable HTTP transport. The handler
+     * reuses an existing session transport when a valid `mcp-session-id` is supplied, creates
+     * a new transport during MCP initialization requests, and rejects invalid session usage.
+     */
+    router.all('/mcp', async (req: Request, res: Response) => {
+        let releaseSessionReservation: (() => void) | undefined;
+        // Structured log without PII
+        console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
 
-        if (sessionId) {
-            if (transports[sessionId]) {
-                // Reuse existing transport (map is now single-type: only Streamable HTTP).
-                transport = transports[sessionId];
-                // Update last activity on every request
-                sessionLastActivity[sessionId] = Date.now();
-            } else {
-                console.log({ type: 'unknown_mcp_session', sessionId });
-                // Session expired or unknown - Streamable HTTP spec requires 404 Not Found so client re-initializes
-                res.status(404).json({
-                    jsonrpc: '2.0',
-                    error: {
-                        code: -32000,
-                        message: 'Session not found or expired',
-                    },
-                    id: getRequestId(req.body),
-                });
-                return;
-            }
-        } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
-            evictExpiredSessions();
-            const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
-            const activeAndPendingSessions = Object.keys(transports).length + pendingSessionInitializations;
-            if (activeAndPendingSessions >= maxSessions) {
-                console.warn({ type: 'mcp_session_limit_reached', activeSessions: activeAndPendingSessions, maxSessions });
-                res.status(503).json({
-                    jsonrpc: '2.0',
-                    error: {
-                        code: -32000,
-                        message: 'Service Unavailable: Maximum active MCP session limit reached',
-                    },
-                    id: getRequestId(req.body),
-                });
-                return;
-            }
-
-            // Reserve synchronously before any async setup so overlapping
-            // initialize requests cannot all claim the same remaining slot.
-            pendingSessionInitializations += 1;
-            let reservationHeld = true;
-            releaseSessionReservation = () => {
-                if (reservationHeld) {
-                    pendingSessionInitializations -= 1;
-                    reservationHeld = false;
-                }
-            };
-
-            const eventStore = new InMemoryEventStore();
-            transport = new NodeStreamableHTTPServerTransport({
-                sessionIdGenerator: () => (crypto as any).randomUUID(),
-                eventStore, // Enable resumability
-                onsessioninitialized: (sessionId) => {
-                    // Store the transport by session ID when session is initialized
-                    releaseSessionReservation?.();
-                    console.log({ type: 'streamable_http_session_initialized', sessionId });
-                    transports[sessionId] = transport;
-                    sessionLastActivity[sessionId] = Date.now();
-                    res.setHeader('mcp-session-id', sessionId);
-                }
-            });
-
-            // Set up onclose handler to clean up transport when closed
-            transport.onclose = () => {
-                releaseSessionReservation?.();
-                const sid = transport.sessionId;
-                if (sid) {
-                    delete transports[sid];
-                    delete sessionLastActivity[sid];
-                    console.log({
-                        type: 'session_closed',
-                        sessionId: sid,
-                        reason: 'transport_onclose'
-                    });
-                }
-            };
-
-            // Connect the transport to the MCP server
-            const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
-            const server = getServer(context);
-            await server.connect(transport);
-            console.log({ type: 'connected_server_to_transport' });
-        } else {
-            console.log({ type: 'invalid_mcp_request' });
-            // Missing session ID and not an initialize request
-            res.status(400).json({
+        if (!isAllowedMcpOrigin(req.headers.origin)) {
+            console.warn({ type: 'mcp_origin_rejected' });
+            res.status(403).json({
                 jsonrpc: '2.0',
                 error: {
                     code: -32000,
-                    message: 'Bad Request: No valid session ID provided and not an initialize request',
+                    message: 'Forbidden: Origin not allowed',
                 },
                 id: getRequestId(req.body),
             });
             return;
         }
 
-        // Handle the request with the transport
-        await transport.handleRequest(req, res, req.body);
-        console.log({ type: 'transport_handled_request' });
-    } catch (error) {
-        console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
-        if (!res.headersSent) {
-            res.status(500).json({
-                jsonrpc: '2.0',
-                error: {
-                    code: -32603,
-                    message: 'Internal server error',
-                },
-                id: getRequestId(req.body),
-            });
-        }
-    } finally {
-        releaseSessionReservation?.();
-    }
-});
+        const authenticatedPrincipal = (req as AuthenticatedA2ARequest).mcpPrincipal;
+        const context = authenticatedPrincipal
+            ? createPolicyContext(res.locals.db, authenticatedPrincipal)
+            : (res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db));
+        const currentPrincipal = context.principal;
 
-export default router;
+        try {
+            // Check for existing session ID
+            const sessionId = req.headers['mcp-session-id'] as string | undefined;
+            let transport: NodeStreamableHTTPServerTransport;
+
+            if (sessionId) {
+                if (transports[sessionId]) {
+                    const expectedOwner = sessionPrincipals[sessionId];
+                    const currentOwner = resolvePrincipalOwner(currentPrincipal);
+                    if (expectedOwner !== undefined && expectedOwner !== currentOwner) {
+                        console.warn({ type: 'mcp_session_principal_mismatch', sessionId });
+                        res.status(403).json({
+                            jsonrpc: '2.0',
+                            error: {
+                                code: -32000,
+                                message: 'Forbidden: Session belongs to a different principal',
+                            },
+                            id: getRequestId(req.body),
+                        });
+                        return;
+                    }
+                    // Reuse existing transport (map is now single-type: only Streamable HTTP).
+                    transport = transports[sessionId];
+                    // Update last activity on every request
+                    sessionLastActivity[sessionId] = Date.now();
+                } else {
+                    console.log({ type: 'unknown_mcp_session', sessionId });
+                    // Session expired or unknown - Streamable HTTP spec requires 404 Not Found so client re-initializes
+                    res.status(404).json({
+                        jsonrpc: '2.0',
+                        error: {
+                            code: -32000,
+                            message: 'Session not found or expired',
+                        },
+                        id: getRequestId(req.body),
+                    });
+                    return;
+                }
+            } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
+                evictExpiredSessions();
+                const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
+                const activeAndPendingSessions = Object.keys(transports).length + pendingSessionInitializations;
+                if (activeAndPendingSessions >= maxSessions) {
+                    console.warn({ type: 'mcp_session_limit_reached', activeSessions: activeAndPendingSessions, maxSessions });
+                    res.status(503).json({
+                        jsonrpc: '2.0',
+                        error: {
+                            code: -32000,
+                            message: 'Service Unavailable: Maximum active MCP session limit reached',
+                        },
+                        id: getRequestId(req.body),
+                    });
+                    return;
+                }
+
+                // Reserve synchronously before any async setup so overlapping
+                // initialize requests cannot all claim the same remaining slot.
+                pendingSessionInitializations += 1;
+                let reservationHeld = true;
+                releaseSessionReservation = () => {
+                    if (reservationHeld) {
+                        pendingSessionInitializations -= 1;
+                        reservationHeld = false;
+                    }
+                };
+
+                const eventStore = new InMemoryEventStore();
+                transport = new NodeStreamableHTTPServerTransport({
+                    sessionIdGenerator: () => (crypto as any).randomUUID(),
+                    eventStore, // Enable resumability
+                    onsessioninitialized: (sessionId) => {
+                        // Store the transport by session ID when session is initialized
+                        releaseSessionReservation?.();
+                        console.log({ type: 'streamable_http_session_initialized', sessionId });
+                        transports[sessionId] = transport;
+                        sessionLastActivity[sessionId] = Date.now();
+                        sessionPrincipals[sessionId] = resolvePrincipalOwner(currentPrincipal);
+                        res.setHeader('mcp-session-id', sessionId);
+                    }
+                });
+
+                // Set up onclose handler to clean up transport when closed
+                transport.onclose = () => {
+                    releaseSessionReservation?.();
+                    const sid = transport.sessionId;
+                    if (sid) {
+                        delete transports[sid];
+                        delete sessionLastActivity[sid];
+                        delete sessionPrincipals[sid];
+                        console.log({
+                            type: 'session_closed',
+                            sessionId: sid,
+                            reason: 'transport_onclose'
+                        });
+                    }
+                };
+
+                // Connect the transport to the MCP server
+                const server = getServer(context);
+                await server.connect(transport);
+                console.log({ type: 'connected_server_to_transport' });
+            } else {
+                console.log({ type: 'invalid_mcp_request' });
+                // Missing session ID and not an initialize request
+                res.status(400).json({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Bad Request: No valid session ID provided and not an initialize request',
+                    },
+                    id: getRequestId(req.body),
+                });
+                return;
+            }
+
+            // Handle the request with the transport under this request's PolicyContext
+            // so tool/resource authorization always evaluates the current principal's scopes.
+            await mcpRequestContextStorage.run(context, () => transport.handleRequest(req, res, req.body));
+            console.log({ type: 'transport_handled_request' });
+        } catch (error) {
+            console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
+            if (!res.headersSent) {
+                res.status(500).json({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32603,
+                        message: 'Internal server error',
+                    },
+                    id: getRequestId(req.body),
+                });
+            }
+        } finally {
+            releaseSessionReservation?.();
+        }
+    });
+
+    return router;
+}
+
+export default createMcpRouter();
