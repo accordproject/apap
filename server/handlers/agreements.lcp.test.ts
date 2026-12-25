@@ -78,6 +78,7 @@ describe('GET /agreements/:id/terms', () => {
         const res = await request(app).get('/agreements/not-a-number/terms');
         expect(res.status).toBe(400);
         expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
+        expect(res.headers['access-control-allow-origin']).toBe('*');
         expect(mockedGetAgreementTerms).not.toHaveBeenCalled();
     });
 
@@ -87,6 +88,7 @@ describe('GET /agreements/:id/terms', () => {
         const res = await request(app).get('/agreements/999/terms');
         expect(res.status).toBe(404);
         expect(res.body.error.code).toBe('AGREEMENT_NOT_FOUND');
+        expect(res.headers['access-control-allow-origin']).toBe('*');
     });
 });
 
@@ -224,6 +226,15 @@ describe('GET /agreements/:id/legal-context', () => {
         const app = buildApp({});
         const res = await request(app).get('/agreements/404/legal-context');
         expect(res.status).toBe(404);
+        expect(res.headers['access-control-allow-origin']).toBe('*');
+    });
+
+    it('rejects a non-numeric id with 400 and CORS', async () => {
+        const app = buildApp({});
+        const res = await request(app).get('/agreements/not-a-number/legal-context');
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
+        expect(res.headers['access-control-allow-origin']).toBe('*');
     });
 });
 
