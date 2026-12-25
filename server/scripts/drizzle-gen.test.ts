@@ -128,6 +128,45 @@ describe('scripts/drizzle-gen', () => {
         expect(generated).toContain('   readings: doublePrecision().array().notNull(),\n');
     });
 
+    it('imports bigint and generates bigint({ mode: "bigint" }) for Concerto Long fields', async () => {
+        const generated = await generateDrizzleSchema([
+            'namespace org.example.counter@1.0.0',
+            '@resource',
+            'concept Counter identified by uri {',
+            '    o String uri',
+            '    o Long total',
+            '    o Long[] checkpoints optional',
+            '}',
+        ].join('\n'), { updateExternalModels: false });
+
+        expect(generated).toContain('    bigint,\n');
+        expect(generated).toContain("   total: bigint({ mode: 'bigint' }).notNull(),\n");
+        expect(generated).toContain("   checkpoints: bigint({ mode: 'bigint' }).array(),\n");
+    });
+
+    it('maps custom Concerto scalars to their underlying primitive types while keeping JSON as json()', async () => {
+        const generated = await generateDrizzleSchema([
+            'namespace org.example.scalars@1.0.0',
+            'scalar Email extends String',
+            'scalar Quantity extends Long',
+            'scalar Rate extends Double',
+            'scalar JSON extends String',
+            '@resource',
+            'concept Order identified by uri {',
+            '    o String uri',
+            '    o Email customerEmail',
+            '    o Quantity units',
+            '    o Rate discount optional',
+            '    o JSON payload',
+            '}',
+        ].join('\n'), { updateExternalModels: false });
+
+        expect(generated).toContain('   customerEmail: text().notNull(),\n');
+        expect(generated).toContain("   units: bigint({ mode: 'bigint' }).notNull(),\n");
+        expect(generated).toContain('   discount: doublePrecision(),\n');
+        expect(generated).toContain('   payload: json().notNull(),\n');
+    });
+
     it('matches committed server/db/schema.ts byte-for-byte (drift guard)', async () => {
         const updateExternalSpy = jest
             .spyOn(ModelManager.prototype, 'updateExternalModels')
