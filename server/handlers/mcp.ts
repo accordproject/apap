@@ -1,3 +1,4 @@
+import { localHttpOrigin } from '../config';
 import express, { Request, Response } from 'express';
 import {
     McpServer,
@@ -6,6 +7,7 @@ import {
     ProtocolError,
     INTERNAL_ERROR,
     INVALID_PARAMS,
+    INVALID_REQUEST,
     type CallToolResult,
     type Resource,
     type ReadResourceResult,
@@ -14,7 +16,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { z } from 'zod';
 import * as crypto from "crypto";
 import { InMemoryEventStore } from './inmemoryeventstore';
-import { Agreement, MODEL, Template } from '../db/schema';
+import { MODEL } from '../db/schema';
 import {
     ServiceError,
     TemplateNotFoundError,
@@ -26,9 +28,9 @@ import {
     InvalidPayloadError,
 } from '../services/errors';
 import { parseIntegerId } from './crud';
-import { listTemplates, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
+import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
 import {
-    listAgreements,
+    listAgreementsWithHasMore,
     listAgreementsForDiscovery,
     getAgreementById,
     convertAgreement,
@@ -36,10 +38,10 @@ import {
 } from '../services/agreementService';
 import type { PolicyContext } from '../services/policy';
 import { authorize, createLegacyPolicyContext } from '../services/policy';
+import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
 
 const HOST = process.env.HOST || 'localhost';
-const PORT = parseInt(process.env.PORT || '9000', 10);
-const API_BASE_URL = process.env.API_BASE_URL || `http://${HOST}:${PORT}`
+const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, process.env.PORT);
 
 // Get API authorization header from environment variable (optional)
 const API_AUTH_HEADER = process.env.APAP_API_AUTH_HEADER;
@@ -91,101 +93,6 @@ export const SERVER_INSTRUCTIONS = [
 // filesystem access is needed at runtime and no build-time file copy is
 // required to serve the `apap://schema/protocol.cto` resource.
 export const PROTOCOL_CTO = Buffer.from(MODEL, 'base64').toString('utf-8');
-
-type AgreementRow = typeof Agreement.$inferSelect;
-type TemplateRow = typeof Template.$inferSelect;
-
-/**
- * Converts a JSON value into a Concerto JSON scalar (which extends String).
- * If the value is already a string, it is returned directly to avoid double-encoding.
- * Otherwise, it is stringified with JSON.stringify.
- */
-export function toJsonScalar(value: unknown): string {
-    if (typeof value === 'string') {
-        return value;
-    }
-    return JSON.stringify(value ?? {});
-}
-
-/**
- * Converts an Agreement database row into a model-valid Concerto Agreement representation.
- * Omits database-only fields (`id`, `templateHash`) and omits null/undefined optional fields.
- * Encodes `data` (and optional `state`) as Concerto JSON scalars (String).
- */
-export function agreementToConcerto(row: AgreementRow): Record<string, unknown> {
-    const payload: Record<string, unknown> = {
-        $class: 'org.accordproject.protocol@1.0.0.Agreement',
-        $identifier: row.uri,
-        uri: row.uri,
-        data: toJsonScalar(row.data),
-        template: row.template,
-        agreementStatus: row.agreementStatus,
-    };
-
-    if (row.state !== null && row.state !== undefined) {
-        payload.state = toJsonScalar(row.state);
-    }
-    if (row.agreementParties !== null && row.agreementParties !== undefined) {
-        payload.agreementParties = row.agreementParties;
-    }
-    if (row.signatures !== null && row.signatures !== undefined) {
-        payload.signatures = row.signatures;
-    }
-    if (row.historyEntries !== null && row.historyEntries !== undefined) {
-        payload.historyEntries = row.historyEntries;
-    }
-    if (row.attachments !== null && row.attachments !== undefined) {
-        payload.attachments = row.attachments;
-    }
-    if (row.references !== null && row.references !== undefined) {
-        payload.references = row.references;
-    }
-    if (row.metadata !== null && row.metadata !== undefined) {
-        payload.metadata = row.metadata;
-    }
-
-    return payload;
-}
-
-/**
- * Converts a Template database row into a model-valid Concerto Template representation.
- * Omits database-only fields (`id`, `hash`) and omits null/undefined optional fields.
- * Encodes optional `sampleRequest` as a Concerto JSON scalar (String).
- */
-export function templateToConcerto(row: TemplateRow): Record<string, unknown> {
-    const payload: Record<string, unknown> = {
-        $class: 'org.accordproject.protocol@1.0.0.Template',
-        $identifier: row.uri,
-        uri: row.uri,
-        author: row.author,
-        version: row.version,
-        license: row.license,
-        metadata: row.metadata,
-        templateModel: row.templateModel,
-        text: row.text,
-    };
-
-    if (row.displayName !== null && row.displayName !== undefined) {
-        payload.displayName = row.displayName;
-    }
-    if (row.description !== null && row.description !== undefined) {
-        payload.description = row.description;
-    }
-    if (row.keywords !== null && row.keywords !== undefined) {
-        payload.keywords = row.keywords;
-    }
-    if (row.logo !== null && row.logo !== undefined) {
-        payload.logo = row.logo;
-    }
-    if (row.logic !== null && row.logic !== undefined) {
-        payload.logic = row.logic;
-    }
-    if (row.sampleRequest !== null && row.sampleRequest !== undefined) {
-        payload.sampleRequest = toJsonScalar(row.sampleRequest);
-    }
-
-    return payload;
-}
 
 /**
  * @param url The APAP REST endpoint to call.
@@ -265,14 +172,38 @@ export function serviceErrorToCallToolResult(error: ServiceError): CallToolResul
  * @details Resource handlers do not have a `CallToolResult { isError }` channel, but the
  * SDK ships `ProtocolError` with a numeric JSON-RPC error code and a structured `data` field.
  * Under SDK 2.0 the old `McpError` / `ErrorCode` monolith was split into a `ProtocolError`
- * class hierarchy plus numeric code constants (`INVALID_PARAMS`, `INTERNAL_ERROR`, ...);
- * `ProtocolError`'s `(code, message, data)` constructor is the direct replacement for the
- * removed `new McpError(code, message, data)` shape. Not-found-style cases still map to
- * `InvalidParams` so the client sees an actionable code without us inventing an SDK string.
+ * class hierarchy plus numeric code constants (`INVALID_PARAMS`, `INVALID_REQUEST`,
+ * `INTERNAL_ERROR`, ...); `ProtocolError`'s `(code, message, data)` constructor is the direct
+ * replacement for the removed `new McpError(code, message, data)` shape. Validation and
+ * not-found errors (`400`/`404`) map to `INVALID_PARAMS`, other `4xx` client/authorization
+ * errors (such as `403` `INSUFFICIENT_SCOPE`) map to `INVALID_REQUEST`, and `5xx` faults map
+ * to `INTERNAL_ERROR`.
  */
 export function serviceErrorToResourceError(error: ServiceError): ProtocolError {
-    const code = error.statusCode === 400 || error.statusCode === 404 ? INVALID_PARAMS : INTERNAL_ERROR;
+    let code: number;
+    if (error.statusCode === 400 || error.statusCode === 404) {
+        code = INVALID_PARAMS;
+    } else if (error.statusCode >= 400 && error.statusCode < 500) {
+        code = INVALID_REQUEST;
+    } else {
+        code = INTERNAL_ERROR;
+    }
     return new ProtocolError(code, error.message, error.toJSON());
+}
+
+/**
+ * Translates any `ServiceError` thrown inside an MCP resource callback into a
+ * `ProtocolError` while letting protocol and unexpected errors pass through.
+ */
+async function withResourceError<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+        return await fn();
+    } catch (err) {
+        if (err instanceof ServiceError) {
+            throw serviceErrorToResourceError(err);
+        }
+        throw err;
+    }
 }
 
 /**
@@ -290,7 +221,7 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
     if (id === undefined) {
         throw serviceErrorToResourceError(new InvalidIdentifierError('Agreement', agreementId));
     }
-    try {
+    return withResourceError(async () => {
         const agreement = await getAgreementById(context, id);
         console.log({ type: 'fetched_agreement_success', agreementId });
         return {
@@ -301,12 +232,7 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
                 ...CACHE_HINTS.agreementItem,
             }]
         };
-    } catch (err) {
-        if (err instanceof ServiceError) {
-            throw serviceErrorToResourceError(err);
-        }
-        throw err;
-    }
+    });
 }
 
 /**
@@ -315,40 +241,33 @@ async function getAgreement(context: PolicyContext, uri: string, variables: { ag
  * @details Loads the template collection from the local REST API and maps each
  * database row into an MCP `contents` entry with an `apap://templates/{id}` URI.
  */
-// Direct service call, no HTTP loop. This is the slice-1 payoff: a bug fix in
-// `templateService.listTemplates` now propagates to both the MCP resource
-// callback and any future REST caller without going through Express.
+// Direct service call, no HTTP loop. `listTemplatesWithHasMore` shares the
+// internal `queryTemplates` helper with `listTemplates` (used by A2A), so
+// fixes to authorization, clamping, or ordering propagate to both callers.
 //
 // Optional `opts` carries the paged-URI query variables (`{?limit,offset}`)
 // per RFC 6570 form-style expansion. The service clamps to [1, 100] internally
 // so we never double-clamp here; `undefined` values fall back to the same
 // full-page default the bare `apap://templates` URI uses (limit=100, offset=0).
 //
-// `_meta.hasMore` closes #244: a client paging `apap://templates{?limit,offset}`
-// otherwise has to probe an extra page to discover the collection ends. The
-// service clamps `limit` to [1, 100] identically to the effectiveLimit computed
-// here, so `rows.length === effectiveLimit` is a sound "page filled" signal.
-// ponytail: heuristic. A total that is an exact multiple of the effective
-// limit still costs the client one probe (rows.length === limit and hasMore
-// reports true; the next page returns 0 rows and hasMore false). Upgrade path:
-// fetch `limit + 1` inside the service and drop the peek, at the cost of one
-// extra row's bytes per read. Deferred here to match Satvik's "no extra query"
-// scoping in #244; upgrade if the boundary case surfaces in real traffic.
+// `_meta.hasMore` uses a `limit + 1` lookahead query in the service layer so
+// exact-multiple page sizes accurately report `hasMore: false` without forcing
+// the client to issue an extra empty probe.
 async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
-    console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
-    const templates = await listTemplates(context, opts);
-    const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const hasMore = templates.length === effectiveLimit;
-    console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
-    return {
-        _meta: { hasMore },
-        contents: templates.map((t) => ({
-            uri: `apap://templates/${t.id}`,
-            mimeType: "application/json",
-            text: JSON.stringify(templateToConcerto(t)),
-            ...CACHE_HINTS.templateList,
-        })),
-    };
+    return withResourceError(async () => {
+        console.log({ type: 'get_templates_requested', uri: uri.toString(), ...opts });
+        const { items: templates, hasMore, nextOffset } = await listTemplatesWithHasMore(context, opts);
+        console.log({ type: 'fetched_templates_success', count: templates.length, hasMore });
+        return {
+            _meta: { hasMore, ...(nextOffset === undefined ? {} : { nextOffset }) },
+            contents: templates.map((t) => ({
+                uri: `apap://templates/${t.id}`,
+                mimeType: "application/json",
+                text: JSON.stringify(templateToConcerto(t)),
+                ...CACHE_HINTS.templateList,
+            })),
+        };
+    });
 }
 
 /**
@@ -358,33 +277,31 @@ async function getTemplates(context: PolicyContext, uri: URL, opts: { limit?: nu
  * each item into the MCP resource format expected by agreement resources.
  */
 async function getAgreements(context: PolicyContext, uri: URL, opts: { limit?: number; offset?: number } = {}) {
-    console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
-    const agreements = await listAgreements(context, opts);
-    // `_meta.hasMore` closes #244; see getTemplates above for the heuristic
-    // and its upgrade path.
-    const effectiveLimit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const hasMore = agreements.length === effectiveLimit;
-    console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
-    return {
-        _meta: { hasMore },
-        // FIX for issue #128: The previous version spread the full agreement object
-        // (...a) after setting the uri field. Because the Agreement row from the
-        // database carries its own `uri` property (e.g. "resource:org.accordproject..."),
-        // the spread overwrote the MCP resource URI ("apap://agreements/{id}") with the
-        // agreement's data URI. MCP clients then failed to resolve the resource because
-        // they tried to use the wrong URI scheme.
-        //
-        // The ReadResourceResult `contents` array only needs { uri, mimeType, text },
-        // so spreading the entire row object onto it was also polluting the content
-        // with unrelated database fields. The agreement payload is already serialized
-        // inside the `text` property as JSON, which is where MCP clients read it from.
-        contents: agreements.map((a) => ({
-            mimeType: "application/json",
-            text: JSON.stringify(agreementToConcerto(a)),
-            uri: `apap://agreements/${a.id}`,
-            ...CACHE_HINTS.agreementList,
-        })),
-    };
+    return withResourceError(async () => {
+        console.log({ type: 'get_agreements_requested', uri: uri.toString(), ...opts });
+        const { items: agreements, hasMore, nextOffset } = await listAgreementsWithHasMore(context, opts);
+        console.log({ type: 'fetched_agreements_success', count: agreements.length, hasMore });
+        return {
+            _meta: { hasMore, ...(nextOffset === undefined ? {} : { nextOffset }) },
+            // FIX for issue #128: The previous version spread the full agreement object
+            // (...a) after setting the uri field. Because the Agreement row from the
+            // database carries its own `uri` property (e.g. "resource:org.accordproject..."),
+            // the spread overwrote the MCP resource URI ("apap://agreements/{id}") with the
+            // agreement's data URI. MCP clients then failed to resolve the resource because
+            // they tried to use the wrong URI scheme.
+            //
+            // The ReadResourceResult `contents` array only needs { uri, mimeType, text },
+            // so spreading the entire row object onto it was also polluting the content
+            // with unrelated database fields. The agreement payload is already serialized
+            // inside the `text` property as JSON, which is where MCP clients read it from.
+            contents: agreements.map((a) => ({
+                mimeType: "application/json",
+                text: JSON.stringify(agreementToConcerto(a)),
+                uri: `apap://agreements/${a.id}`,
+                ...CACHE_HINTS.agreementList,
+            })),
+        };
+    });
 }
 
 const DISCOVERY_METADATA = { mimeType: 'application/json' };
@@ -412,54 +329,56 @@ function parseDiscoveryCursor(cursor: string | undefined) {
 }
 
 async function listResourcesForDiscovery(context: PolicyContext, cursor: string | undefined) {
-    const { agreementId, templateId } = parseDiscoveryCursor(cursor);
-    const resources: Resource[] = cursor === undefined
-        ? [SCHEMA_RESOURCE, TEMPLATES_RESOURCE, AGREEMENTS_RESOURCE]
-        : [];
+    return withResourceError(async () => {
+        const { agreementId, templateId } = parseDiscoveryCursor(cursor);
+        const resources: Resource[] = cursor === undefined
+            ? [SCHEMA_RESOURCE, TEMPLATES_RESOURCE, AGREEMENTS_RESOURCE]
+            : [];
 
-    // Preserve both collection authorization checks on every request, even
-    // when the cursor lets us skip querying an exhausted collection.
-    let nextAgreementId: number | undefined;
-    if (agreementId === null) {
-        await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    } else {
-        const agreements = await listAgreementsForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, agreementId);
-        for (const agreement of agreements.slice(0, DISCOVERY_PAGE_SIZE)) {
-            resources.push({
-                name: `agreement-${agreement.id}`,
-                uri: `apap://agreements/${agreement.id}`,
-                mimeType: DISCOVERY_METADATA.mimeType,
-            });
+        // Preserve both collection authorization checks on every request, even
+        // when the cursor lets us skip querying an exhausted collection.
+        let nextAgreementId: number | undefined;
+        if (agreementId === null) {
+            await authorize(context, 'agreements:list', { type: 'agreement-collection' });
+        } else {
+            const agreements = await listAgreementsForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, agreementId);
+            for (const agreement of agreements.slice(0, DISCOVERY_PAGE_SIZE)) {
+                resources.push({
+                    name: `agreement-${agreement.id}`,
+                    uri: `apap://agreements/${agreement.id}`,
+                    mimeType: DISCOVERY_METADATA.mimeType,
+                });
+            }
+            if (agreements.length > DISCOVERY_PAGE_SIZE) {
+                nextAgreementId = agreements[DISCOVERY_PAGE_SIZE - 1].id;
+            }
         }
-        if (agreements.length > DISCOVERY_PAGE_SIZE) {
-            nextAgreementId = agreements[DISCOVERY_PAGE_SIZE - 1].id;
-        }
-    }
 
-    // Keyset pagination reads live data. Deleting earlier rows cannot shift
-    // later rows. A fresh walk picks up inserts behind a cursor or in an
-    // exhausted collection.
-    let nextTemplateId: number | undefined;
-    if (templateId === null) {
-        await authorize(context, 'templates:list', { type: 'template-collection' });
-    } else {
-        const templates = await listTemplatesForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, templateId);
-        for (const template of templates.slice(0, DISCOVERY_PAGE_SIZE)) {
-            resources.push({
-                name: `template-${template.id}`,
-                uri: `apap://templates/${template.id}`,
-                mimeType: DISCOVERY_METADATA.mimeType,
-                ...(template.description == null ? {} : { description: template.description }),
-            });
+        // Keyset pagination reads live data. Deleting earlier rows cannot shift
+        // later rows. A fresh walk picks up inserts behind a cursor or in an
+        // exhausted collection.
+        let nextTemplateId: number | undefined;
+        if (templateId === null) {
+            await authorize(context, 'templates:list', { type: 'template-collection' });
+        } else {
+            const templates = await listTemplatesForDiscovery(context, DISCOVERY_PAGE_SIZE + 1, templateId);
+            for (const template of templates.slice(0, DISCOVERY_PAGE_SIZE)) {
+                resources.push({
+                    name: `template-${template.id}`,
+                    uri: `apap://templates/${template.id}`,
+                    mimeType: DISCOVERY_METADATA.mimeType,
+                    ...(template.description == null ? {} : { description: template.description }),
+                });
+            }
+            if (templates.length > DISCOVERY_PAGE_SIZE) {
+                nextTemplateId = templates[DISCOVERY_PAGE_SIZE - 1].id;
+            }
         }
-        if (templates.length > DISCOVERY_PAGE_SIZE) {
-            nextTemplateId = templates[DISCOVERY_PAGE_SIZE - 1].id;
+        if (nextAgreementId !== undefined || nextTemplateId !== undefined) {
+            return { resources, nextCursor: `v1:${nextAgreementId ?? '-'}:${nextTemplateId ?? '-'}` };
         }
-    }
-    if (nextAgreementId !== undefined || nextTemplateId !== undefined) {
-        return { resources, nextCursor: `v1:${nextAgreementId ?? '-'}:${nextTemplateId ?? '-'}` };
-    }
-    return { resources };
+        return { resources };
+    });
 }
 
 /**
@@ -567,7 +486,7 @@ export const getServer = (context: PolicyContext) => {
             if (id === undefined) {
                 throw serviceErrorToResourceError(new InvalidIdentifierError('Template', templateId));
             }
-            try {
+            return withResourceError(async () => {
                 const template = await getTemplateById(context, id);
                 return {
                     contents: [{
@@ -577,12 +496,7 @@ export const getServer = (context: PolicyContext) => {
                         ...CACHE_HINTS.templateItem,
                     }]
                 };
-            } catch (err) {
-                if (err instanceof ServiceError) {
-                    throw serviceErrorToResourceError(err);
-                }
-                throw err;
-            }
+            });
         }
     );
 
@@ -599,6 +513,12 @@ export const getServer = (context: PolicyContext) => {
             // distinct types. Runtime is fine (SDK accepts any zod raw shape). Upgrade
             // project zod to v4 as a follow-up to remove the cast.
             inputSchema: { agreementId: z.string(), format: z.enum(['html', 'markdown']) } as any,
+            annotations: {
+                readOnlyHint: true,
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: false,
+            },
         },
         async ({ agreementId, format }: { agreementId: string; format: 'html' | 'markdown' }): Promise<CallToolResult> => {
             const id = parseIntegerId(agreementId);
@@ -623,22 +543,38 @@ export const getServer = (context: PolicyContext) => {
     server.registerTool(
         "trigger-agreement",
         {
-            description: `Sends JSON data (as a string) to an existing agreement, evaluating the logic of the agreement against the input data.
+            description: `Sends a JSON request object (or JSON string) to an existing agreement, evaluating the logic of the agreement against the input data.
 The schema for the JSON object must be one of the transaction types which extend 'Request' defined in the model for the agreement's template.
 Refer to the agreement's template model to determine which fields are required or optional.`,
-            inputSchema: { agreementId: z.string(), payload: z.string() } as any,
+            inputSchema: {
+                agreementId: z.string(),
+                payload: z.union([z.record(z.string(), z.unknown()), z.string()]),
+            } as any,
+            annotations: {
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: false,
+            },
         },
-        async ({ agreementId, payload }: { agreementId: string; payload: string }): Promise<CallToolResult> => {
+        async ({ agreementId, payload }: { agreementId: string; payload: Record<string, unknown> | string }): Promise<CallToolResult> => {
             const id = parseIntegerId(agreementId);
             if (id === undefined) {
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
             }
-            let parsedPayload: unknown;
-            try {
-                parsedPayload = JSON.parse(payload);
-            } catch {
+            let parsedPayload: unknown = payload;
+            if (typeof payload === 'string') {
+                try {
+                    parsedPayload = JSON.parse(payload);
+                } catch {
+                    return serviceErrorToCallToolResult(
+                        new InvalidPayloadError('Payload must be valid JSON', { agreementId }),
+                    );
+                }
+            }
+            if (typeof parsedPayload !== 'object' || parsedPayload === null || Array.isArray(parsedPayload)) {
                 return serviceErrorToCallToolResult(
-                    new InvalidPayloadError('Payload must be valid JSON', { agreementId }),
+                    new InvalidPayloadError('Payload must be a JSON object', { agreementId }),
                 );
             }
             try {
@@ -738,20 +674,59 @@ Refer to the agreement's template model to determine which fields are required o
 // Exported for testing purposes.
 // SDK 2.0 dropped `SSEServerTransport`; the map now only holds Streamable HTTP
 // transports (single-type record, no union).
-export const transports: Record<string, NodeStreamableHTTPServerTransport> = {};
+export const transports: Record<string, NodeStreamableHTTPServerTransport> = Object.create(null);
 
-export const sessionLastActivity: Record<string, number> = {};
+export const sessionLastActivity: Record<string, number> = Object.create(null);
 
-const parseEnvMs = (val: string | undefined, defaultValue: number): number => {
-    if (val === undefined || val === '') return defaultValue;
-    const parsed = parseInt(val, 10);
-    return isNaN(parsed) ? defaultValue : parsed;
+// Initializations reserve capacity before the transport is added to `transports`.
+// This closes the race where concurrent requests all pass the active-session check.
+let pendingSessionInitializations = 0;
+
+const MAX_TIMEOUT_MS = 2147483647; // Node.js max 32-bit signed integer for timers
+
+export const parseEnvMs = (val: string | undefined, defaultValue: number): number => {
+    if (val === undefined || val.trim() === '') return defaultValue;
+    const parsed = Number(val);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_TIMEOUT_MS) {
+        throw new Error(`MCP timeout configuration must be a positive integer no greater than ${MAX_TIMEOUT_MS}.`);
+    }
+    return parsed;
 };
 
 const SESSION_TIMEOUT_MS = parseEnvMs(process.env.SESSION_TIMEOUT_MS, 30 * 60 * 1000); // 30 minutes
 const CLEANUP_INTERVAL_MS = parseEnvMs(process.env.CLEANUP_INTERVAL_MS, 5 * 60 * 1000); // 5 minutes
+export const DEFAULT_MAX_MCP_SESSIONS = 1000;
+export const MAX_MCP_SESSIONS = parseEnvMs(process.env.MCP_MAX_SESSIONS, DEFAULT_MAX_MCP_SESSIONS);
 
 export let sessionCleanupInterval: NodeJS.Timeout | undefined;
+
+/**
+ * Evicts idle MCP sessions whose last activity exceeded `SESSION_TIMEOUT_MS`.
+ */
+export function evictExpiredSessions(now: number = Date.now()): void {
+    for (const sessionId of Object.keys(transports)) {
+        const lastActivity = sessionLastActivity[sessionId];
+        if (lastActivity &&
+            now - lastActivity > SESSION_TIMEOUT_MS) {
+            console.log({
+                type: 'session_cleanup',
+                sessionId,
+                idleMs: now - lastActivity,
+                reason: 'idle_timeout'
+            });
+            const transport = transports[sessionId];
+            if (transport) {
+                try {
+                    transport.close?.();
+                } catch (err) {
+                    console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
+                }
+            }
+            delete transports[sessionId];
+            delete sessionLastActivity[sessionId];
+        }
+    }
+}
 
 /**
  * Starts the periodic cleanup of idle sessions.
@@ -763,33 +738,69 @@ export function startSessionCleanup(): void {
         clearInterval(sessionCleanupInterval);
     }
     sessionCleanupInterval = setInterval(() => {
-        const now = Date.now();
-        for (const sessionId of Object.keys(transports)) {
-            const lastActivity = sessionLastActivity[sessionId];
-            if (lastActivity &&
-                now - lastActivity > SESSION_TIMEOUT_MS) {
-                console.log({
-                    type: 'session_cleanup',
-                    sessionId,
-                    idleMs: now - lastActivity,
-                    reason: 'idle_timeout'
-                });
-                const transport = transports[sessionId];
-                if (transport) {
-                    try {
-                        transport.close?.();
-                    } catch (err) {
-                        console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
-                    }
-                }
-                delete transports[sessionId];
-                delete sessionLastActivity[sessionId];
-            }
-        }
+        evictExpiredSessions();
     }, CLEANUP_INTERVAL_MS);
 
     // Prevent interval from blocking process exit
     sessionCleanupInterval.unref();
+}
+
+const LOCAL_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Validates the HTTP `Origin` header for MCP Streamable HTTP requests to prevent
+ * DNS rebinding attacks (per MCP Streamable HTTP 2025-03-26 Security Warning).
+ *
+ * Non-browser MCP clients (Claude Desktop, Cursor, CLI, tests) omit `Origin` and
+ * are allowed. When present, `Origin` must be an `http:`/`https:` origin without
+ * credentials targeting a local loopback host or an entry in `MCP_ALLOWED_ORIGINS`.
+ */
+export function isAllowedMcpOrigin(
+    originHeader: string | string[] | undefined,
+    allowedOriginsEnv: string | undefined = process.env.MCP_ALLOWED_ORIGINS,
+): boolean {
+    if (originHeader === undefined) {
+        return true;
+    }
+    if (typeof originHeader !== 'string' || originHeader.trim() === '') {
+        return false;
+    }
+
+    let parsed: URL;
+    try {
+        parsed = new URL(originHeader);
+    } catch {
+        return false;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return false;
+    }
+    if (parsed.username || parsed.password) {
+        return false;
+    }
+
+    if (LOCAL_LOOPBACK_HOSTS.has(parsed.hostname)) {
+        return true;
+    }
+
+    if (allowedOriginsEnv) {
+        const configured = allowedOriginsEnv
+            .split(',')
+            .map((entry) => entry.trim())
+            .filter(Boolean);
+        for (const entry of configured) {
+            try {
+                if (new URL(entry).origin === parsed.origin) {
+                    return true;
+                }
+            } catch {
+                // Ignore malformed configured origin entries
+            }
+        }
+    }
+
+    return false;
 }
 
 //=============================================================================
@@ -825,8 +836,22 @@ const router = express.Router();
  * a new transport during MCP initialization requests, and rejects invalid session usage.
  */
 router.all('/mcp', async (req: Request, res: Response) => {
+    let releaseSessionReservation: (() => void) | undefined;
     // Structured log without PII
     console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
+
+    if (!isAllowedMcpOrigin(req.headers.origin)) {
+        console.warn({ type: 'mcp_origin_rejected' });
+        res.status(403).json({
+            jsonrpc: '2.0',
+            error: {
+                code: -32000,
+                message: 'Forbidden: Origin not allowed',
+            },
+            id: getRequestId(req.body),
+        });
+        return;
+    }
 
     try {
         // Check for existing session ID
@@ -853,12 +878,40 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 return;
             }
         } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
+            evictExpiredSessions();
+            const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
+            const activeAndPendingSessions = Object.keys(transports).length + pendingSessionInitializations;
+            if (activeAndPendingSessions >= maxSessions) {
+                console.warn({ type: 'mcp_session_limit_reached', activeSessions: activeAndPendingSessions, maxSessions });
+                res.status(503).json({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Service Unavailable: Maximum active MCP session limit reached',
+                    },
+                    id: getRequestId(req.body),
+                });
+                return;
+            }
+
+            // Reserve synchronously before any async setup so overlapping
+            // initialize requests cannot all claim the same remaining slot.
+            pendingSessionInitializations += 1;
+            let reservationHeld = true;
+            releaseSessionReservation = () => {
+                if (reservationHeld) {
+                    pendingSessionInitializations -= 1;
+                    reservationHeld = false;
+                }
+            };
+
             const eventStore = new InMemoryEventStore();
             transport = new NodeStreamableHTTPServerTransport({
                 sessionIdGenerator: () => (crypto as any).randomUUID(),
                 eventStore, // Enable resumability
                 onsessioninitialized: (sessionId) => {
                     // Store the transport by session ID when session is initialized
+                    releaseSessionReservation?.();
                     console.log({ type: 'streamable_http_session_initialized', sessionId });
                     transports[sessionId] = transport;
                     sessionLastActivity[sessionId] = Date.now();
@@ -868,6 +921,7 @@ router.all('/mcp', async (req: Request, res: Response) => {
 
             // Set up onclose handler to clean up transport when closed
             transport.onclose = () => {
+                releaseSessionReservation?.();
                 const sid = transport.sessionId;
                 if (sid) {
                     delete transports[sid];
@@ -914,6 +968,8 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 id: getRequestId(req.body),
             });
         }
+    } finally {
+        releaseSessionReservation?.();
     }
 });
 

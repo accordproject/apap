@@ -22,6 +22,20 @@ jest.mock('./inmemoryeventstore', () => {
     };
 });
 
+jest.mock('./templatebuilder', () => {
+    const actual = jest.requireActual('./templatebuilder') as any;
+    return {
+        ...actual,
+        templateFromDatabase: jest.fn(),
+    };
+});
+
+import fs from 'fs';
+import path from 'path';
+import AdmZip from 'adm-zip';
+import { Template as ApTemplate } from '@accordproject/cicero-core';
+import * as templateBuilder from './templatebuilder';
+
 import mcpRouter, {
     getServer,
     serviceErrorToCallToolResult,
@@ -29,18 +43,23 @@ import mcpRouter, {
     buildApiErrorMessage,
     pageOpts,
     getRequestId,
+    parseEnvMs,
     PROTOCOL_CTO,
     SERVER_INSTRUCTIONS,
     CACHE_HINTS,
+    transports,
+    sessionLastActivity,
+    isAllowedMcpOrigin,
+    evictExpiredSessions,
+} from './mcp';
+import {
     agreementToConcerto,
     templateToConcerto,
     toJsonScalar,
-    transports,
-    sessionLastActivity,
-} from './mcp';
+} from './concertoSerialization';
 import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
-import { ProtocolError, ProtocolErrorCode, InMemoryTransport } from '@modelcontextprotocol/server';
+import { ProtocolError, ProtocolErrorCode, InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
 import { validateAgreementBody } from '../services/agreementService';
 import {
     AgreementConversionError,
@@ -54,12 +73,39 @@ import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { createLegacyPolicyContext, registerAuthorizationPolicy } from '../services/policy';
 
+const mockedTemplateBuilder = templateBuilder as jest.Mocked<typeof templateBuilder>;
+
+async function createLateDeliveryTemplate(): Promise<ApTemplate> {
+    const templatePath = path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript');
+    const zip = new AdmZip();
+    const packageJson = JSON.parse(fs.readFileSync(path.join(templatePath, 'package.json'), 'utf8'));
+    zip.addFile('package.json', Buffer.from(JSON.stringify(packageJson), 'utf8'));
+    const grammarText = fs.readFileSync(path.join(templatePath, 'text/grammar.tem.md'), 'utf8');
+    zip.addFile('text/grammar.tem.md', Buffer.from(grammarText, 'utf8'));
+    const modelFiles = fs.readdirSync(path.join(templatePath, 'model'));
+    modelFiles.forEach(file => {
+        const modelContent = fs.readFileSync(path.join(templatePath, 'model', file), 'utf8');
+        zip.addFile(`model/${file}`, Buffer.from(modelContent, 'utf8'));
+    });
+    const logicPath = path.join(templatePath, 'logic');
+    if (fs.existsSync(logicPath)) {
+        const logicFiles = fs.readdirSync(logicPath).filter(f => f.endsWith('.ts') || f.endsWith('.js'));
+        logicFiles.forEach(file => {
+            const logicContent = fs.readFileSync(path.join(logicPath, file), 'utf8');
+            zip.addFile(`logic/${file}`, Buffer.from(logicContent, 'utf8'));
+        });
+    }
+    const buffer = zip.toBuffer();
+    return await ApTemplate.fromArchive(buffer);
+}
+
 function createMockDb() {
     const mock: any = {
         _returnValue: [] as any[],
         select: jest.fn().mockReturnThis(),
         from: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
+        for: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         limit: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
@@ -71,6 +117,10 @@ function createMockDb() {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
         delete: jest.fn().mockReturnThis(),
+        // triggerAgreement wraps init + trigger + state-write in a transaction
+        // and re-reads the agreement FOR UPDATE under it. Hand the callback the
+        // same mock so it behaves as its own transaction handle.
+        transaction: jest.fn(function (this: any, cb: any) { return cb(this); }),
     };
     mock.then = function (onFulfilled: any, onRejected: any) {
         return Promise.resolve(this._returnValue).then(onFulfilled, onRejected);
@@ -98,12 +148,17 @@ function createDiscoveryDb(agreementCount: number, templateCount: number) {
         text: { templateText: 'Fixture template text' },
         metadata: { version: '1.0.0' },
     }));
-    const queries = jest.fn((table: unknown, limit: number) => ({ table, limit }));
+    const queries = jest.fn((table: unknown, limit: number, columns?: string[]) => ({ table, limit, columns }));
     const dialect = new PgDialect();
     const db = {
-        select: () => ({
+        select: (fields?: Record<string, unknown>) => ({
             from(table: typeof Agreement | typeof Template) {
-                const rows = table === Agreement ? agreements : templates;
+                const allRows = table === Agreement ? agreements : templates;
+                const rows = fields
+                    ? allRows.map(row => Object.fromEntries(
+                        Object.keys(fields).map(key => [key, (row as Record<string, unknown>)[key]]),
+                    ) as (typeof allRows)[number])
+                    : allRows;
                 let filtered: Array<(typeof rows)[number]> = rows;
                 return {
                     where(predicate: Parameters<PgDialect['sqlToQuery']>[0] | undefined) {
@@ -119,7 +174,7 @@ function createDiscoveryDb(agreementCount: number, templateCount: number) {
                     },
                     orderBy() { return this; },
                     limit(limit: number) {
-                        queries(table, limit);
+                        queries(table, limit, fields && Object.keys(fields));
                         return Promise.resolve(filtered.slice(0, limit));
                     },
                 };
@@ -337,6 +392,32 @@ describe('mcp typed error helpers', () => {
             expect(data.error.code).toBe('CUSTOM');
             expect(data.error.message).toBe('I am a teapot');
             expect(data.error.details).toEqual({ teapot: true });
+        });
+
+        it.each([
+            ['UNAUTHORIZED', 401],
+            ['INSUFFICIENT_SCOPE', 403],
+            ['TEMPLATE_DUPLICATE', 409],
+            ['VALIDATION_ERROR', 422],
+        ])('maps %s (%i) to InvalidRequest instead of InternalError', (code, statusCode) => {
+            const err = new ServiceError(code, statusCode, `${code} failure`, { statusCode });
+            const wrapped = serviceErrorToResourceError(err);
+
+            expect(wrapped).toBeInstanceOf(ProtocolError);
+            expect(wrapped.code).toBe(ProtocolErrorCode.InvalidRequest);
+            expect(wrapped.message).toContain(`${code} failure`);
+
+            const data = wrapped.data as { error: { code: string; message: string; details?: unknown } };
+            expect(data.error.code).toBe(code);
+            expect(data.error.details).toEqual({ statusCode });
+        });
+
+        it('maps 502-style upstream errors to InternalError', () => {
+            const err = new ServiceError('UPSTREAM_API_ERROR', 502, 'Bad gateway');
+            const wrapped = serviceErrorToResourceError(err);
+
+            expect(wrapped).toBeInstanceOf(ProtocolError);
+            expect(wrapped.code).toBe(ProtocolErrorCode.InternalError);
         });
     });
 });
@@ -627,6 +708,9 @@ describe('MCP resource discovery pagination', () => {
         expect(expectedWalk).toHaveLength(staticResources.length + agreementCount + templateCount);
         expect((await client.listResources()).resources).toEqual(expectedWalk);
         expect(fixture.queries.mock.calls.every(([, limit]) => limit >= 1 && limit <= 101)).toBe(true);
+        for (const [table, , columns] of fixture.queries.mock.calls) {
+            expect(columns).toEqual(table === Agreement ? ['id'] : ['id', 'description']);
+        }
     });
 
     it.each(['', 'bogus', 'v2:1:-', 'v1:1', 'v1:01:-', 'v1:-:-',
@@ -694,6 +778,91 @@ describe('MCP resource discovery pagination', () => {
             restore();
         }
     });
+
+    it('converts ServiceError from authorization policy on resources/list to InvalidRequest with structured data', async () => {
+        await connect(1, 1);
+        const restore = registerAuthorizationPolicy({
+            authorize(_context, action) {
+                if (action === 'agreements:list') {
+                    throw new ServiceError(
+                        'INSUFFICIENT_SCOPE',
+                        403,
+                        'The authenticated principal is not authorized for this operation.',
+                        { action, requiredScope: 'apap:agreements:read' },
+                    );
+                }
+            },
+        });
+        try {
+            await expect(client.listResources()).rejects.toMatchObject({
+                code: ProtocolErrorCode.InvalidRequest,
+                data: {
+                    error: {
+                        code: 'INSUFFICIENT_SCOPE',
+                        details: { action: 'agreements:list', requiredScope: 'apap:agreements:read' },
+                    },
+                },
+            });
+        } finally {
+            restore();
+        }
+    });
+});
+
+describe('parseEnvMs timeout validation', () => {
+    it("throws for '0'", () => {
+        expect(() => parseEnvMs('0', 1000)).toThrow();
+    });
+
+    it("throws for '-5'", () => {
+        expect(() => parseEnvMs('-5', 1000)).toThrow();
+    });
+
+    it("throws for '5abc'", () => {
+        expect(() => parseEnvMs('5abc', 1000)).toThrow();
+    });
+
+    it("throws for '2147483648' (above Node.js max timer value)", () => {
+        expect(() => parseEnvMs('2147483648', 1000)).toThrow();
+    });
+
+    it("returns the default value for whitespace-only input '   '", () => {
+        expect(parseEnvMs('   ', 1000)).toBe(1000);
+    });
+
+    it("returns 5000 for '5000'", () => {
+        expect(parseEnvMs('5000', 1000)).toBe(5000);
+    });
+});
+
+describe('isAllowedMcpOrigin (DNS rebinding guard)', () => {
+    it('allows requests with no Origin header (non-browser MCP clients)', () => {
+        expect(isAllowedMcpOrigin(undefined)).toBe(true);
+    });
+
+    it('allows local loopback origins (localhost, 127.0.0.1, [::1])', () => {
+        expect(isAllowedMcpOrigin('http://localhost:5173')).toBe(true);
+        expect(isAllowedMcpOrigin('https://127.0.0.1:3000')).toBe(true);
+        expect(isAllowedMcpOrigin('http://[::1]:8080')).toBe(true);
+    });
+
+    it('rejects untrusted, opaque, credentialed, and non-http origins', () => {
+        expect(isAllowedMcpOrigin('https://evil.com')).toBe(false);
+        expect(isAllowedMcpOrigin('http://localhost.evil.com')).toBe(false);
+        expect(isAllowedMcpOrigin('null')).toBe(false);
+        expect(isAllowedMcpOrigin('')).toBe(false);
+        expect(isAllowedMcpOrigin('   ')).toBe(false);
+        expect(isAllowedMcpOrigin('ftp://localhost:21')).toBe(false);
+        expect(isAllowedMcpOrigin('https://user:pass@localhost:3000')).toBe(false);
+        expect(isAllowedMcpOrigin(['http://localhost:3000'])).toBe(false);
+    });
+
+    it('supports explicit MCP_ALLOWED_ORIGINS allowlist', () => {
+        const allowlist = 'https://app.example.com, https://studio.example.com/path-ignored';
+        expect(isAllowedMcpOrigin('https://app.example.com', allowlist)).toBe(true);
+        expect(isAllowedMcpOrigin('https://studio.example.com', allowlist)).toBe(true);
+        expect(isAllowedMcpOrigin('https://other.example.com', allowlist)).toBe(false);
+    });
 });
 
 describe('MCP Handler', () => {
@@ -738,6 +907,230 @@ describe('MCP Handler', () => {
             });
         expect(res.status).toBe(200);
         expect(res.headers['mcp-session-id']).toBe('test-session-123');
+    });
+
+    describe('Streamable HTTP security and session capacity guards', () => {
+        const originalAllowedOrigins = process.env.MCP_ALLOWED_ORIGINS;
+        const originalMaxSessions = process.env.MCP_MAX_SESSIONS;
+
+        beforeEach(() => {
+            for (const sid of Object.keys(transports)) {
+                delete transports[sid];
+                delete sessionLastActivity[sid];
+            }
+        });
+
+        afterEach(() => {
+            if (originalAllowedOrigins === undefined) {
+                delete process.env.MCP_ALLOWED_ORIGINS;
+            } else {
+                process.env.MCP_ALLOWED_ORIGINS = originalAllowedOrigins;
+            }
+            if (originalMaxSessions === undefined) {
+                delete process.env.MCP_MAX_SESSIONS;
+            } else {
+                process.env.MCP_MAX_SESSIONS = originalMaxSessions;
+            }
+            for (const sid of Object.keys(transports)) {
+                delete transports[sid];
+                delete sessionLastActivity[sid];
+            }
+        });
+
+        it('rejects untrusted Origin on POST/GET/DELETE /mcp with 403 without creating a session', async () => {
+            const initRes = await request(app)
+                .post('/mcp')
+                .set('Origin', 'https://evil.com')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 42,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'evil', version: '1.0' } },
+                });
+
+            expect(initRes.status).toBe(403);
+            expect(initRes.body).toEqual({
+                jsonrpc: '2.0',
+                error: { code: -32000, message: 'Forbidden: Origin not allowed' },
+                id: 42,
+            });
+            expect(Object.keys(transports)).toHaveLength(0);
+
+            const getRes = await request(app).get('/mcp').set('Origin', 'https://evil.com');
+            expect(getRes.status).toBe(403);
+
+            const delRes = await request(app).delete('/mcp').set('Origin', 'https://evil.com');
+            expect(delRes.status).toBe(403);
+        });
+
+        it('allows configured MCP_ALLOWED_ORIGINS on POST /mcp', async () => {
+            process.env.MCP_ALLOWED_ORIGINS = 'https://trusted-client.example.org';
+            const res = await request(app)
+                .post('/mcp')
+                .set('Origin', 'https://trusted-client.example.org')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 7,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'trusted', version: '1.0' } },
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.headers['mcp-session-id']).toBe('test-session-123');
+        });
+
+        it('rejects new initialize requests with 503 when MCP_MAX_SESSIONS is reached', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            transports['existing-session'] = {} as any;
+            sessionLastActivity['existing-session'] = Date.now();
+
+            const res = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 99,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'burst', version: '1.0' } },
+                });
+
+            expect(res.status).toBe(503);
+            expect(res.body).toEqual({
+                jsonrpc: '2.0',
+                error: { code: -32000, message: 'Service Unavailable: Maximum active MCP session limit reached' },
+                id: 99,
+            });
+            expect(Object.keys(transports)).toEqual(['existing-session']);
+        });
+
+        it('reserves capacity while an initialize request is in progress', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+
+            let signalFirstConnect!: () => void;
+            const firstConnectStarted = new Promise<void>((resolve) => {
+                signalFirstConnect = resolve;
+            });
+            let releaseFirstConnect!: () => void;
+            const firstConnectGate = new Promise<void>((resolve) => {
+                releaseFirstConnect = resolve;
+            });
+            const originalConnect = (McpServer.prototype as any).connect;
+            let connectCalls = 0;
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect').mockImplementation(async function (this: any, ...args: any[]) {
+                connectCalls += 1;
+                if (connectCalls === 1) {
+                    signalFirstConnect();
+                    await firstConnectGate;
+                } else {
+                    releaseFirstConnect();
+                }
+                return originalConnect.apply(this, args);
+            });
+
+            const initialize = () => request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 101,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+                });
+
+            try {
+                const firstRequest = initialize().then((response) => response);
+                await firstConnectStarted;
+
+                // The first request is paused before registering a transport.
+                // Its reservation must still make this second request hit the cap.
+                const secondResponse = await initialize();
+                expect(secondResponse.status).toBe(503);
+
+                releaseFirstConnect();
+                const firstResponse = await firstRequest;
+                expect(firstResponse.status).toBe(200);
+                expect(firstResponse.headers['mcp-session-id']).toBe('test-session-123');
+                expect(Object.keys(transports)).toHaveLength(1);
+                expect(connectCalls).toBe(1);
+            } finally {
+                releaseFirstConnect();
+                connectSpy.mockRestore();
+            }
+        });
+
+        it('releases a session reservation when server connection fails', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect').mockRejectedValueOnce(new Error('connection failed'));
+            const initialize = () => request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 102,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+                });
+
+            try {
+                const failedResponse = await initialize();
+                expect(failedResponse.status).toBe(500);
+
+                connectSpy.mockRestore();
+                const retryResponse = await initialize();
+                expect(retryResponse.status).toBe(200);
+                expect(Object.keys(transports)).toHaveLength(1);
+            } finally {
+                connectSpy.mockRestore();
+            }
+        });
+
+        it('releases a session reservation when handleRequest resolves without initializing a session', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 103,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'capacity-test', version: '1.0' } },
+            };
+
+            const rejectedResponse = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json')
+                .send(initPayload);
+            expect(rejectedResponse.status).toBe(406);
+            expect(Object.keys(transports)).toHaveLength(0);
+
+            const retryResponse = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send(initPayload);
+            expect(retryResponse.status).toBe(200);
+            expect(Object.keys(transports)).toHaveLength(1);
+        });
+
+        it('evicts expired sessions before rejecting at MCP_MAX_SESSIONS', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const closeMock = jest.fn();
+            transports['stale-session'] = { close: closeMock } as any;
+            sessionLastActivity['stale-session'] = Date.now() - (60 * 60 * 1000); // 1 hour ago
+
+            const res = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 100,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'fresh', version: '1.0' } },
+                });
+
+            expect(closeMock).toHaveBeenCalled();
+            expect(transports['stale-session']).toBeUndefined();
+            expect(res.status).toBe(200);
+            expect(res.headers['mcp-session-id']).toBe('test-session-123');
+        });
     });
 
     // =========================================================================
@@ -817,6 +1210,30 @@ describe('MCP Handler', () => {
                 id: 42,
             });
         });
+
+        it.each(['toString', 'constructor', '__proto__'])(
+            'POST /mcp returns 404 for Object.prototype key %s as mcp-session-id',
+            async (sessionId) => {
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 43 })
+                    .expect(404);
+
+                expect(response.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Session not found or expired',
+                    },
+                    id: 43,
+                });
+                expect(transports[sessionId]).toBeUndefined();
+                expect(sessionLastActivity[sessionId]).toBeUndefined();
+                expect(Object.getPrototypeOf(transports)).toBeNull();
+                expect(Object.getPrototypeOf(sessionLastActivity)).toBeNull();
+            },
+        );
 
         it('DELETE /mcp returns 404 when session ID is unknown or expired', async () => {
             const response = await request(app)
@@ -1157,6 +1574,32 @@ describe('MCP Handler', () => {
             expect(toolNames).toContain('getAgreement');
         });
 
+        it('advertises read-only and idempotent annotations on read-only tools', async () => {
+            const result = await client.listTools();
+            const expectedAnnotations = {
+                readOnlyHint: true,
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: false,
+            };
+
+            for (const name of ['convert-agreement-to-format', 'getTemplate', 'getAgreement']) {
+                const tool = result.tools.find(t => t.name === name);
+                expect(tool?.annotations).toEqual(expectedAnnotations);
+            }
+        });
+
+        it('advertises non-read-only, non-idempotent annotations on trigger-agreement', async () => {
+            const result = await client.listTools();
+            const tool = result.tools.find(t => t.name === 'trigger-agreement');
+            expect(tool?.annotations).toEqual({
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+                openWorldHint: false,
+            });
+        });
+
         it('lists all registered resources', async () => {
             mockDb._setReturn([]);
             const result = await client.listResources();
@@ -1199,16 +1642,65 @@ describe('MCP Handler', () => {
             expect(parsed.$identifier).toBe('test://agreement/2');
         });
 
-        it('executes trigger-agreement tool correctly', async () => {
-            const mockTemplate = { id: 1, uri: 'test://template/1', author: 'Test Author' };
-            mockDb._setReturn([mockTemplate]);
+        describe('trigger-agreement tool execution', () => {
+            const mockAgreementData = {
+                id: 1,
+                uri: 'test://agreement/1',
+                data: {
+                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                    clauseId: 'latedelivery-1',
+                    forceMajeure: false,
+                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                    penaltyPercentage: 7.0,
+                    capPercentage: 2.0,
+                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
+                    fractionalPart: 'days',
+                    $identifier: 'c88e5ed7-c3e0-4249-a99c-ce9278684ac8'
+                },
+                template: 'resource:org.accordproject.protocol@1.0.0.Template#test%3A%2F%2Ftemplate%2Flatedelivery',
+                templateHash: null as string | null,
+                state: null as any,
+                agreementStatus: 'active' as const,
+                agreementParties: [] as any[],
+                signatures: [] as any[],
+                historyEntries: [] as any[],
+                attachments: [] as any[],
+                references: [] as string[],
+                metadata: {} as any
+            };
 
-            (global as any).fetch = jest.fn<any>().mockResolvedValue({
-                ok: true,
-                json: async () => ({ result: { penalty: 20, buyerMayTerminate: false }, state: { count: 1 } }),
-            });
+            const mockTemplateData = {
+                id: 1,
+                uri: 'test://template/latedelivery',
+                author: 'Accord Project',
+                displayName: 'Late Delivery Template',
+                version: '1.0.0',
+                description: 'A template for late delivery penalties',
+                license: 'Apache-2.0',
+                keywords: ['penalty', 'delivery'],
+                metadata: {
+                    runtime: 'typescript',
+                    template: 'clause',
+                    cicero: '^2.0.0'
+                },
+                logo: null as any,
+                templateModel: {
+                    typeName: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                    model: {
+                        $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                        ctoFiles: [] as any[]
+                    }
+                },
+                text: {
+                    templateText: 'Late Delivery and Penalty template text'
+                },
+                logic: {
+                    codes: [] as any[]
+                },
+                sampleRequest: null as any
+            };
 
-            const payload = JSON.stringify({
+            const validPayload = JSON.stringify({
                 $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
                 forceMajeure: false,
                 agreedDelivery: '2024-01-01T00:00:00Z',
@@ -1216,13 +1708,177 @@ describe('MCP Handler', () => {
                 goodsValue: 1000
             });
 
-            const result = await client.callTool({
-                name: 'trigger-agreement',
-                arguments: { agreementId: '1', payload }
+            let realApTemplate: ApTemplate;
+
+            beforeAll(async () => {
+                realApTemplate = await createLateDeliveryTemplate();
             });
 
-            const content = result.content as any[];
-            expect(content[0].type).toBe('text');
+            it('executes trigger-agreement with real template-engine and persists state', async () => {
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: validPayload }
+                });
+
+                expect(result.isError).toBeFalsy();
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.result).toBeDefined();
+                expect(parsed.result.$class).toBe(
+                    'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse'
+                );
+                expect(parsed.result.penalty).toBe(20);
+                expect(parsed.result.buyerMayTerminate).toBe(false);
+                expect(parsed.state).toBeDefined();
+                expect(parsed.state.count).toBe(1);
+
+                // Verify state persistence was dispatched to DB
+                expect(mockDb.update).toHaveBeenCalled();
+                expect(mockDb.set).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        state: expect.objectContaining({ count: 1 })
+                    })
+                );
+            });
+
+            it('preserves existing agreement state on sequential triggers', async () => {
+                // First trigger initializes state (count = 1)
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
+
+                const firstResult = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: validPayload }
+                });
+                expect(firstResult.isError).toBeFalsy();
+                const firstContent = firstResult.content as any[];
+                const firstParsed = JSON.parse(firstContent[0].text as string);
+                expect(firstParsed.state.count).toBe(1);
+
+                // Second trigger with state persisted from the first trigger (count = 2)
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData, state: firstParsed.state }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData, state: firstParsed.state }]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
+
+                const secondResult = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: validPayload }
+                });
+
+                expect(secondResult.isError).toBeFalsy();
+                const secondContent = secondResult.content as any[];
+                const secondParsed = JSON.parse(secondContent[0].text as string);
+                expect(secondParsed.state.count).toBe(2);
+                expect(secondParsed.result.penalty).toBe(20);
+                expect(mockDb.set).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        state: expect.objectContaining({ count: 2 })
+                    })
+                );
+            });
+
+            it('returns isError when payload is not valid JSON', async () => {
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: 'invalid-json' }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                expect(content[0].text).toContain('Payload must be valid JSON');
+            });
+
+            it('executes trigger-agreement when payload is passed as a JSON object', async () => {
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]))
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: JSON.parse(validPayload) }
+                });
+
+                expect(result.isError).toBeFalsy();
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text as string);
+                expect(parsed.result.penalty).toBe(20);
+                expect(parsed.state.count).toBe(1);
+            });
+
+            it('returns isError when JSON-parsed payload is not an object', async () => {
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: '[1, 2]' }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                expect(content[0].text).toContain('Payload must be a JSON object');
+            });
+
+            it('returns isError when request payload is missing $class discriminator', async () => {
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce(realApTemplate);
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: JSON.stringify({ goodsValue: 1000 }) }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                expect(content[0].text).toContain('Request payload must include a $class discriminator');
+            });
+
+            it('returns isError when agreementId does not exist', async () => {
+                mockDb.limit.mockImplementationOnce(() => Promise.resolve([]));
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '999', payload: validPayload }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                expect(content[0].text).toContain('Agreement not found: 999');
+            });
+
+            it('returns isError when agreementId is non-numeric', async () => {
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: 'not-a-number', payload: validPayload }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text);
+                expect(parsed.error.code).toBe('INVALID_IDENTIFIER');
+                expect(parsed.error.details).toEqual({ identifier: 'not-a-number' });
+                expect(mockDb.select).not.toHaveBeenCalled();
+            });
         });
 
         describe('identifier validation guards (tools and resources)', () => {
@@ -1339,7 +1995,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([templateRow]);
                 const result = await client.readResource({ uri: 'apap://templates?limit=50&offset=100' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(50);
                 expect(mockDb.offset).toHaveBeenCalledWith(100);
                 expect(result.contents).toHaveLength(1);
                 expect((result.contents[0] as any).uri).toBe('apap://templates/1');
@@ -1379,19 +2034,39 @@ describe('MCP Handler', () => {
             // shape issue, out of scope for #217).
 
             it('apap://templates?limit=1000 clamps to 100 via the service', async () => {
-                // pageOpts passes 1000 through; the service clamps to 100.
-                mockDb._setReturn([]);
-                await client.readResource({ uri: 'apap://templates?limit=1000&offset=0' });
+                // Verify the observable contract (max 100 rows returned + hasMore)
+                // without coupling the handler test to the service's +1 query detail.
+                const rows = Array.from({ length: 105 }, (_, i) => ({
+                    ...templateRow,
+                    id: i + 1,
+                    uri: `test://template/${i + 1}`,
+                }));
+                mockDb._setReturn(rows);
+                const result = await client.readResource({ uri: 'apap://templates?limit=1000&offset=0' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(100);
+                expect(result.contents).toHaveLength(100);
+                expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                const nextOffset = (result as { _meta?: { nextOffset?: number } })._meta?.nextOffset;
+                expect(nextOffset).toBe(100);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
+
+                mockDb._setReturn(rows.slice(100));
+                const next = await client.readResource({ uri: `apap://templates?limit=1000&offset=${nextOffset}` });
+                expect(next.contents).toHaveLength(5);
+                expect((next.contents[0] as any).uri).toBe('apap://templates/101');
+                expect((next as { _meta?: { hasMore?: boolean; nextOffset?: number } })._meta).toEqual({ hasMore: false });
             });
 
             it('apap://templates?limit=0 clamps to 1 via the service', async () => {
-                mockDb._setReturn([]);
-                await client.readResource({ uri: 'apap://templates?limit=0&offset=0' });
+                mockDb._setReturn([
+                    templateRow,
+                    { ...templateRow, id: 2, uri: 'test://template/2' },
+                ]);
+                const result = await client.readResource({ uri: 'apap://templates?limit=0&offset=0' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(1);
+                expect(result.contents).toHaveLength(1);
+                expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBe(1);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
             });
 
@@ -1399,7 +2074,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([templateRow]);
                 const result = await client.readResource({ uri: 'apap://templates' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(100);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
                 expect(result.contents).toHaveLength(1);
             });
@@ -1408,7 +2082,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([agreementRow]);
                 const result = await client.readResource({ uri: 'apap://agreements?limit=50&offset=100' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(50);
                 expect(mockDb.offset).toHaveBeenCalledWith(100);
                 expect(result.contents).toHaveLength(1);
                 expect((result.contents[0] as any).uri).toBe('apap://agreements/2');
@@ -1426,7 +2099,6 @@ describe('MCP Handler', () => {
                 mockDb._setReturn([agreementRow]);
                 const result = await client.readResource({ uri: 'apap://agreements' });
 
-                expect(mockDb.limit).toHaveBeenCalledWith(100);
                 expect(mockDb.offset).toHaveBeenCalledWith(0);
                 expect(result.contents).toHaveLength(1);
             });
@@ -1457,37 +2129,106 @@ describe('MCP Handler', () => {
                 ).rejects.toThrow(/apap:\/\/templates\?limit=50/);
             });
 
-            // #244: paged reads carry `_meta.hasMore` so an LLM client paging
-            // over the collection can stop without probing the next page.
-            // Heuristic is `rows.length === effectiveLimit` per Satvik's
-            // "no extra query" scoping in #248/#244; the service clamps limit
-            // to [1, 100] identically to the handler's `effectiveLimit`, so
-            // the two agree on the boundary.
+            // #244: paged reads carry `_meta.hasMore` using a `limit + 1`
+            // lookahead query so exact-multiple page sizes accurately report
+            // `hasMore: false` without requiring an extra empty probe.
             describe('_meta.hasMore signal (#244)', () => {
-                it('apap://templates paged read where returned count == limit reports hasMore: true', async () => {
-                    // limit=2, DB returns 2 rows -> page filled, more may exist.
+                it('apap://templates paged read where returned count > limit reports hasMore: true and slices to limit', async () => {
+                    mockDb._setReturn([
+                        templateRow,
+                        { ...templateRow, id: 2, uri: 'test://template/2' },
+                        { ...templateRow, id: 3, uri: 'test://template/3' },
+                    ]);
+                    const result = await client.readResource({ uri: 'apap://templates?limit=2&offset=0' });
+                    expect(result.contents).toHaveLength(2);
+                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBe(2);
+                });
+
+                it('apap://templates paged read where returned count == limit reports hasMore: false', async () => {
                     mockDb._setReturn([templateRow, { ...templateRow, id: 2, uri: 'test://template/2' }]);
                     const result = await client.readResource({ uri: 'apap://templates?limit=2&offset=0' });
-                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                    expect(result.contents).toHaveLength(2);
+                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBeUndefined();
                 });
 
                 it('apap://templates paged read where returned count < limit reports hasMore: false', async () => {
-                    // limit=10, DB returns 1 row -> page short, no more.
                     mockDb._setReturn([templateRow]);
                     const result = await client.readResource({ uri: 'apap://templates?limit=10&offset=0' });
+                    expect(result.contents).toHaveLength(1);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
                 });
 
-                it('apap://agreements paged read where returned count == limit reports hasMore: true', async () => {
+                it('apap://agreements paged read where returned count > limit reports hasMore: true and slices to limit', async () => {
+                    mockDb._setReturn([
+                        agreementRow,
+                        { ...agreementRow, id: 3 },
+                        { ...agreementRow, id: 4 },
+                    ]);
+                    const result = await client.readResource({ uri: 'apap://agreements?limit=2&offset=0' });
+                    expect(result.contents).toHaveLength(2);
+                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBe(2);
+                });
+
+                it('apap://agreements paged read where returned count == limit reports hasMore: false', async () => {
                     mockDb._setReturn([agreementRow, { ...agreementRow, id: 3 }]);
                     const result = await client.readResource({ uri: 'apap://agreements?limit=2&offset=0' });
-                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(true);
+                    expect(result.contents).toHaveLength(2);
+                    expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                    expect((result as { _meta?: { nextOffset?: number } })._meta?.nextOffset).toBeUndefined();
                 });
 
                 it('apap://agreements paged read where returned count < limit reports hasMore: false', async () => {
                     mockDb._setReturn([agreementRow]);
                     const result = await client.readResource({ uri: 'apap://agreements?limit=10&offset=0' });
+                    expect(result.contents).toHaveLength(1);
                     expect((result as { _meta?: { hasMore?: boolean } })._meta?.hasMore).toBe(false);
+                });
+            });
+
+            describe('resource ServiceError conversion', () => {
+                it.each([
+                    ['apap://templates', 'templates:list', 'apap:templates:read'],
+                    ['apap://templates?limit=10&offset=0', 'templates:list', 'apap:templates:read'],
+                    ['apap://templates/1', 'templates:read', 'apap:templates:read'],
+                    ['apap://agreements', 'agreements:list', 'apap:agreements:read'],
+                    ['apap://agreements?limit=10&offset=0', 'agreements:list', 'apap:agreements:read'],
+                    ['apap://agreements/1', 'agreements:read', 'apap:agreements:read'],
+                ])('converts %s authorization ServiceError to InvalidRequest', async (uri, expectedAction, requiredScope) => {
+                    const restore = registerAuthorizationPolicy({
+                        authorize(_context, action) {
+                            if (action === expectedAction) {
+                                throw new ServiceError(
+                                    'INSUFFICIENT_SCOPE',
+                                    403,
+                                    'The authenticated principal is not authorized for this operation.',
+                                    { action, requiredScope },
+                                );
+                            }
+                        },
+                    });
+                    try {
+                        await expect(client.readResource({ uri })).rejects.toMatchObject({
+                            code: ProtocolErrorCode.InvalidRequest,
+                            data: {
+                                error: {
+                                    code: 'INSUFFICIENT_SCOPE',
+                                    details: { action: expectedAction, requiredScope },
+                                },
+                            },
+                        });
+                    } finally {
+                        restore();
+                    }
+                });
+
+                it('does not mask unexpected non-ServiceError failures as 4xx', async () => {
+                    mockDb.offset.mockRejectedValueOnce(new Error('DB connection lost'));
+                    await expect(client.readResource({ uri: 'apap://templates' })).rejects.toMatchObject({
+                        code: ProtocolErrorCode.InternalError,
+                    });
                 });
             });
         });

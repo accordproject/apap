@@ -1,3 +1,4 @@
+import { isIPv6 } from 'net';
 import { z } from 'zod';
 
 export interface A2AHs256Config {
@@ -39,6 +40,7 @@ const envSchema = z.object({
 
 /** In-process backstop only; the edge proxy remains the first line of defence. */
 const DEFAULT_RATE_LIMIT: A2ARateLimitConfig = { windowMs: 60_000, max: 120 };
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
  * How many proxies sit in front of this server. It decides what `req.ip` is,
@@ -56,13 +58,35 @@ function parseTrustProxy(raw: string | undefined): TrustProxySetting {
     return value;
 }
 
-function positiveInt(name: string, raw: string | undefined, fallback: number): number {
+function positiveInt(
+    name: string,
+    raw: string | undefined,
+    fallback: number,
+    max = Number.MAX_SAFE_INTEGER,
+): number {
     if (raw === undefined) return fallback;
     const value = Number(raw);
-    if (!Number.isInteger(value) || value <= 0) {
-        throw new Error(`A2A configuration error: ${name} must be a positive integer.`);
+    if (!Number.isInteger(value) || value <= 0 || value > max) {
+        throw new Error(`A2A configuration error: ${name} must be a positive integer no greater than ${max}.`);
     }
     return value;
+}
+
+/** Parse the HTTP listener port and use the default when it is unset. */
+export function parseHttpPort(value?: string | number): number {
+    const decimal = String(value ?? '').trim() || '9000';
+    const port = Number(decimal);
+    if (!/^\d+$/.test(decimal) || port < 1 || port > 65535) {
+        throw new Error('HTTP configuration error: PORT must be a decimal integer from 1 to 65535.');
+    }
+    return port;
+}
+
+/** Builds the default local HTTP origin for the server's bind address. */
+export function localHttpOrigin(host = 'localhost', port?: string | number): string {
+    const bindHost = host || 'localhost';
+    const address = isIPv6(bindHost) ? `[${bindHost}]` : bindHost;
+    return `http://${address}:${parseHttpPort(port)}`;
 }
 
 function missingJwtVariables(env: z.infer<typeof envSchema>): string[] {
@@ -104,11 +128,24 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         throw new Error('A2A configuration error: PUBLIC_BASE_URL is required in production.');
     }
 
-    const publicBaseUrl = (env.PUBLIC_BASE_URL ?? `http://${env.HOST ?? 'localhost'}:${env.PORT ?? '9000'}`)
-        .replace(/\/+$/, '');
-    if (isProduction && new URL(publicBaseUrl).protocol !== 'https:') {
-        throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
+    if (env.PUBLIC_BASE_URL !== undefined) {
+        if (env.PUBLIC_BASE_URL.includes('?')) {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain a query string.');
+        }
+        if (env.PUBLIC_BASE_URL.includes('#')) {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain a fragment.');
+        }
+        const protocol = new URL(env.PUBLIC_BASE_URL).protocol;
+        if (isProduction && protocol !== 'https:') {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
+        }
+        if (protocol !== 'http:' && protocol !== 'https:') {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTP or HTTPS.');
+        }
     }
+
+    const publicBaseUrl = (env.PUBLIC_BASE_URL ?? localHttpOrigin(env.HOST, env.PORT))
+        .replace(/\/+$/, '');
 
     let hs256: A2AHs256Config | undefined;
     if (authAdapter === 'hs256') {
@@ -127,7 +164,12 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
     }
 
     const rateLimit: A2ARateLimitConfig = {
-        windowMs: positiveInt('A2A_RATE_LIMIT_WINDOW_MS', env.A2A_RATE_LIMIT_WINDOW_MS, DEFAULT_RATE_LIMIT.windowMs),
+        windowMs: positiveInt(
+            'A2A_RATE_LIMIT_WINDOW_MS',
+            env.A2A_RATE_LIMIT_WINDOW_MS,
+            DEFAULT_RATE_LIMIT.windowMs,
+            MAX_TIMER_DELAY_MS,
+        ),
         max: positiveInt('A2A_RATE_LIMIT_MAX', env.A2A_RATE_LIMIT_MAX, DEFAULT_RATE_LIMIT.max),
     };
 

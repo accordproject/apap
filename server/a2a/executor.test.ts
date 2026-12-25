@@ -43,6 +43,16 @@ const lastEvent = (publish: jest.Mock) => publish.mock.calls[publish.mock.calls.
 const errorOf = (event: any) => event.data.status.message.parts[0].content.value.error;
 
 describe('ApapAgentExecutor', () => {
+    test('uses the first non-blank text part for a JSON invocation', () => {
+        const message = userMessage({});
+        const part = message.parts[0];
+        message.parts = [
+            { ...part, content: { $case: 'text', value: ' \n ' }, mediaType: 'text/plain' },
+            { ...part, content: { $case: 'text', value: '{"skillId":"list-templates"}' }, mediaType: 'text/plain' },
+        ];
+        expect(parseSkillInvocation(message)).toEqual({ skillId: 'list-templates', input: {} });
+    });
+
     test('accepts only structured data or JSON text invocations', () => {
         expect(parseSkillInvocation(userMessage({ skillId: 'list-templates', input: { limit: 1 } })))
             .toEqual({ skillId: 'list-templates', input: { limit: 1 } });
@@ -63,7 +73,8 @@ describe('ApapAgentExecutor', () => {
     });
 
     test('publishes task, working, artifact, and completed in order', async () => {
-        const listTemplates = jest.fn().mockResolvedValue([{ id: 1 }]);
+        const row = { id: 1, uri: 'apap://templates/1' };
+        const listTemplates = jest.fn().mockResolvedValue([row]);
         const publish = jest.fn();
 
         await executorWith({ listTemplates })
@@ -71,7 +82,13 @@ describe('ApapAgentExecutor', () => {
 
         expect(kinds(publish)).toEqual(['task', 'statusUpdate', 'artifactUpdate', 'statusUpdate']);
         expect(publish.mock.calls[1][0].data.status.state).toBe(TaskState.TASK_STATE_WORKING);
-        expect(publish.mock.calls[2][0].data.artifact.parts[0].content.value).toEqual([{ id: 1 }]);
+        expect(publish.mock.calls[2][0].data.artifact.parts[0].content.value).toEqual([
+            expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.Template',
+                $identifier: row.uri,
+                uri: row.uri,
+            }),
+        ]);
         expect(publish.mock.calls[3][0].data.status.state).toBe(TaskState.TASK_STATE_COMPLETED);
     });
 
@@ -188,4 +205,53 @@ describe('ApapAgentExecutor', () => {
             message: 'The A2A operation failed unexpectedly.',
         });
     });
+});
+
+describe('Explicit null skill input', () => {
+    test.each([
+        ['list-templates', 'apap:templates:read', 'listTemplates', 'data'],
+        ['list-templates', 'apap:templates:read', 'listTemplates', 'text'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements', 'data'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements', 'text'],
+    ])('%s rejects null through a %s scope / %s operation / %s part',
+        async (skillId, scope, operationName, partType) => {
+            const operation = jest.fn().mockResolvedValue([]);
+            const publish = jest.fn();
+
+            const invocation: { skillId: string; input: null } = { skillId, input: null };
+            const message = userMessage(invocation);
+
+            if (partType === 'text') {
+                message.parts = [{
+                    content: {
+                        $case: 'text',
+                        value: JSON.stringify(invocation),
+                    },
+                    metadata: undefined,
+                    filename: '',
+                    mediaType: 'text/plain',
+                }];
+            }
+
+            await executorWith({
+                [operationName]: operation,
+            }).execute(
+                context(message, [scope]),
+                { publish } as any,
+            );
+
+            expect(kinds(publish)).toEqual([
+                'task',
+                'statusUpdate',
+            ]);
+
+            expect(lastEvent(publish).data.status.state)
+                .toBe(TaskState.TASK_STATE_REJECTED);
+
+            expect(errorOf(lastEvent(publish)))
+                .toMatchObject({ code: 'INVALID_PAYLOAD' });
+
+            expect(operation).not.toHaveBeenCalled();
+        },
+    );
 });

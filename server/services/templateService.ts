@@ -1,20 +1,25 @@
-import { eq, or, asc, gt, SQL, SQLWrapper, count, inArray } from 'drizzle-orm';
+import { eq, or, asc, gt, inArray, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
+import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
-import { Agreement, Template } from '../db/schema';
-import type { Database } from '../db/client';
+import { Agreement, SharedModel, Template } from '../db/schema';
+import type { DbExecutor } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
 import { extractTemplateForDatabase } from '../handlers/templatebuilder';
+import { concertoValidation } from '../handlers/concertovalidation';
 import {
     TemplateNotFoundError,
     TemplateDuplicateError,
     TemplateImmutableError,
     TemplateInUseError,
     TemplateCiceroVersionMismatchError,
+    SharedModelImmutableError,
+    SharedModelInUseError,
     InvalidPayloadError,
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
+import { matchAnyUri, sharedModelUriCandidates, templateUriCandidates } from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -32,10 +37,10 @@ const CICERO_VERSION_ERROR_RX = /cicero version/i;
 const CICERO_VERSION_RANGE_RX = /targets Cicero(?: version)? \(?([^\s)]+)\)?/i;
 
 // express.raw's upload limit only caps compressed bytes on the wire; a small
-// zip can still declare a huge uncompressed size in its central directory
-// and OOM the process when cicero-core inflates it. Reject anything whose
-// declared (not yet inflated) total uncompressed size exceeds this ceiling
-// before cicero-core ever decompresses a byte.
+// zip can still declare a huge uncompressed size in its central directory or
+// lie in its central directory while inflating past the ceiling. Enforce the
+// limit against both declared metadata and actual inflated bytes before
+// cicero-core loads the archive.
 const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 
 // Each function takes PolicyContext first so every caller of these shared
@@ -45,6 +50,34 @@ const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 
 type TemplateRow = typeof Template.$inferSelect;
 type TemplateInsert = typeof Template.$inferInsert;
+
+/**
+ * Shared authorized, bounded, stably-ordered query used by both
+ * `listTemplates` (`lookahead = 0`) and `listTemplatesWithHasMore` (`lookahead = 1`).
+ */
+async function queryTemplates(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+    lookahead: 0 | 1 = 0,
+): Promise<{ rows: TemplateRow[]; limit: number; offset: number }> {
+    await authorize(context, 'templates:list', { type: 'template-collection' });
+    const { db } = context;
+    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
+    const offset = Math.max(0, opts.offset ?? 0);
+    // Stable pagination: without an explicit order, Postgres is free to return
+    // rows in any order between the (limit=50, offset=0) and (limit=50,
+    // offset=50) requests the paged `apap://templates{?limit,offset}` MCP
+    // resource issues, which can duplicate or skip rows. Mirrors the
+    // asc(Template.id) default #225 landed for `listTemplatesPaged` so REST
+    // and MCP page over the same stable order.
+    const rows = await db
+        .select()
+        .from(Template)
+        .orderBy(asc(Template.id))
+        .limit(limit + lookahead)
+        .offset(offset);
+    return { rows, limit, offset };
+}
 
 /**
  * Replaces: makeApiRequest(`${API_BASE_URL}/templates`)
@@ -59,17 +92,27 @@ export async function listTemplates(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
 ): Promise<TemplateRow[]> {
-    await authorize(context, 'templates:list', { type: 'template-collection' });
-    const { db } = context;
-    const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
-    const offset = Math.max(0, opts.offset ?? 0);
-    // Stable pagination: without an explicit order, Postgres is free to return
-    // rows in any order between the (limit=50, offset=0) and (limit=50,
-    // offset=50) requests the paged `apap://templates{?limit,offset}` MCP
-    // resource issues, which can duplicate or skip rows. Mirrors the
-    // asc(Template.id) default #225 landed for `listTemplatesPaged` so REST
-    // and MCP page over the same stable order.
-    return db.select().from(Template).orderBy(asc(Template.id)).limit(limit).offset(offset);
+    return (await queryTemplates(context, opts, 0)).rows;
+}
+
+/**
+ * Lists templates with an exact `hasMore` signal using a `limit + 1` lookahead
+ * query, avoiding false positives when the total row count is an exact multiple
+ * of `limit`. Shares `queryTemplates` with `listTemplates` so authorization,
+ * clamping, and ordering stay in one place. `nextOffset` uses the effective
+ * page size and is present only when another page exists.
+ */
+export async function listTemplatesWithHasMore(
+    context: PolicyContext,
+    opts: { limit?: number; offset?: number } = {},
+): Promise<{ items: TemplateRow[]; hasMore: boolean; nextOffset?: number }> {
+    const { rows, limit, offset } = await queryTemplates(context, opts, 1);
+    const hasMore = rows.length > limit;
+    return {
+        items: rows.slice(0, limit),
+        hasMore,
+        ...(hasMore ? { nextOffset: offset + limit } : {}),
+    };
 }
 
 /** Lists rows for resource discovery, with room for one lookahead row. */
@@ -77,9 +120,9 @@ export async function listTemplatesForDiscovery(
     context: PolicyContext,
     limit: number,
     afterId: number | undefined,
-): Promise<TemplateRow[]> {
+): Promise<Pick<TemplateRow, 'id' | 'description'>[]> {
     await authorize(context, 'templates:list', { type: 'template-collection' });
-    return context.db.select().from(Template)
+    return context.db.select({ id: Template.id, description: Template.description }).from(Template)
         .where(afterId === undefined ? undefined : gt(Template.id, afterId))
         .orderBy(asc(Template.id))
         .limit(Math.min(101, limit));
@@ -125,6 +168,146 @@ export async function createTemplate(
 }
 
 /**
+ * Validates a fully extracted Template row against the published protocol
+ * model before it is persisted. It also normalizes a non-string `sampleRequest`
+ * (archive package.json may carry an object) into the JSON scalar form stored by
+ * the CRUD paths.
+ *
+ * `extractTemplateForDatabase` feeds the archive-upload and external-fetch
+ * paths, which bypass `crud.ts`'s Zod + Concerto `validateBody` step. Without
+ * this check a row that is missing required Concerto fields (for example
+ * `templateModel.typeName`) is accepted and then served to clients that
+ * validate responses against `protocol.cto`.
+ */
+export async function assertTemplateRowIsValid(data: TemplateInsert): Promise<void> {
+    // `id` and `hash` are Template table columns, not protocol fields; validate
+    // only the Concerto-shaped content. Validate a copy because
+    // concertoValidation adds the top-level `$class`.
+    const { id: _id, hash: _hash, ...content } = data as Record<string, any>;
+    const validation = await concertoValidation('Template', JSON.parse(JSON.stringify(content)));
+    if (!validation.success) {
+        throw new InvalidPayloadError('Template content does not satisfy the Template schema', {
+            errors: validation.error?.errors ?? [],
+        });
+    }
+    // Archive package.json can supply sampleRequest as an object. Persist the
+    // normalized JSON string so stored rows match PUT payloads and immutable
+    // content comparisons.
+    if (content.sampleRequest !== null && content.sampleRequest !== undefined && typeof content.sampleRequest !== 'string') {
+        (data as Record<string, unknown>).sampleRequest = validation.data?.sampleRequest;
+    }
+}
+
+function archiveTooLargeError(totalUncompressed: number): InvalidPayloadError {
+    return new InvalidPayloadError('Archive exceeds the maximum allowed uncompressed size', {
+        totalUncompressed,
+        maxAllowed: MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+    });
+}
+
+function measureInflatedBytes(compressed: Buffer, totalBeforeEntry: number, remaining: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+        let bytes = 0;
+        let settled = false;
+        const inflater = zlib.createInflateRaw();
+
+        inflater.on('data', (chunk: Buffer) => {
+            if (settled) return;
+            bytes += chunk.length;
+            if (bytes > remaining) {
+                settled = true;
+                inflater.destroy();
+                reject(archiveTooLargeError(totalBeforeEntry + bytes));
+            }
+        });
+        inflater.on('end', () => {
+            if (!settled) {
+                settled = true;
+                resolve(bytes);
+            }
+        });
+        inflater.on('error', (err: Error) => {
+            if (!settled) {
+                settled = true;
+                reject(new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                    reason: err?.message ?? 'Unknown error',
+                }));
+            }
+        });
+
+        inflater.end(compressed);
+    });
+}
+
+async function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): Promise<void> {
+    const totalDeclared = entries.reduce((sum, entry) => sum + entry.header.size, 0);
+    if (totalDeclared > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+        throw archiveTooLargeError(totalDeclared);
+    }
+
+    let totalInflated = 0;
+    for (const entry of entries) {
+        if ((entry.header.flags & 0x1) !== 0) {
+            throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                reason: 'Encrypted template archives are not supported',
+            });
+        }
+
+        const compressed = entry.getCompressedData();
+        if (entry.isDirectory && compressed.length === 0) continue;
+
+        const remaining = MAX_ARCHIVE_UNCOMPRESSED_BYTES - totalInflated;
+        const method = entry.header.method;
+
+        if (method === 0) {
+            totalInflated += compressed.length;
+        } else if (method === 8) {
+            totalInflated += await measureInflatedBytes(compressed, totalInflated, remaining);
+        } else {
+            throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                reason: `Unsupported ZIP compression method: ${method}`,
+            });
+        }
+
+        if (totalInflated > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+            throw archiveTooLargeError(totalInflated);
+        }
+    }
+}
+
+/**
+ * Validates and loads a `.cta` archive buffer, enforcing the uncompressed size
+ * ceiling (via both ZIP metadata and bounded streaming decompression) before
+ * `cicero-core` loads entries, and mapping version/format failures to typed
+ * ServiceErrors.
+ */
+export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApTemplate> {
+    let entries;
+    try {
+        entries = new AdmZip(archive).getEntries();
+    } catch (err: any) {
+        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+            reason: err?.message ?? 'Unknown error',
+        });
+    }
+
+    await assertArchiveUncompressedSize(entries);
+
+    try {
+        return await ApTemplate.fromArchive(archive);
+    } catch (err: any) {
+        const message: string = err?.message ?? 'Unknown error';
+        if (CICERO_VERSION_ERROR_RX.test(message)) {
+            const declaredRange = message.match(CICERO_VERSION_RANGE_RX)?.[1];
+            throw new TemplateCiceroVersionMismatchError(declaredRange, SERVER_CICERO_VERSION, message);
+        }
+        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+            reason: message,
+        });
+    }
+}
+
+/**
  * Creates a Template from raw `.cta` archive bytes (as opposed to the
  * already-exploded JSON shape `createTemplate` expects). Parses the archive
  * with cicero-core, rejects it if its declared Cicero compatibility range
@@ -138,36 +321,7 @@ export async function createTemplateFromArchive(
 ): Promise<TemplateRow> {
     await authorize(context, 'templates:create', { type: 'template-collection' });
     const { db } = context;
-    let entries;
-    try {
-        entries = new AdmZip(archive).getEntries();
-    } catch (err: any) {
-        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
-            reason: err?.message ?? 'Unknown error',
-        });
-    }
-
-    const totalUncompressed = entries.reduce((sum, entry) => sum + entry.header.size, 0);
-    if (totalUncompressed > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
-        throw new InvalidPayloadError('Archive exceeds the maximum allowed uncompressed size', {
-            totalUncompressed,
-            maxAllowed: MAX_ARCHIVE_UNCOMPRESSED_BYTES,
-        });
-    }
-
-    let apTemplate: ApTemplate;
-    try {
-        apTemplate = await ApTemplate.fromArchive(archive);
-    } catch (err: any) {
-        const message: string = err?.message ?? 'Unknown error';
-        if (CICERO_VERSION_ERROR_RX.test(message)) {
-            const declaredRange = message.match(CICERO_VERSION_RANGE_RX)?.[1];
-            throw new TemplateCiceroVersionMismatchError(declaredRange, SERVER_CICERO_VERSION, message);
-        }
-        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
-            reason: message,
-        });
-    }
+    const apTemplate = await loadValidatedTemplateArchive(archive);
 
     const packageJson: Record<string, any> = apTemplate.getMetadata().getPackageJson();
     const hash = apTemplate.getHash();
@@ -182,6 +336,7 @@ export async function createTemplateFromArchive(
     // gets back identifies these exact bytes.
     const uri = `ap://${packageJson.name}@${packageJson.version}#${hash}`;
     const data = extractTemplateForDatabase(apTemplate, uri, hash) as TemplateInsert;
+    await assertTemplateRowIsValid(data);
     try {
         return await createTemplate(context, data);
     } catch (err) {
@@ -253,7 +408,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
         return a.every((item, i) => deepEqual(item, b[i]));
     }
     const aKeys = Object.keys(a as Record<string, unknown>);
-    const bKeys = Object.keys(b as Record<string, unknown>);
+    // Rows stored from untagged input have no nested `$class`; Concerto adds it on PUT.
+    // Skip the incoming one only then. A stored `$class` is still compared.
+    const bKeys = Object.keys(b as Record<string, unknown>).filter((key) => key !== '$class' || aKeys.includes(key));
     if (aKeys.length !== bKeys.length) return false;
     return aKeys.every((key) =>
         Object.prototype.hasOwnProperty.call(b, key) &&
@@ -276,6 +433,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
  */
 export function assertTemplateContentImmutable(existing: TemplateRow, updates: Record<string, unknown>): void {
     for (const key of Object.keys(updates)) {
+        // Concerto's serializer emits these as virtual properties, not columns
+        // on the Template table. The CRUD PUT path replaces req.body with the
+        // serializer's toJSON() output, which always carries a top-level
+        // `$class` (and `$identifier` for identified concepts), so without this
+        // skip a no-op resend would look like it changed `$class` and every
+        // PUT would 409. Mirrors agreementService.ts's immutability guard.
+        if (key === '$class' || key === '$identifier') continue;
         if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
         throw new TemplateImmutableError(existing.id);
     }
@@ -295,18 +459,14 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
  *   OR Agreement.template = Template.uri, bare or as the
  *      `resource:...Template#<uri>` relationship (plain or percent-encoded)
  */
-export async function assertTemplateNotInUse(existing: TemplateRow, db: Database): Promise<void> {
-    const relationship = 'resource:org.accordproject.protocol@1.0.0.Template#';
-    const uriCondition = inArray(Agreement.template, [
-        existing.uri,
-        `${relationship}${existing.uri}`,
-        `${relationship}${encodeURIComponent(existing.uri)}`,
-        // Concerto's PUT serialization preserves URI delimiters but escapes '%'.
-        `${relationship}${encodeURI(existing.uri)}`,
-    ]);
+export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecutor): Promise<void> {
+    const uriCondition = matchAnyUri(Agreement.template, templateUriCandidates(existing.uri));
     const whereClause = existing.hash
-        ? or(uriCondition, eq(Agreement.templateHash, existing.hash))
+        ? (uriCondition ? or(uriCondition, eq(Agreement.templateHash, existing.hash)) : eq(Agreement.templateHash, existing.hash))
         : uriCondition;
+    if (!whereClause) {
+        return;
+    }
 
     const referencing = await db
         .select({ id: Agreement.id })
@@ -316,6 +476,52 @@ export async function assertTemplateNotInUse(existing: TemplateRow, db: Database
 
     if (referencing.length > 0) {
         throw new TemplateInUseError(existing.id);
+    }
+}
+
+type SharedModelRow = typeof SharedModel.$inferSelect;
+
+/**
+ * Guard for PUT /sharedmodels/:id (see crud.ts's `guardUpdate` hook).
+ * Because Templates may reference a SharedModel dynamically through
+ * `templateModel.sharedModel`, SharedModels must be immutable after creation
+ * to preserve Template immutability and LCP `atrHash` guarantees. Mirrors
+ * `assertTemplateContentImmutable`: serializer virtuals (`$class`,
+ * `$identifier`) are ignored and deep-equal no-op resends are permitted.
+ */
+export function assertSharedModelContentImmutable(existing: SharedModelRow, updates: Record<string, unknown>): void {
+    for (const key of Object.keys(updates)) {
+        if (key === '$class' || key === '$identifier') continue;
+        if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
+        throw new SharedModelImmutableError(existing.id);
+    }
+}
+
+/**
+ * Guard for DELETE /sharedmodels/:id (see crud.ts's `guardDelete` hook).
+ * Blocks deletion when any Template row references this SharedModel via
+ * `templateModel.sharedModel`, matching bare, `resource:...#`,
+ * `encodeURIComponent`, and `encodeURI` URI spellings.
+ */
+export async function assertSharedModelNotInUse(existing: SharedModelRow, db: DbExecutor): Promise<void> {
+    const candidates = sharedModelUriCandidates(existing.uri);
+    if (candidates.length === 0) {
+        return;
+    }
+
+    const sharedModelRef = sql<string>`${Template.templateModel}->>'sharedModel'`;
+    const whereClause = candidates.length === 1
+        ? eq(sharedModelRef, candidates[0])
+        : inArray(sharedModelRef, candidates);
+
+    const referencing = await db
+        .select({ id: Template.id })
+        .from(Template)
+        .where(whereClause)
+        .limit(1);
+
+    if (referencing.length > 0) {
+        throw new SharedModelInUseError(existing.id);
     }
 }
 

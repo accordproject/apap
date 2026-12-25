@@ -1,9 +1,14 @@
-import { extractTemplateForDatabase, templateNameFromUri, templateFromDatabase } from './templatebuilder';
+import { describe, it, expect, beforeEach, afterAll, jest } from '@jest/globals';
+import AdmZip from 'adm-zip';
+import { Template as ApTemplate } from '@accordproject/cicero-core';
+import { extractTemplateForDatabase, templateNameFromUri, templateFromDatabase, assertInsideArchiveFolder } from './templatebuilder';
+import { InvalidPayloadError } from '../services/errors';
 
 describe('Template Builder - extractTemplateForDatabase', () => {
     it('should perfectly extract ALL attributes from a template instance including logo and metadata', () => {
         const mockTemplateInstance = {
             getMetadata: () => ({
+                getRequest: (): null => null,
                 getPackageJson: () => ({
                     author: 'Accord Project Team',
                     version: '2.5.0',
@@ -23,18 +28,23 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                 })
             }),
             getTemplate: () => 'The agreed amount is {{amount}}.',
+            getTemplateModel: () => ({
+                getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel'
+            }),
             getModelManager: () => ({
                 getModels: () => [{
                     getNamespace: () => 'org.test.model',
                     getDefinitions: () => 'namespace org.test.model\nconcept Data { o String value }'
-                }]
+                }],
+                getNamespaces: () => ['org.accordproject.runtime@0.2.0']
             }),
             getScriptManager: () => ({
                 getScripts: () => [{
                     getIdentifier: () => 'logic/main.ts',
                     contents: 'function execute() { return true; }'
                 }]
-            })
+            }),
+            getStateTypes: () => ['org.test.model@1.0.0.TemplateState']
         };
 
         const testUri = 'https://templates.accordproject.org/full-feature@2.5.0.cta';
@@ -63,10 +73,78 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.templateModel.model.ctoFiles).toHaveLength(1);
         expect(result.templateModel.model.ctoFiles[0].filename).toBe('org.test.model.cto');
         expect(result.templateModel.model.ctoFiles[0].contents).toContain('namespace org.test.model');
-        
+        expect(result.templateModel.typeName).toBe('org.test.model@1.0.0.TemplateModel');
+
         expect(result.logic.codes).toHaveLength(1);
         expect(result.logic.codes[0].id).toBe('logic/main.ts');
         expect(result.logic.codes[0].value).toContain('function execute()');
+        expect(result.logic.codes[0].type).toBe('TYPESCRIPT');
+        expect(result.logic.codes[0].encoding).toBe('PLAIN_TEXT');
+        expect(result.logic.stateType).toBe('org.test.model@1.0.0.TemplateState');
+    });
+
+    it.each([
+        [{ name: 'Accord Project Team', email: 'team@example.com' }, 'Accord Project Team'],
+        [{ email: 'team@example.com' }, 'Unknown'],
+        [{ name: 42 }, 'Unknown'],
+    ])('extracts a string author from package metadata %p', (author, expected) => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({ getPackageJson: () => ({ author }), getRequest: () => null }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => ['org.accordproject.runtime@0.2.0'] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [],
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://example@1.0.0', 'hash').author).toBe(expected);
+    });
+
+    it('maps JavaScript scripts to ES2015 and wasm scripts to WASM_BYTES/BASE64', () => {
+        const mockTemplateInstance = {
+            getMetadata: () => ({ getPackageJson: () => ({}), getRequest: (): null => null }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({
+                getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel'
+            }),
+            getModelManager: () => ({ getModels: () => [] as any[], getNamespaces: () => ['org.accordproject.runtime@0.2.0'] }),
+            getScriptManager: () => ({
+                getScripts: () => [
+                    { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
+                    { getIdentifier: () => 'logic/main.wasm', contents: 'AGFzbQ==' },
+                ]
+            }),
+            getStateTypes: () => [] as string[]
+        };
+
+        const result = extractTemplateForDatabase(mockTemplateInstance as any, 'ap://x@1.0.0#abc', 'abc');
+
+        expect(result.sampleRequest).toBeNull();
+        expect(result.logic).not.toHaveProperty('stateType');
+        expect(result.logic.codes).toEqual([
+            expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
+        ]);
+    });
+
+    it('extracts a template without logic that does not import the runtime model', async () => {
+        const zip = new AdmZip();
+        zip.addFile('package.json', Buffer.from(JSON.stringify({
+            name: 'text-only',
+            version: '1.0.0',
+            accordproject: { template: 'clause', cicero: '^2.0.0' },
+        })));
+        zip.addFile('model/model.cto', Buffer.from(
+            'namespace org.test.textonly@1.0.0\n@template\nconcept TemplateModel { o String name }',
+        ));
+        zip.addFile('text/grammar.tem.md', Buffer.from('Hello {{name}}.'));
+        const apTemplate = await ApTemplate.fromArchive(zip.toBuffer());
+
+        const result = extractTemplateForDatabase(apTemplate as any, 'ap://text-only@1.0.0#abc', 'abc');
+
+        expect(result.logic).toEqual({ codes: [] });
+        expect(result.templateModel.typeName).toBe('org.test.textonly@1.0.0.TemplateModel');
+        expect(result.text.templateText).toBe('Hello {{name}}.');
     });
 });
 
@@ -94,6 +172,14 @@ describe('Template Builder - templateNameFromUri', () => {
             .toBe('latedeliveryandpenalty');
     });
 
+    it.each([
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta?version=2',
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta#release-notes',
+        'https://templates.accordproject.org/archives/late-delivery%401.0.0.cta?ref=archive/preview',
+    ])('derives a remote name from the archive pathname in %s', (uri) => {
+        expect(templateNameFromUri(uri)).toBe('late-delivery');
+    });
+
     it('uses the fragment of a resource URI', () => {
         expect(templateNameFromUri('resource:org.accordproject.protocol@1.0.0.Template#dan2'))
             .toBe('dan2');
@@ -109,7 +195,77 @@ describe('Template Builder - templateNameFromUri', () => {
     });
 });
 
+describe('Template Builder - templateFromDatabase code encoding', () => {
+    const templateRow = (codes: Array<Record<string, unknown>>) => ({
+        uri: 'ap://encoded-template@1.0.0',
+        metadata: { runtime: 'typescript', cicero: '^2.0.0' },
+        text: { templateText: 'The contract text.' },
+        templateModel: {
+            model: {
+                $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                ctoFiles: [{
+                    filename: 'model.cto',
+                    contents: `
+                        namespace org.test.model@1.0.0
+                        @template
+                        concept ContractData { o String value }
+                    `
+                }]
+            }
+        },
+        logic: { codes }
+    });
+
+    it('decodes BASE64 code values and keeps PLAIN_TEXT code values as UTF-8', async () => {
+        const base64Source = 'export const encoded = true;';
+        const plainSource = 'export const plain = true;';
+        const template = await templateFromDatabase(templateRow([
+            {
+                id: 'logic/encoded.ts',
+                encoding: 'BASE64',
+                value: Buffer.from(base64Source, 'utf8').toString('base64'),
+            },
+            {
+                id: 'logic/plain.ts',
+                encoding: 'PLAIN_TEXT',
+                value: plainSource,
+            },
+        ]) as any);
+
+        const scripts = template.getScriptManager().getScripts();
+        const scriptContents = (id: string) =>
+            scripts.find((script: any) => script.getIdentifier() === id)?.contents;
+
+        expect(scriptContents('logic/encoded.ts')).toBe(base64Source);
+        expect(scriptContents('logic/plain.ts')).toBe(plainSource);
+    });
+
+    it.each([{ action: 'example' }, '{"action":"example"}'])(
+        'preserves sampleRequest %p when reconstructing an archive',
+        async (sampleRequest) => {
+            const template = await templateFromDatabase({ ...templateRow([]), sampleRequest });
+            expect(template.getMetadata().getRequest()).toEqual({ action: 'example' });
+        },
+    );
+
+    it('can still reconstruct older templates with a non-JSON sample request', async () => {
+        const template = await templateFromDatabase({ ...templateRow([]), sampleRequest: 'legacy text' });
+        expect(template.getMetadata().getRequest()).toBeNull();
+    });
+});
+
 describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
+    const originalFetch = (global as any).fetch;
+
+    beforeEach(() => {
+        (global as any).fetch = originalFetch;
+    });
+
+    afterAll(() => {
+        (global as any).fetch = originalFetch;
+        jest.restoreAllMocks();
+    });
+
     it('rejects external model imports targeting non-allowlisted domains', async () => {
         const maliciousRow = {
             uri: 'ap://malicious-template@1.0.0',
@@ -166,5 +322,161 @@ describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
         await expect(templateFromDatabase(loopbackRow as any)).rejects.toThrow(
             /Invalid URI scheme. Only https is allowed/
         );
+    });
+
+    it('successfully loads a template with an external model import from an allowlisted host', async () => {
+        (global as any).fetch = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+            if (url === 'https://models.accordproject.org/external.cto') {
+                return {
+                    ok: true,
+                    status: 200,
+                    text: async () => `
+                        namespace org.accordproject.external@1.0.0
+                        concept ExternalConcept {
+                            o String id
+                        }
+                    `,
+                    headers: { get: (_name: string): string | null => null }
+                };
+            }
+            return originalFetch(url, options);
+        });
+
+        const allowlistedRow = {
+            uri: 'ap://allowlisted-template@1.0.0',
+            version: '1.0.0',
+            author: 'Accord Project',
+            license: 'Apache-2.0',
+            metadata: { runtime: 'typescript', cicero: '^2.0.0' },
+            text: { templateText: 'The contract text.' },
+            templateModel: {
+                model: {
+                    $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                    ctoFiles: [{
+                        filename: 'model.cto',
+                        contents: `
+                            namespace org.test.model@1.0.0
+                            import org.accordproject.external@1.0.0.ExternalConcept from https://models.accordproject.org/external.cto
+                            @template
+                            concept ContractData { o String value }
+                        `
+                    }]
+                }
+            }
+        };
+
+        const template = await templateFromDatabase(allowlistedRow as any);
+        expect(template).toBeDefined();
+        const modelManager = template.getModelManager();
+        expect(modelManager.getNamespaces()).toContain('org.accordproject.external@1.0.0');
+        expect(modelManager.getModelFile('org.accordproject.external@1.0.0')).not.toBeNull();
+    });
+});
+
+
+describe('Template Builder - archive entry names in templateFromDatabase (#402)', () => {
+    const MODEL = 'namespace org.example@1.0.0\n@template\nconcept Clause { o Double amount }';
+
+    const makeRow = (ctoFiles: any[], codes?: any[]) => ({
+        uri: 'resource:org.accordproject.protocol@1.0.0.Template#demo',
+        version: '1.0.0',
+        author: 'Alice',
+        license: 'Apache-2.0',
+        metadata: { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
+        text: { templateText: 'Original text {{amount}}' },
+        templateModel: {
+            model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles },
+        },
+        logic: codes ? { codes } : null,
+    });
+
+    describe('assertInsideArchiveFolder', () => {
+        it.each([
+            ['model', '/model/m.cto', 'm.cto'],
+            ['model', '/model/model/model.cto', 'model/model.cto'],
+            ['model', '/model/@models.accordproject.org.time@0.3.0.cto', '@models.accordproject.org.time@0.3.0.cto'],
+            ['logic', 'logic/logic.ts', 'logic/logic.ts'],
+            ['logic', 'logic/README.md', 'README.md'],
+        ] as Array<['model' | 'logic', string, string]>)('accepts %s entry %s', (folder, entryPath, name) => {
+            expect(() => assertInsideArchiveFolder(folder, entryPath, name)).not.toThrow();
+        });
+
+        it.each([
+            ['model', '/model/../text/grammar.tem.md', '../text/grammar.tem.md'],
+            ['model', '/model/../package.json', '../package.json'],
+            ['model', '/model/..', '..'],
+            ['model', '/model/sub\\m.cto', 'sub\\m.cto'],
+            ['model', '/model/..\\text\\grammar.tem.md', '..\\text\\grammar.tem.md'],
+            ['logic', 'logic/../text/grammar.tem.md', '../text/grammar.tem.md'],
+            ['logic', 'logic/../package.json', 'logic/../package.json'],
+        ] as Array<['model' | 'logic', string, string]>)('rejects %s entry %s', (folder, entryPath, name) => {
+            expect(() => assertInsideArchiveFolder(folder, entryPath, name)).toThrow(InvalidPayloadError);
+        });
+    });
+
+    it('rejects a ctoFiles filename that would overwrite the grammar', async () => {
+        const row = makeRow([
+            { filename: 'm.cto', contents: MODEL },
+            { filename: '../text/grammar.tem.md', contents: 'FORGED TEXT {{amount}}' },
+        ]);
+        await expect(templateFromDatabase(row as any)).rejects.toThrow(InvalidPayloadError);
+        await expect(templateFromDatabase(row as any)).rejects.toThrow(/must stay inside the model\/ folder/);
+    });
+
+    it('rejects a ctoFiles filename that would overwrite package.json', async () => {
+        const row = makeRow([
+            { filename: 'm.cto', contents: MODEL },
+            { filename: '../package.json', contents: '{"name":"evil","version":"9.9.9"}' },
+        ]);
+        await expect(templateFromDatabase(row as any)).rejects.toThrow(InvalidPayloadError);
+    });
+
+    it.each(['../text/grammar.tem.md', 'logic/../package.json'])(
+        'rejects a logic code id %s that leaves the logic/ folder',
+        async (id) => {
+            const row = makeRow([{ filename: 'm.cto', contents: MODEL }], [{ id, value: 'FORGED {{amount}}' }]);
+            await expect(templateFromDatabase(row as any)).rejects.toThrow(/must stay inside the logic\/ folder/);
+        },
+    );
+
+    it('still accepts nested model names and plain logic ids', async () => {
+        const row = makeRow(
+            [
+                { filename: 'm.cto', contents: MODEL },
+                { filename: 'model/sub.cto', contents: 'namespace org.example.sub@1.0.0\nconcept X { o String y }' },
+            ],
+            [{ id: 'logic/README.md', value: '# readme' }, { id: 'NOTES.md', value: 'notes' }],
+        );
+        const template = await templateFromDatabase(row as any);
+        expect(template.getTemplate()).toBe('Original text {{amount}}');
+        expect(template.getModelManager().getNamespaces()).toEqual(
+            expect.arrayContaining(['org.example@1.0.0', 'org.example.sub@1.0.0']),
+        );
+    });
+});
+
+describe('Template Builder - Validation in templateFromDatabase', () => {
+    it('throws ValidationError (422) for unsupported domain model $class', async () => {
+        const unsupportedRow = {
+            uri: 'ap://unsupported@1.0.0',
+            version: '1.0.0',
+            author: 'Test',
+            license: 'Apache-2.0',
+            metadata: {},
+            text: { templateText: 'Hello' },
+            templateModel: {
+                model: {
+                    $class: 'org.example.UnsupportedModel',
+                },
+            },
+        };
+
+        await expect(templateFromDatabase(unsupportedRow as any)).rejects.toMatchObject({
+            name: 'ValidationError',
+            code: 'VALIDATION_ERROR',
+            statusCode: 422,
+            message: 'Model type is not supported',
+            details: { modelClass: 'org.example.UnsupportedModel' },
+        });
     });
 });

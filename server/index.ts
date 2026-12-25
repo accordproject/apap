@@ -5,7 +5,7 @@ import morgan from 'morgan';
 import path from 'path';
 import dotenv from 'dotenv';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
+import { createPostgresClient } from './db/postgresClient';
 import OAuthServer from 'express-oauth-server';
 import * as schema from './db/schema';
 
@@ -21,41 +21,16 @@ import mcpRouter, { startSessionCleanup } from './handlers/mcp';
 import authRouter from './handlers/auth';
 import lcpRouter from './handlers/lcp';
 import { createA2AComponents } from './handlers/a2a';
-import { loadA2AConfig } from './config';
+import { loadA2AConfig, localHttpOrigin, parseHttpPort } from './config';
 import { createLegacyPolicyContext } from './services/policy';
 import { createAuthAdapter } from './auth/registry';
+import { restJsonBodyParser } from './middleware/jsonBodyParser';
 
 const app = Express();
 app.use(morgan('combined'));
 
-// Database middleware
-const requiredPostgresEnvVars = [
-  'POSTGRES_USER',
-  'POSTGRES_PASSWORD',
-  'POSTGRES_HOST',
-  'POSTGRES_PORT',
-  'POSTGRES_DATABASE',
-];
-
-let dbUrl: string;
-
-if (process.env.POSTGRES_URL) {
-  dbUrl = process.env.POSTGRES_URL;
-} else {
-  const missingVars = requiredPostgresEnvVars.filter((name) => !process.env[name]);
-  if (missingVars.length > 0) {
-    throw new Error(
-      `PostgreSQL configuration error: missing required environment variable(s): ${missingVars.join(
-        ', ',
-      )}. Either set POSTGRES_URL, or provide all of: ${requiredPostgresEnvVars.join(', ')}.`,
-    );
-  }
-  dbUrl = `postgres://${process.env.POSTGRES_USER}:${process.env.POSTGRES_PASSWORD}` +
-    `@${process.env.POSTGRES_HOST}:${process.env.POSTGRES_PORT}/${process.env.POSTGRES_DATABASE}`;
-}
-
 // create one shared postgres-js client
-const queryClient = postgres(dbUrl);
+const queryClient = createPostgresClient(process.env);
 const db = drizzle({
   client: queryClient,
   casing: 'snake_case',
@@ -79,7 +54,7 @@ const a2a = createA2AComponents(db, a2aConfig, authAdapter);
 app.use('/.well-known/agent-card.json', a2a.agentCardHandler);
 app.use('/a2a', a2a.router);
 
-app.use(Express.json());
+app.use(restJsonBodyParser);
 
 app.use((req, res, next) => {
   res.locals.db = db;
@@ -106,9 +81,9 @@ startSessionCleanup();
 app.use(globalErrorHandler);
 
 const HOST = process.env.HOST || 'localhost';
-const PORT = parseInt(process.env.PORT || '9000', 10);
+const PORT = parseHttpPort(process.env.PORT);
 const server = app.listen(PORT, HOST, () => {
-  console.info(`API listening at http://${HOST}:${PORT}`);
+  console.info(`API listening at ${localHttpOrigin(HOST, PORT)}`);
 });
 
 
@@ -116,7 +91,7 @@ const shutdown = async () => {
   console.info('Shutting down server...');
   server.close(() => console.info('HTTP server closed.'));
   try {
-    await queryClient.end({ timeout: 5000 }); // closes pool connections
+    await queryClient.end({ timeout: 5 }); // postgres-js expects seconds
     console.info('Postgres client closed.');
   } catch (err) {
     console.error('Error closing Postgres client', err);

@@ -1,28 +1,37 @@
 import express from 'express';
 import { Agreement, AgreementInsertSchema, Template as DbTemplate } from '../db/schema';
-import { buildCrudRouter, parseIntegerId } from './crud';
+import type { Database } from '../db/client';
+import { buildCrudRouter, parseIntegerId, pathIdentifierCondition } from './crud';
 import { extractTemplateForDatabase } from './templatebuilder';
 import { eq, or } from 'drizzle-orm';
 import { isUniqueViolation } from '../db/errors';
 import { HttpTemplateRetriever } from './retrievers/HttpTemplateRetriever';
-import { Template as CiceroTemplate } from '@accordproject/cicero-core';
 import {
+    AgreementNotFoundError,
     AgreementTriggerError,
+    DuplicateResourceError,
     InvalidIdentifierError,
     InvalidPayloadError,
+    ServiceError,
     ValidationError,
 } from '../services/errors';
 import {
     assertAgreementRecordMutable,
+    assertAgreementRecordDeletable,
+    assertSupportedConversionFormat,
+    type ConversionFormat,
     convertAgreement,
     listAgreementsPaged,
     triggerAgreement,
     templateUriFromReference,
     validateAgreementBody,
 } from '../services/agreementService';
+import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
+import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
+import { agreementToConcerto } from './concertoSerialization';
 
 const router = express.Router();
 
@@ -65,8 +74,13 @@ router.post('/', asyncHandler(async (req, res) => {
             if (matchingRetriever) {
                 const buffer = await matchingRetriever.fetch(templateUri);
                 
-                const apTemplate = await CiceroTemplate.fromArchive(buffer);
+                const apTemplate = await loadValidatedTemplateArchive(buffer);
                 currentHash = apTemplate.getHash();
+
+                const uriCondition = matchAnyUri(DbTemplate.uri, templateUriCandidates(req.body.template));
+                const templateLookup = uriCondition
+                    ? or(eq(DbTemplate.hash, currentHash), uriCondition)
+                    : eq(DbTemplate.hash, currentHash);
 
                 // Note on OR-lookup nondeterminism (LOW): If hash H matches row R1 and URI U matches row R2
                 // (both unique constraints match different rows), limit(1) returns one nondeterministically.
@@ -76,11 +90,12 @@ router.post('/', asyncHandler(async (req, res) => {
                 const existing = await db
                     .select()
                     .from(DbTemplate)
-                    .where(or(eq(DbTemplate.hash, currentHash), eq(DbTemplate.uri, templateUri)))
+                    .where(templateLookup)
                     .limit(1);
                 
                 if (existing.length === 0) {
                     const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
+                    await assertTemplateRowIsValid(newDbTemplateRow);
                     try {
                         await db.insert(DbTemplate)
                             .values(newDbTemplateRow)
@@ -91,20 +106,28 @@ router.post('/', asyncHandler(async (req, res) => {
                             const conflictRows = await db
                                 .select()
                                 .from(DbTemplate)
-                                .where(or(eq(DbTemplate.hash, currentHash), eq(DbTemplate.uri, templateUri)))
+                                .where(templateLookup)
                                 .limit(1);
-                            if (conflictRows.length > 0 && conflictRows[0].hash) {
-                                currentHash = conflictRows[0].hash;
+                            // Bind to the row that won the race. A row without a hash is
+                            // resolved by URI, so the agreement must not keep the hash of
+                            // an archive that was never stored (#360).
+                            if (conflictRows.length > 0) {
+                                currentHash = conflictRows[0].hash ?? null;
                             }
                         } else {
                             throw err;
                         }
                     }
-                } else if (existing[0].hash) {
+                } else {
                     // First-wins policy (MEDIUM): when a client uploads a .cta archive whose URI already exists
                     // with a different hash, the agreement binds to the existing row's hash and the newly-fetched
                     // bytes are discarded to maintain URL-identified archive immutability.
-                    currentHash = existing[0].hash;
+                    //
+                    // A row created through POST /templates has no hash. The agreement then
+                    // resolves that row by URI (templateHash = null): keeping the fetched
+                    // archive's hash would point at bytes that were never stored, and every
+                    // convert/trigger would fail with "Cached template missing" (#360).
+                    currentHash = existing[0].hash ?? null;
                 }
             }
         }
@@ -118,8 +141,16 @@ router.post('/', asyncHandler(async (req, res) => {
             organization: res.locals.orgId !== undefined ? res.locals.orgId : req.body.organization
         };
 
-        const inserted = await db.insert(Agreement).values(insertData).returning();
-        res.json(inserted[0]);
+        let inserted;
+        try {
+            inserted = await db.insert(Agreement).values(insertData).returning();
+        } catch (err: unknown) {
+            if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+                throw new DuplicateResourceError('Agreement', err);
+            }
+            throw err;
+        }
+        res.json(agreementToConcerto(inserted[0]));
 }));
 
 const crudRouter = buildCrudRouter({
@@ -129,8 +160,38 @@ const crudRouter = buildCrudRouter({
     // issue with drizzle-zod. Runtime unaffected.
     validateBody: { schema: AgreementInsertSchema as any, custom: (body) => validateAgreementBody(body) },
     guardUpdate: (existing, body) => assertAgreementRecordMutable(existing, body),
+    guardDelete: (existing) => assertAgreementRecordDeletable(existing),
     listService: (context, opts) => listAgreementsPaged(context, opts),
+    transformResponse: agreementToConcerto,
 });
+
+/**
+ * Resolves the `:id` segment of the agreement sub-routes to the agreement's integer id.
+ * Like the single-resource routes (#410), the segment is either the integer id or the
+ * agreement's `uri`, which is how `openapi.json` and the generated client fill
+ * `{agreementId}`. A URI is looked up on the `uri` column; one that matches no agreement
+ * is a 404, the same as an unknown integer id. Anything else is a 400.
+ */
+async function resolveAgreementId(db: Database, rawId: string): Promise<number> {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return id;
+    }
+    const condition = pathIdentifierCondition(Agreement, rawId);
+    if (!condition) {
+        throw new InvalidIdentifierError('Agreement', rawId);
+    }
+    const rows = await db.select({ id: Agreement.id }).from(Agreement).where(condition).limit(1);
+    if (rows.length === 0) {
+        throw new AgreementNotFoundError(rawId);
+    }
+    return rows[0].id;
+}
+
+const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
+    html: 'text/html',
+    markdown: 'text/markdown',
+};
 
 /**
  * @param req The Express request containing the agreement id and output format.
@@ -140,13 +201,12 @@ const crudRouter = buildCrudRouter({
  * and delegates the conversion to the template engine's draft support for the requested format.
  */
 crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const format = req.params.format;
+    assertSupportedConversionFormat(format);
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
-    const draftResult = await convertAgreement(context, id, req.params.format);
-    res.setHeader("Content-Type", `text/${req.params.format}`);
+    const draftResult = await convertAgreement(context, id, format);
+    res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
     res.send(draftResult);
 }));
 
@@ -159,10 +219,7 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
  * template archive processor, and persists the updated agreement state back to the database.
  */
 crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     try {
         const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
         const triggerResult = await triggerAgreement(context, id, req.body);
@@ -210,16 +267,20 @@ crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
  * @param req The Express request containing the agreement id.
  * @param res The Express response used to return the agreement's LCP terms artifact.
  * @return Resolves after the terms document or a not-found error has been written.
- * @details Serves the Legal Context Protocol terms document for an agreement — a
- * deterministic Markdown rendering via the same `convertAgreement` path as
+ * @details Serves the Legal Context Protocol terms document for an agreement
+ * — a Markdown rendering via the same `convertAgreement` path as
  * `/:id/convert/:format`. The ETag is the SHA-256 digest of exactly the bytes
- * returned, so a client can verify what it fetched without re-hashing separately.
+ * returned, so a client can verify what it fetched without re-hashing
+ * separately.
+ *
+ * The bytes are reproducible across requests only when the template text does
+ * not read the template engine's live clock (`now`). This endpoint still
+ * renders live either way; it is `/legal-context` that withholds `atrHash` for
+ * non-reproducible templates, so an agreement whose terms drift never makes
+ * the LCP "byte-identical on every serve" claim.
  */
 crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const terms = await getAgreementTerms(res.locals.db, id);
     res.setHeader('Content-Type', terms.contentType);
     res.setHeader('ETag', `"${terms.atrHash}"`);
@@ -243,10 +304,7 @@ crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
  * instead, discoverable via the `Link: rel="legal-context"` header set on `GET /:id`.
  */
 crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
-    const id = parseIntegerId(req.params.id);
-    if (id === undefined) {
-        throw new InvalidIdentifierError('Agreement', req.params.id);
-    }
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const baseUrl = resolvePublicBaseUrl();
     const legalContext = await buildAgreementLegalContext(res.locals.db, id, baseUrl);
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -257,21 +315,24 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
 // can't have a header added there without threading LCP concerns into a
 // resource-agnostic router. Registered before `router.use('/', crudRouter)` so
-// it runs first; it only decorates GET requests for a bare numeric id (never
-// /:id/terms, /:id/legal-context, /:id/convert/:format, etc.) and only when
-// the crud handler ends up resolving the id (status 200) — the res.json
+// it runs first; it only decorates GET requests for a single path segment
+// (never /:id/terms, /:id/legal-context, /:id/convert/:format, etc.) and only
+// when the crud handler ends up resolving the id (status 200) — the res.json
 // override lets it see the status crud.ts already set before deciding whether
 // to add the header, so a 404 for an unknown agreement doesn't get a Link
 // header pointing at documents that don't exist either.
+// The segment is either the integer id or the percent-encoded agreement uri
+// (#410). The sub-routes accept both (#446), so the links reuse the segment
+// exactly as the client sent it.
 router.use((req, res, next) => {
-    if (req.method === 'GET' && /^\/\d+$/.test(req.path)) {
+    if (req.method === 'GET' && /^\/[^/]+$/.test(req.path)) {
         const id = req.path.slice(1);
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `</agreements/${id}/legal-context>; rel="legal-context"`,
-                    `</agreements/${id}/terms>; rel="terms-of-service"`,
+                    `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
+                    `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);

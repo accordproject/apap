@@ -1,9 +1,13 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
+import { CommonMarkTransformer } from '@accordproject/markdown-common';
 import AdmZip from "adm-zip";
-import { ModelManager } from '@accordproject/concerto-core';
-import { FileDownloader } from '@accordproject/concerto-util';
-import { Template } from '../db/schema';
-import { SecureFileLoader, getExternalImports } from './sharedmodels';
+import path from 'path';
+import type { DbExecutor } from '../db/client';
+import { SharedModel, Template } from '../db/schema';
+import { InvalidPayloadError, SharedModelNotFoundError, ValidationError } from '../services/errors';
+import { matchAnyUri, sharedModelUriCandidates, templateUriFromReference } from '../services/templateUri';
+import './retrievers/allowlist';
+import { toJsonScalar } from './concertoSerialization';
 
 interface ApModelFile {
     getNamespace?(): string;
@@ -20,14 +24,20 @@ interface ApScript {
 interface ApTemplateInstance {
     getMetadata(): {
         getPackageJson(): Record<string, any>;
+        getRequest(): unknown;
     };
     getTemplate(): string | null;
-    getModelManager(): ModelManager & {
+    getTemplateModel(): {
+        getFullyQualifiedName(): string;
+    };
+    getModelManager(): {
         getModels(): ApModelFile[];
+        getNamespaces(): string[];
     };
     getScriptManager(): {
         getScripts(): ApScript[];
     };
+    getStateTypes(): string[];
 }
 
 /**
@@ -68,11 +78,19 @@ export function templateNameFromUri(uri: string): string {
         }
     }
 
-    // `resource:...#name` identifies the template after the fragment; every
-    // other shape puts it in the last path segment.
+    // Keep the legacy fallback for resource identifiers and malformed URIs.
     let name = uri.includes('#')
         ? uri.split('#').pop() || ''
         : uri.split('/').pop() || '';
+
+    if (/^https?:\/\//i.test(uri)) {
+        try {
+            name = new URL(uri).pathname.split('/').pop() || '';
+            name = decodeURIComponent(name);
+        } catch {
+            // Keep the raw segment when it contains an invalid percent escape.
+        }
+    }
 
     name = name.replace(/\.cta$/i, '');
     name = name.replace(/^[a-z][a-z0-9+.\-]*:/i, '');
@@ -83,18 +101,91 @@ export function templateNameFromUri(uri: string): string {
     return sanitize(name) || fallback;
 }
 
+/** Returns `templateText`, or the markdown for `templateMark` when only that is given. */
+export function grammarFromText(text: Record<string, any> | null | undefined): string {
+    if (!text) return '';
+    if (typeof text.templateText === 'string' && text.templateText.length > 0) {
+        return text.templateText;
+    }
+    const templateMark = text.templateMark;
+    if (templateMark === undefined || templateMark === null) {
+        return '';
+    }
+    try {
+        return new CommonMarkTransformer().toMarkdown(templateMark);
+    } catch (err: any) {
+        throw new InvalidPayloadError('text.templateMark is not a valid CommonMark document', {
+            field: 'text.templateMark',
+            reason: err?.message ?? String(err),
+        });
+    }
+}
+
+/**
+ * Checks that a model or logic file name from a template row stays inside its
+ * folder in the rebuilt archive. AdmZip normalises entry names, so a name like
+ * `../text/grammar.tem.md` would otherwise replace another archive entry.
+ * Subfolders inside the folder (e.g. `model/model.cto`) are allowed.
+ *
+ * @param folder - The archive folder the file must stay in
+ * @param entryPath - The archive path that will be passed to `zip.addFile`
+ * @param name - The file name or code id as stored in the row
+ * @throws {InvalidPayloadError} If the path leaves the folder or uses backslashes
+ */
+export function assertInsideArchiveFolder(folder: 'model' | 'logic', entryPath: string, name: string): void {
+    const resolved = path.posix.normalize(entryPath.replace(/^\/+/, ''));
+    if (name.includes('\\') || !resolved.startsWith(`${folder}/`)) {
+        throw new InvalidPayloadError(
+            `Invalid ${folder} file name "${name}": it must stay inside the ${folder}/ folder`,
+            { folder, name },
+        );
+    }
+}
+
+async function resolveSharedModelDomainModel(
+    dbExecutor: DbExecutor,
+    sharedModelRef: string,
+): Promise<Record<string, any> | undefined> {
+    const bareUri = templateUriFromReference(sharedModelRef) || sharedModelRef;
+    const lookupUris = sharedModelUriCandidates(sharedModelRef);
+    const whereCondition = matchAnyUri(SharedModel.uri, lookupUris);
+    if (!whereCondition) {
+        throw new SharedModelNotFoundError(bareUri);
+    }
+
+    const found = await dbExecutor
+        .select()
+        .from(SharedModel)
+        .where(whereCondition)
+        .limit(lookupUris.length);
+
+    if (found.length === 0) {
+        throw new SharedModelNotFoundError(bareUri);
+    }
+
+    const sharedModelRow = found.length === 1
+        ? found[0]
+        : lookupUris
+            .map((uri) => found.find((row) => row.uri === uri))
+            .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
+
+    return sharedModelRow.model as Record<string, any> | undefined;
+}
+
 /**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
  * 
  * @param db - The database template record containing the template's files and metadata
+ * @param dbExecutor - Optional database handle used to resolve `templateModel.sharedModel` when inline `model` is omitted
  * @returns A Promise that resolves to the reconstructed Cicero Template instance
- * @throws {Error} If the domain model type is not supported
+ * @throws {ValidationError} If the domain model type is missing or not supported
+ * @throws {SharedModelNotFoundError} If a referenced `SharedModel` does not exist
  * 
  * @example
  * const template = await templateFromDatabase(templateRow);
  */
-export async function templateFromDatabase(db: typeof Template | any): Promise<ApTemplate> {
+export async function templateFromDatabase(db: typeof Template | any, dbExecutor?: DbExecutor): Promise<ApTemplate> {
     const zip = new AdmZip();
     
     const uriString = db.uri ? db.uri.toString() : '';
@@ -111,39 +202,100 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
     
     zip.addFile("package.json", Buffer.from(JSON.stringify(packageJson), 'utf8'));
 
+    if (db.sampleRequest != null) {
+        let requestJson: string | undefined = toJsonScalar(db.sampleRequest);
+        try {
+            JSON.parse(requestJson);
+        } catch {
+            // Older rows could carry non-JSON strings in this optional field.
+            requestJson = undefined;
+        }
+        if (requestJson !== undefined) {
+            zip.addFile('request.json', Buffer.from(requestJson, 'utf8'));
+        }
+    }
+
     const text: Record<string, any> = db.text;
-    zip.addFile("/text/grammar.tem.md", Buffer.from(text.templateText || '', 'utf8'));
+    zip.addFile("/text/grammar.tem.md", Buffer.from(grammarFromText(text), 'utf8'));
     
-    const templateModel: Record<string, any> = db.templateModel;
-    const domainModel: Record<string, any> = templateModel.model;
-    
-    if (domainModel.$class === 'org.accordproject.protocol@1.0.0.CtoModel') {
+    const templateModel = db.templateModel as Record<string, any> | null | undefined;
+    let domainModel: Record<string, any> | undefined = templateModel?.model ?? undefined;
+
+    if (domainModel == null && typeof templateModel?.sharedModel === 'string' && templateModel.sharedModel.trim().length > 0) {
+        if (!dbExecutor) {
+            throw new ValidationError('SharedModel reference requires a database connection to resolve', {
+                sharedModel: templateModel.sharedModel,
+            });
+        }
+        domainModel = await resolveSharedModelDomainModel(dbExecutor, templateModel.sharedModel);
+    }
+
+    if (domainModel?.$class === 'org.accordproject.protocol@1.0.0.CtoModel') {
+        if (!Array.isArray(domainModel.ctoFiles)) {
+            throw new ValidationError('Model type is not supported', {
+                modelClass: domainModel.$class,
+            });
+        }
         domainModel.ctoFiles.forEach((data: any, index: number) => {
             if (typeof data === 'string') {
                 zip.addFile(`/model/model${index}.cto`, Buffer.from(data, 'utf8'));
             } else {
                 const filename = data.filename || `model${index}.cto`;
-                zip.addFile(`/model/${filename}`, Buffer.from(data.contents || '', 'utf8'));
+                const entryPath = `/model/${filename}`;
+                assertInsideArchiveFolder('model', entryPath, filename);
+                zip.addFile(entryPath, Buffer.from(data.contents || '', 'utf8'));
             }
         });
     } else {
-        throw new Error('Model type is not supported');
+        throw new ValidationError('Model type is not supported', {
+            modelClass: domainModel?.$class,
+        });
     }
 
     const logic: Record<string, any> = db.logic;
-    if (logic && logic.codes) {
+    if (logic && Array.isArray(logic.codes)) {
         logic.codes.forEach((code: any) => {
-           const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
-           zip.addFile(filePath, Buffer.from(code.value || '', 'utf8'));
+            if (!code || typeof code.id !== 'string' || code.id.length === 0) {
+                throw new InvalidPayloadError('Logic code entry must have a non-empty string id');
+            }
+            const filePath = code.id.startsWith('logic/') ? code.id : `logic/${code.id}`;
+            assertInsideArchiveFolder('logic', filePath, code.id);
+            const contents = code.encoding === 'BASE64'
+                ? Buffer.from(code.value || '', 'base64')
+                : Buffer.from(code.value || '', 'utf8');
+            zip.addFile(filePath, contents);
         });
     }
 
     const buffer = zip.toBuffer();
     const template = await ApTemplate.fromArchive(buffer);
-    const modelManager = template.getModelManager();
-    const fileDownloader = new FileDownloader(new SecureFileLoader(modelManager), getExternalImports);
-    await modelManager.updateExternalModels({}, fileDownloader);
     return template;
+}
+
+/**
+ * Maps a template script identifier to the protocol model's `CodeType`.
+ * Scripts are shipped as either TypeScript or ES2015 sources; `.wasm` binaries
+ * are not produced by cicero-core today but are part of the same enum.
+ */
+function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_BYTES' {
+    if (identifier.endsWith('.ts')) return 'TYPESCRIPT';
+    if (identifier.endsWith('.wasm')) return 'WASM_BYTES';
+    return 'ES2015';
+}
+
+// The namespace cicero-core looks State types up in.
+const RUNTIME_NAMESPACE = 'org.accordproject.runtime@0.2.0';
+
+/**
+ * Returns the template's state type, or `undefined` when it has none. A template
+ * without logic does not need to import the runtime model, and cicero-core's
+ * `getStateTypes()` throws when that model is missing.
+ */
+function stateTypeOf(apTemplate: ApTemplateInstance): string | undefined {
+    if (!apTemplate.getModelManager().getNamespaces().includes(RUNTIME_NAMESPACE)) {
+        return undefined;
+    }
+    return apTemplate.getStateTypes()[0];
 }
 
 /**
@@ -159,7 +311,12 @@ export async function templateFromDatabase(db: typeof Template | any): Promise<A
  * const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
  */
 export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
-    const packageJson = apTemplate.getMetadata().getPackageJson();
+    const metadata = apTemplate.getMetadata();
+    const packageJson = metadata.getPackageJson();
+    const author = typeof packageJson.author === 'string'
+        ? packageJson.author
+        : packageJson.author?.name;
+    const request = metadata.getRequest();
     const templateText = apTemplate.getTemplate() || '';
 
     const ctoFiles = apTemplate.getModelManager().getModels().map((file: ApModelFile, index: number) => {
@@ -179,31 +336,46 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
     });
 
     const logicCodes = apTemplate.getScriptManager().getScripts().map((file: ApScript) => {
+        const id = file.getIdentifier();
         return {
-            id: file.getIdentifier(),
+            id,
+            // protocol.cto's Code concept requires both fields; the archive
+            // paths never set them, which made the stored row fail Concerto
+            // validation. Script contents arrive as source text.
+            type: codeTypeForScript(id),
+            encoding: id.endsWith('.wasm') ? 'BASE64' : 'PLAIN_TEXT',
             value: file.contents || ''
         };
     });
+    const stateType = stateTypeOf(apTemplate);
     
     return {
         uri: uri,
         hash: hash,
-        author: packageJson.author || 'Unknown',
+        author: typeof author === 'string' && author.trim() ? author : 'Unknown',
         version: packageJson.version || '1.0.0',
         description: packageJson.description || '',
         license: packageJson.license || 'Unknown',
         displayName: packageJson.displayName || null,
         keywords: packageJson.keywords || null,
         logo: packageJson.logo || null,
-        sampleRequest: packageJson.sampleRequest || null,
+        // Cicero reads request.json separately from package.json. Concerto's
+        // JSON scalar expects serialized JSON.
+        sampleRequest: request == null
+            ? (packageJson.sampleRequest || null)
+            : JSON.stringify(request),
         metadata: packageJson.accordproject || {},
         templateModel: { 
+            // TemplateModel.typeName is required by the protocol model. It was
+            // previously omitted, so archive- and externally-fetched rows
+            // served JSON that failed Concerto validation.
+            typeName: apTemplate.getTemplateModel().getFullyQualifiedName(),
             model: { 
                 $class: 'org.accordproject.protocol@1.0.0.CtoModel', 
                 ctoFiles: ctoFiles 
             } 
         },
         text: { templateText: templateText },
-        logic: { codes: logicCodes }
+        logic: stateType ? { stateType, codes: logicCodes } : { codes: logicCodes }
     };
 }

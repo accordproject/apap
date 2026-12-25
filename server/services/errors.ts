@@ -45,6 +45,29 @@ export class ServiceError extends Error {
     }
 }
 
+/** Raised when server configuration is invalid, not client input. */
+export class InvalidConfigurationError extends ServiceError {
+    constructor(message: string) {
+        super('INVALID_CONFIGURATION', 500, message);
+        this.name = 'InvalidConfigurationError';
+    }
+}
+
+/** A duplicate reported by a CRUD router configured with a server-owned resource type. */
+export class DuplicateResourceError extends ServiceError implements ClientSafeError {
+    public readonly clientSafe = true as const;
+    public readonly cause: unknown;
+
+    constructor(resourceType: string, cause?: unknown) {
+        super('DUPLICATE_RESOURCE', 409,
+            `A resource with this unique identifier already exists for ${resourceType}.`,
+            { resourceType });
+        this.name = 'DuplicateResourceError';
+        // Database errors may contain SQL and parameters; retain them without serializing them.
+        Object.defineProperty(this, 'cause', { value: cause, enumerable: false });
+    }
+}
+
 // -- Template errors --
 
 export class TemplateNotFoundError extends ServiceError {
@@ -53,6 +76,51 @@ export class TemplateNotFoundError extends ServiceError {
             identifier,
         });
         this.name = 'TemplateNotFoundError';
+    }
+}
+
+export class SharedModelNotFoundError extends ServiceError {
+    constructor(identifier: string | number) {
+        super('SHARED_MODEL_NOT_FOUND', 404, `SharedModel not found: ${identifier}`, {
+            identifier,
+        });
+        this.name = 'SharedModelNotFoundError';
+    }
+}
+
+/**
+ * Raised by PUT /sharedmodels/:id. Templates may link to a SharedModel via
+ * `templateModel.sharedModel` instead of embedding `model.ctoFiles` inline, so
+ * mutating a SharedModel in place would retroactively change the Concerto model
+ * backing immutable Templates and frozen/atrHash-pinned Agreements. Create a
+ * new SharedModel for a new version instead.
+ */
+export class SharedModelImmutableError extends ServiceError {
+    constructor(identifier: string | number) {
+        super(
+            'SHARED_MODEL_IMMUTABLE',
+            409,
+            `SharedModel ${identifier} is immutable: content cannot be changed after creation. Create a new shared model for a new version.`,
+            { identifier },
+        );
+        this.name = 'SharedModelImmutableError';
+    }
+}
+
+/**
+ * Raised by DELETE /sharedmodels/:id when at least one Template still
+ * references this SharedModel via `templateModel.sharedModel`. Deleting it
+ * would orphan those templates and break agreement convert/trigger/LCP calls.
+ */
+export class SharedModelInUseError extends ServiceError {
+    constructor(identifier: string | number) {
+        super(
+            'SHARED_MODEL_IN_USE',
+            409,
+            `SharedModel ${identifier} cannot be deleted: still referenced by at least one template`,
+            { identifier },
+        );
+        this.name = 'SharedModelInUseError';
     }
 }
 
@@ -163,6 +231,26 @@ export class AgreementRecordImmutableError extends ServiceError {
 }
 
 /**
+ * Raised when a DELETE attempts to remove an agreement that
+ * is in a fully frozen/finalized state or contains signature evidence.
+ */
+export class AgreementNotDeletableError extends ServiceError {
+    constructor(agreementId: string | number, status: string, reason: 'status' | 'signatures' = 'status') {
+        const message = reason === 'signatures'
+            ? `Agreement ${agreementId} cannot be deleted because it contains signature evidence`
+            : `Agreement ${agreementId} cannot be deleted because it is in a fully frozen/finalized state (${status})`;
+
+        super(
+            'AGREEMENT_NOT_DELETABLE',
+            409,
+            message,
+            { agreementId, status, reason },
+        );
+        this.name = 'AgreementNotDeletableError';
+    }
+}
+
+/**
  * Raised when a PUT attempts to move `agreementStatus` to a lower-ranked
  * status than it's currently at (rank: DRAFT < SIGNING < COMPLETED <
  * SUPERSEDED) -- e.g. COMPLETED back to DRAFT, or SUPERSEDED back to
@@ -218,9 +306,10 @@ export class InvalidPayloadError extends ServiceError {
 /**
  * Raised when a resource identifier is not one this implementation can
  * route by. The protocol leaves identifiers as strings; the RI uses Postgres
- * `serial` IDs, so it accepts decimal integers from 1 to 2147483647 and
- * rejects anything else with 400 rather than a 404 that implies the
- * resource might exist under a different lookup (#309).
+ * `serial` IDs, so it accepts decimal integers from 1 to 2147483647 and also
+ * the row's own URI (`apap://agreements/1`), which is what `openapi.json` and
+ * the generated client send. Anything else is rejected with 400 rather than a
+ * 404 that implies the resource might exist under a different lookup (#309).
  */
 export class InvalidIdentifierError extends ServiceError implements ClientSafeError {
     public readonly clientSafe = true as const;
@@ -240,16 +329,18 @@ export class InvalidIdentifierError extends ServiceError implements ClientSafeEr
  * Raised when a collection filter names a real column but its value is not a
  * string, e.g. `?uri[x]=a`, which Express's extended query parser reads as an
  * object (#300). Rejected before SQL construction; otherwise the filter builds
- * an equality with no operand and Postgres fails the query with a 500.
+ * an equality with no operand and Postgres fails the query with a 500. Also
+ * raised when a value cannot be an integer for an integer column, e.g.
+ * `?id=abc` or `?id=2147483648` (#340).
  */
 export class InvalidQueryParameterError extends ServiceError implements ClientSafeError {
     public readonly clientSafe = true as const;
 
-    constructor(parameter: string) {
+    constructor(parameter: string, expected = 'a string') {
         super(
             'INVALID_QUERY_PARAMETER',
             400,
-            `Invalid value for query parameter "${parameter}": expected a string`,
+            `Invalid value for query parameter "${parameter}": expected ${expected}`,
             { parameter },
         );
         this.name = 'InvalidQueryParameterError';

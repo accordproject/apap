@@ -15,13 +15,23 @@ function context(scopes: string[]) {
 
 describe('ApapA2AService', () => {
     test('maps a read skill to the shared service operation', async () => {
-        const listTemplates = jest.fn().mockResolvedValue([{ id: 1 }]);
+        const row = { id: 1, uri: 'apap://templates/1' };
+        const listTemplates = jest.fn().mockResolvedValue([row]);
         const service = new ApapA2AService({ listTemplates } as any);
 
-        await expect(service.execute(
+        const result = await service.execute(
             context(['apap:templates:read']),
             { skillId: 'list-templates', input: { limit: 10, offset: 2 } },
-        )).resolves.toEqual({ skillId: 'list-templates', result: [{ id: 1 }] });
+        );
+        expect(result).toEqual({
+            skillId: 'list-templates',
+            result: [expect.objectContaining({
+                $class: 'org.accordproject.protocol@1.0.0.Template',
+                $identifier: row.uri,
+                uri: row.uri,
+            })],
+        });
+        expect((result.result as any[])[0]).not.toHaveProperty('id');
         expect(listTemplates).toHaveBeenCalledWith(
             expect.objectContaining({ db, principal: expect.objectContaining({ sub: 'agent-1' }) }),
             { limit: 10, offset: 2 },
@@ -90,14 +100,14 @@ describe('ApapA2AService', () => {
         ['get-agreement', 'apap:agreements:read', 'getAgreementById'],
         ['trigger-agreement', 'apap:trigger:invoke', 'triggerAgreement'],
     ])('%s identifier validation', (skillId, scope, operationName) => {
-        test.each([true, false, [1], [2], [], null, {}, '', ' ', 'abc', 0, -1, 1.5, '9007199254740993'])('rejects %p before the operation', async (id) => {
+        test.each([true, false, [1], [2], [], null, {}, '', ' ', 'abc', 0, -1, 1.5, 2147483648, '2147483648', '9007199254740991', '9007199254740993'])('rejects %p before the operation', async (id) => {
             const operation = jest.fn().mockResolvedValue({});
             const service = new ApapA2AService({ [operationName]: operation } as any);
             await expect(service.execute(context([scope]), { skillId, input: { id, ...(skillId === 'trigger-agreement' ? { request: {} } : {}) } }))
                 .rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
             expect(operation).not.toHaveBeenCalled();
         });
-        test.each([[1, 1], ['1', 1], ['1.0', 1], ['1e2', 100], [2147483647, 2147483647], ['2147483647', 2147483647], [2147483648, 2147483648], ['9007199254740991', 9007199254740991]])('accepts %p as %p', async (id, expected) => {
+        test.each([[1, 1], ['1', 1], ['1.0', 1], ['1e2', 100], [2147483647, 2147483647], ['2147483647', 2147483647]])('accepts %p as %p', async (id, expected) => {
             const operation = jest.fn().mockResolvedValue({});
             const service = new ApapA2AService({ [operationName]: operation } as any);
             await service.execute(context([scope]), { skillId, input: { id, ...(skillId === 'trigger-agreement' ? { request: {} } : {}) } });
@@ -113,7 +123,7 @@ describe('ApapA2AService', () => {
         test.each([
             ['limit', true], ['limit', false], ['limit', [5]], ['limit', []], ['limit', null], ['limit', {}],
             ['limit', ''], ['limit', 'abc'], ['limit', 0], ['limit', 101], ['limit', 1.5],
-            ['offset', true], ['offset', [5]], ['offset', null], ['offset', {}], ['offset', 'abc'], ['offset', -1], ['offset', 1.5],
+            ['offset', true], ['offset', [5]], ['offset', null], ['offset', {}], ['offset', ''], ['offset', ' '], ['offset', 'abc'], ['offset', -1], ['offset', 1.5], ['offset', 2147483648], ['offset', '2147483648'],
         ])('rejects %s %p before the operation', async (field, value) => {
             const operation = jest.fn().mockResolvedValue([]);
             const service = new ApapA2AService({ [operationName]: operation } as any);
@@ -135,4 +145,50 @@ describe('ApapA2AService', () => {
         });
     });
 
+});
+
+describe('Explicit null skill input', () => {
+    test.each([
+        ['list-templates', 'apap:templates:read', 'listTemplates'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements'],
+    ])('%s rejects null before invoking its operation',
+        async (skillId, scope, operationName) => {
+            const operation = jest.fn().mockResolvedValue([]);
+            const service = new ApapA2AService({
+                [operationName]: operation,
+            });
+
+            await expect(service.execute(
+                context([scope]),
+                { skillId, input: null },
+            )).rejects.toMatchObject({
+                code: 'INVALID_PAYLOAD',
+            });
+
+            expect(operation).not.toHaveBeenCalled();
+        },
+    );
+
+    test.each([
+        ['list-templates', 'apap:templates:read', 'listTemplates'],
+        ['list-agreements', 'apap:agreements:read', 'listAgreements'],
+    ])('%s still accepts omitted input',
+        async (skillId, scope, operationName) => {
+            const operation = jest.fn().mockResolvedValue([]);
+            const service = new ApapA2AService({
+                [operationName]: operation,
+            });
+
+            await expect(service.execute(
+                context([scope]),
+                { skillId },
+            )).resolves.toEqual({
+                skillId,
+                result: [],
+            });
+
+            expect(operation).toHaveBeenCalledTimes(1);
+            expect(operation.mock.calls[0][1]).toEqual({});
+        },
+    );
 });

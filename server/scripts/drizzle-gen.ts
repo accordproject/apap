@@ -1,6 +1,6 @@
 import { ClassDeclaration, EnumDeclaration, EnumValueDeclaration, MapDeclaration, ModelFile, ModelManager, Property, RelationshipDeclaration } from '@accordproject/concerto-core';
 import * as fs from 'fs';
-import { FileWriter } from '@accordproject/concerto-util';
+import { InMemoryWriter } from '@accordproject/concerto-util';
 
 /*
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,6 +17,22 @@ import { FileWriter } from '@accordproject/concerto-util';
  */
 
 'use strict';
+
+/**
+ * Reference Implementation (RI) database-only persistence columns that do not
+ * belong in `model/protocol.cto` (added in migration `0001_simple_clint_barton.sql`).
+ * Emitting them here ensures `npm run drizzle-gen` (AGENTS.md Invariant #6)
+ * preserves `Template.hash` and `Agreement.templateHash` in exact column order
+ * without manual hand-patching.
+ */
+const EXTRA_RESOURCE_COLUMNS: Record<string, Record<string, string[]>> = {
+    Template: {
+        author: ['hash: varchar({ length: 64 }).unique(),'],
+    },
+    Agreement: {
+        template: ['templateHash: varchar({ length: 64 }),'],
+    },
+};
 
 /**
  * Convert the contents of a ModelManager to Drizzle ORM definitions.
@@ -70,6 +86,7 @@ import {
     uuid,
     serial,
     integer,
+    doublePrecision,
     pgTable,
     pgEnum,
     varchar,
@@ -136,9 +153,27 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
             // create a database ID for the resource, serial, PK
             parameters.fileWriter.writeLine(1, 'id: serial().primaryKey(),');
 
+            const extraColumns = EXTRA_RESOURCE_COLUMNS[classDeclaration.getName()] ?? {};
+            const emittedAnchors = new Set<string>();
+
             classDeclaration.getOwnProperties().forEach((property: any) => {
-                const idField = property.getName() === idFieldName;
+                const propertyName = property.getName();
+                const idField = propertyName === idFieldName;
                 property.accept(this, {idField, ...parameters});
+                if (extraColumns[propertyName]) {
+                    emittedAnchors.add(propertyName);
+                    extraColumns[propertyName].forEach((columnDef) => {
+                        parameters.fileWriter.writeLine(1, columnDef);
+                    });
+                }
+            });
+
+            Object.keys(extraColumns).forEach((anchor) => {
+                if (!emittedAnchors.has(anchor)) {
+                    extraColumns[anchor].forEach((columnDef) => {
+                        parameters.fileWriter.writeLine(1, columnDef);
+                    });
+                }
             });
     
             parameters.fileWriter.writeLine(0, '});');
@@ -239,7 +274,7 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
             case 'String':
                 return 'text()';
             case 'Double':
-                return 'double()';
+                return 'doublePrecision()';
             case 'Long':
                 return 'bigint()';
             case 'Integer':
@@ -254,17 +289,56 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
     }
 }
 
-async function main() {
-    // `strict` was removed in concerto-core 4.x; versioned namespaces are mandatory now.
-    const mm = new ModelManager();
-    const cto = fs.readFileSync('../model/protocol.cto', 'utf8');
-    mm.addCTOModel(cto, 'protocol.cto', true);
-    await mm.updateExternalModels();
-
-    const fileWriter = new FileWriter('./db');
-    const visitor = new DrizzleVisitor();
-    const params = { fileWriter, model: Buffer.from(cto).toString('base64')};
-    mm.accept(visitor, params);
+export interface GenerateDrizzleSchemaOptions {
+    /**
+     * Whether to resolve external imported models over the network via
+     * `ModelManager.updateExternalModels()`. Defaults to `true` for CLI
+     * execution; unit tests can pass `false` to remain completely offline
+     * because `DrizzleVisitor` only visits the local model file.
+     */
+    updateExternalModels?: boolean;
 }
 
-main();
+/**
+ * Generates Drizzle ORM `schema.ts` source from a Concerto `.cto` model string
+ * in memory without writing to disk.
+ */
+export async function generateDrizzleSchema(
+    cto: string,
+    options: GenerateDrizzleSchemaOptions = {}
+): Promise<string> {
+    const { updateExternalModels = true } = options;
+    const normalizedCto = cto.replace(/\r\n/g, '\n');
+
+    // `strict` was removed in concerto-core 4.x; versioned namespaces are mandatory now.
+    const mm = new ModelManager();
+    mm.addCTOModel(normalizedCto, 'protocol.cto', true);
+    if (updateExternalModels) {
+        await mm.updateExternalModels();
+    }
+
+    const fileWriter = new InMemoryWriter();
+    const visitor = new DrizzleVisitor();
+    const params = { fileWriter, model: Buffer.from(normalizedCto).toString('base64') };
+    mm.accept(visitor, params);
+
+    const generated = fileWriter.getFilesInMemory().get('schema.ts');
+    if (generated === undefined) {
+        throw new Error('DrizzleVisitor did not generate schema.ts');
+    }
+    return generated.replace(/\r\n/g, '\n');
+}
+
+export async function main() {
+    const cto = fs.readFileSync('../model/protocol.cto', 'utf8');
+    const schema = await generateDrizzleSchema(cto);
+    fs.mkdirSync('./db', { recursive: true });
+    fs.writeFileSync('./db/schema.ts', schema, 'utf8');
+}
+
+if (require.main === module) {
+    main().catch((err) => {
+        console.error(err);
+        process.exit(1);
+    });
+}
