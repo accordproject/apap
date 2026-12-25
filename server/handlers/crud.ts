@@ -378,7 +378,7 @@ interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
     // Agreement uses this to freeze its record (data, signatures, etc.)
     // once signing has completed or been superseded. Skipped when no row
     // matches :id, so 404 handling below is unaffected.
-    guardUpdate?: (existing: any, body: any) => void | Promise<void>;
+    guardUpdate?: (existing: any, body: any, db?: any) => void | ValidationResult | Promise<void | ValidationResult>;
     // Runs on DELETE /:id, after the row is confirmed to exist and before it
     // is removed, with the row's current DB state and the request-scoped db
     // handle (needed for cross-table "is this still referenced elsewhere"
@@ -916,7 +916,11 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                                 .for('update')
                                 .limit(1);
                             if (existingRows.length > 0) {
-                                await guardUpdate(existingRows[0], req.body);
+                                const guardResult = await guardUpdate(existingRows[0], req.body, tx);
+
+                                if (guardResult && !guardResult.success) {
+                                    return { validationError: guardResult };
+                                }
                             }
                             return tx
                                 .update(table)
@@ -936,6 +940,13 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                         throw new DuplicateResourceError(typeName, error);
                     }
                     throw error;
+                }
+
+                if (!Array.isArray(updated) && updated?.validationError) {
+                    return res.status(400).json({
+                        error: 'Invalid agreement data for template',
+                        details: updated.validationError.error?.errors ?? [],
+                    });
                 }
 
                 if (!updated.length) {

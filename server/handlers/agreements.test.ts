@@ -25,7 +25,7 @@ jest.mock('./concertovalidation', () => {
         __esModule: true,
         ...actualModule,
         concertoValidation: jest.fn().mockImplementation(actualModule.concertoValidation),
-        default: jest.fn().mockImplementation(actualModule.default || actualModule.concertoValidation)
+        default: jest.fn().mockImplementation(actualModule.default || actualModule.concertoValidation),
     };
 });
 
@@ -34,34 +34,34 @@ const mockedTemplateBuilder = templateBuilder as jest.Mocked<typeof templateBuil
 // Helper function to create a real template archive from the test template
 async function createLateDeliveryTemplate(): Promise<ApTemplate> {
     const templatePath = path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript');
-    
+
     const zip = new AdmZip();
-    
+
     // Add package.json
     const packageJson = JSON.parse(fs.readFileSync(path.join(templatePath, 'package.json'), 'utf8'));
     zip.addFile('package.json', Buffer.from(JSON.stringify(packageJson), 'utf8'));
-    
+
     // Add text
     const grammarText = fs.readFileSync(path.join(templatePath, 'text/grammar.tem.md'), 'utf8');
     zip.addFile('text/grammar.tem.md', Buffer.from(grammarText, 'utf8'));
-    
+
     // Add model files
     const modelFiles = fs.readdirSync(path.join(templatePath, 'model'));
-    modelFiles.forEach(file => {
+    modelFiles.forEach((file) => {
         const modelContent = fs.readFileSync(path.join(templatePath, 'model', file), 'utf8');
         zip.addFile(`model/${file}`, Buffer.from(modelContent, 'utf8'));
     });
-    
+
     // Add logic
     const logicPath = path.join(templatePath, 'logic');
     if (fs.existsSync(logicPath)) {
-        const logicFiles = fs.readdirSync(logicPath).filter(f => f.endsWith('.ts') || f.endsWith('.js'));
-        logicFiles.forEach(file => {
+        const logicFiles = fs.readdirSync(logicPath).filter((f) => f.endsWith('.ts') || f.endsWith('.js'));
+        logicFiles.forEach((file) => {
             const logicContent = fs.readFileSync(path.join(logicPath, file), 'utf8');
             zip.addFile(`logic/${file}`, Buffer.from(logicContent, 'utf8'));
         });
     }
-    
+
     const buffer = zip.toBuffer();
     const template = await ApTemplate.fromArchive(buffer);
     return template;
@@ -84,7 +84,9 @@ describe('Agreements Router - GET /:id/convert/:format', () => {
         const response = await request(app).get(`/agreements/${identifier}/convert/${format}`);
 
         expect(response.status).toBe(400);
-        expect(response.body).toMatchObject({ error: { code: 'INVALID_PAYLOAD' } });
+        expect(response.body).toMatchObject({
+            error: { code: 'INVALID_PAYLOAD' },
+        });
         expect(select).not.toHaveBeenCalled();
     });
 });
@@ -95,9 +97,8 @@ describe('Agreements Router - POST /:id/trigger', () => {
     let triggerContract: OpenAPIBackend;
 
     beforeAll(async () => {
-        const spec = JSON.parse(
-            fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'),
-            (key, value) => key === '$decorators' ? undefined : value,
+        const spec = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'), (key, value) =>
+            key === '$decorators' ? undefined : value
         );
         triggerContract = new OpenAPIBackend({
             definition: {
@@ -155,12 +156,20 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                 clauseId: 'latedelivery-1',
                 forceMajeure: false,
-                penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                penaltyDuration: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 9,
+                    unit: 'days',
+                },
                 penaltyPercentage: 7.0,
                 capPercentage: 2.0,
-                termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
+                termination: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 2,
+                    unit: 'weeks',
+                },
                 fractionalPart: 'days',
-                $identifier: "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
+                $identifier: 'c88e5ed7-c3e0-4249-a99c-ce9278684ac8',
             },
             template: 'test://template/latedelivery',
             state: null as any,
@@ -170,7 +179,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
             historyEntries: [] as any[],
             attachments: [] as any[],
             references: [] as string[],
-            metadata: {} as any
+            metadata: {} as any,
         };
 
         const mockTemplateData = {
@@ -185,23 +194,23 @@ describe('Agreements Router - POST /:id/trigger', () => {
             metadata: {
                 runtime: 'typescript',
                 template: 'clause',
-                cicero: '0.25.0'
+                cicero: '0.25.0',
             },
             logo: null as any,
             templateModel: {
                 typeName: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                 model: {
                     $class: 'org.accordproject.protocol@1.0.0.CtoModel',
-                    ctoFiles: [] as any[]
-                }
+                    ctoFiles: [] as any[],
+                },
             },
             text: {
-                templateText: 'Late Delivery and Penalty template text'
+                templateText: 'Late Delivery and Penalty template text',
             },
             logic: {
-                codes: [] as any[]
+                codes: [] as any[],
             },
-            sampleRequest: null as any
+            sampleRequest: null as any,
         };
 
         let realApTemplate: ApTemplate;
@@ -209,6 +218,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
         beforeEach(async () => {
             // Create real template
             realApTemplate = await createLateDeliveryTemplate();
+            mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(realApTemplate);
 
             // Mock successful database queries
             mockDb.select.mockReturnValue(mockDb);
@@ -230,7 +240,6 @@ describe('Agreements Router - POST /:id/trigger', () => {
         });
 
         it('should successfully trigger agreement with valid request', async () => {
-
             mockDb.update.mockReturnValue(mockDb);
             mockDb.set.mockReturnValue(mockDb);
 
@@ -239,22 +248,22 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 forceMajeure: false,
                 agreedDelivery: '2024-01-01T00:00:00Z',
                 deliveredAt: '2024-01-15T00:00:00Z', // 14 days late
-                goodsValue: 1000.00
+                goodsValue: 1000.0,
             };
 
-            const validation = triggerContract.validateRequest({
-                method: 'post',
-                path: '/agreements/1/trigger',
-                headers: { 'content-type': 'application/json' },
-                body: triggerRequest,
-            }, operationId);
+            const validation = triggerContract.validateRequest(
+                {
+                    method: 'post',
+                    path: '/agreements/1/trigger',
+                    headers: { 'content-type': 'application/json' },
+                    body: triggerRequest,
+                },
+                operationId
+            );
             expect(validation.errors).toBeNull();
             expect(validation.valid).toBe(true);
 
-            const response = await request(app)
-                .post('/agreements/1/trigger')
-                .send(triggerRequest)
-                .expect(200);
+            const response = await request(app).post('/agreements/1/trigger').send(triggerRequest).expect(200);
 
             expect(triggerContract.validateResponse(response.body, operationId, 200)).toMatchObject({
                 valid: true,
@@ -263,7 +272,10 @@ describe('Agreements Router - POST /:id/trigger', () => {
             expect(response.body.events).toEqual([expect.objectContaining({ penaltyCalculated: true })]);
 
             // Verify response structure
-            expect(response.body.result).toHaveProperty('$class', 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse');
+            expect(response.body.result).toHaveProperty(
+                '$class',
+                'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse'
+            );
             expect(response.body.result).toHaveProperty('penalty');
             expect(response.body.result).toHaveProperty('buyerMayTerminate');
             expect(typeof response.body.result.penalty).toBe('number');
@@ -272,7 +284,6 @@ describe('Agreements Router - POST /:id/trigger', () => {
         });
 
         it('should handle trigger with goods delivered on time', async () => {
-
             mockDb.update.mockReturnValue(mockDb);
             mockDb.set.mockReturnValue(mockDb);
 
@@ -281,22 +292,18 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 forceMajeure: false,
                 agreedDelivery: '2024-01-15T00:00:00Z',
                 deliveredAt: '2024-01-10T00:00:00Z', // 5 days early
-                goodsValue: 1000.00
+                goodsValue: 1000.0,
             };
 
-            const response = await request(app)
-                .post('/agreements/1/trigger')
-                .send(triggerRequest)
-                .expect(200);
+            const response = await request(app).post('/agreements/1/trigger').send(triggerRequest).expect(200);
 
             expect(response.body).toHaveProperty('isError', true);
             expect(response.body).toHaveProperty('errorMessage');
             expect(response.body).toHaveProperty('errorDetails');
-            expect(response.body.errorMessage).toBe('Cannot exercise late delivery before delivery date')
+            expect(response.body.errorMessage).toBe('Cannot exercise late delivery before delivery date');
         });
 
         it('should handle trigger with goods not yet delivered', async () => {
-
             mockDb.update.mockReturnValue(mockDb);
             mockDb.set.mockReturnValue(mockDb);
 
@@ -305,22 +312,21 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 forceMajeure: false,
                 agreedDelivery: '2024-01-01T00:00:00Z',
                 deliveredAt: null as any, // Not yet delivered
-                goodsValue: 1000.00
+                goodsValue: 1000.0,
             };
 
-            const response = await request(app)
-                .post('/agreements/1/trigger')
-                .send(triggerRequest)
-                .expect(200);
+            const response = await request(app).post('/agreements/1/trigger').send(triggerRequest).expect(200);
 
-            expect(response.body.result).toHaveProperty('$class', 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse');
+            expect(response.body.result).toHaveProperty(
+                '$class',
+                'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse'
+            );
             expect(response.body.result).toHaveProperty('penalty');
             expect(response.body.result).toHaveProperty('buyerMayTerminate');
-            expect(response.body.state.count).toBe(1); 
+            expect(response.body.state.count).toBe(1);
         });
 
         it('should successfully trigger agreement with valid request multiple times remembering state', async () => {
-            
             mockDb.update.mockReturnValue(mockDb);
             mockDb.set.mockReturnValue(mockDb);
 
@@ -329,16 +335,12 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 forceMajeure: false,
                 agreedDelivery: '2024-01-01T00:00:00Z',
                 deliveredAt: '2024-01-15T00:00:00Z', // 14 days late
-                goodsValue: 1000.00
+                goodsValue: 1000.0,
             };
 
-            const response1 = await request(app)
-                .post('/agreements/1/trigger')
-                .send(triggerRequest)
-                .expect(200);
+            const response1 = await request(app).post('/agreements/1/trigger').send(triggerRequest).expect(200);
 
-            expect(response1.body.state.count).toBe(1); 
-
+            expect(response1.body.state.count).toBe(1);
 
             // Mock successful database queries
             mockDb.select.mockReturnValue(mockDb);
@@ -347,32 +349,41 @@ describe('Agreements Router - POST /:id/trigger', () => {
             mockDb.set.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
             mockDb.limit.mockReturnValue(mockDb);
-            
+
             // Mock the state response with the state from the first request
-            mockDb.limit.mockImplementationOnce(() => Promise.resolve([{
-                ...mockAgreementData, state: response1.body.state
-            }]));
+            mockDb.limit.mockImplementationOnce(() =>
+                Promise.resolve([
+                    {
+                        ...mockAgreementData,
+                        state: response1.body.state,
+                    },
+                ])
+            );
             mockDb.limit.mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
 
             // Mock locked agreement re-read inside SELECT FOR UPDATE transaction
-            mockDb.limit.mockImplementationOnce(() => Promise.resolve([{
-                ...mockAgreementData, state: response1.body.state
-            }]));
+            mockDb.limit.mockImplementationOnce(() =>
+                Promise.resolve([
+                    {
+                        ...mockAgreementData,
+                        state: response1.body.state,
+                    },
+                ])
+            );
 
-            const response2 = await request(app)
-                .post('/agreements/1/trigger')
-                .send(triggerRequest)
-                .expect(200);
+            const response2 = await request(app).post('/agreements/1/trigger').send(triggerRequest).expect(200);
 
             // Verify response structure
-            expect(response2.body.result).toHaveProperty('$class', 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse');
+            expect(response2.body.result).toHaveProperty(
+                '$class',
+                'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse'
+            );
             expect(response2.body.result).toHaveProperty('penalty');
             expect(response2.body.result).toHaveProperty('buyerMayTerminate');
             expect(typeof response2.body.result.penalty).toBe('number');
             expect(typeof response2.body.result.buyerMayTerminate).toBe('boolean');
 
-            expect(response2.body.state.count).toBe(2); 
-
+            expect(response2.body.state.count).toBe(2);
         });
     });
 
@@ -381,10 +392,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
             // Mock empty agreement query result
             mockDb.limit.mockResolvedValueOnce([]);
 
-            const response = await request(app)
-                .post('/agreements/999/trigger')
-                .send({})
-                .expect(404);
+            const response = await request(app).post('/agreements/999/trigger').send({}).expect(404);
 
             expect(response.body).toEqual({
                 error: {
@@ -398,7 +406,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
         it('should return 404 when template referenced by agreement does not exist', async () => {
             const mockAgreementData = {
                 id: 1,
-                template: 'test://template/nonexistent'
+                template: 'test://template/nonexistent',
             };
 
             // Mock agreement found but template not found
@@ -406,19 +414,16 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 .mockResolvedValueOnce([mockAgreementData]) // Agreement found
                 .mockResolvedValueOnce([]); // Template not found
 
-            const response = await request(app)
-                .post('/agreements/1/trigger')
-                .send({})
-                .expect(404);
+            const response = await request(app).post('/agreements/1/trigger').send({}).expect(404);
 
             expect(response.body).toEqual({
                 error: {
                     code: 'TEMPLATE_NOT_FOUND',
                     message: 'Template not found: test://template/nonexistent',
                     details: {
-                        identifier: 'test://template/nonexistent'
-                    }
-                }
+                        identifier: 'test://template/nonexistent',
+                    },
+                },
             });
         });
 
@@ -426,13 +431,10 @@ describe('Agreements Router - POST /:id/trigger', () => {
             // Mock database error
             mockDb.limit.mockRejectedValue(new Error('Database connection failed'));
 
-            const response = await request(app)
-                .post('/agreements/1/trigger')
-                .send({})
-                .expect(500);
+            const response = await request(app).post('/agreements/1/trigger').send({}).expect(500);
 
             expect(response.body).toEqual({
-                error: 'Database connection failed'
+                error: 'Database connection failed',
             });
         });
 
@@ -440,21 +442,16 @@ describe('Agreements Router - POST /:id/trigger', () => {
             const mockAgreementData = { id: 1, template: 'test://template/1' };
             const mockTemplateData = { id: 1, uri: 'test://template/1' };
 
-            mockDb.limit
-                .mockResolvedValueOnce([mockAgreementData])
-                .mockResolvedValueOnce([mockTemplateData]);
+            mockDb.limit.mockResolvedValueOnce([mockAgreementData]).mockResolvedValueOnce([mockTemplateData]);
 
             mockedTemplateBuilder.templateFromDatabase.mockRejectedValue(
                 new Error('Failed to build template from database')
             );
 
-            const response = await request(app)
-                .post('/agreements/1/trigger')
-                .send({})
-                .expect(500);
+            const response = await request(app).post('/agreements/1/trigger').send({}).expect(500);
 
             expect(response.body).toEqual({
-                error: 'Failed to build template from database'
+                error: 'Failed to build template from database',
             });
         });
     });
@@ -466,13 +463,21 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                 clauseId: 'latedelivery-1',
                 forceMajeure: false,
-                penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                penaltyDuration: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 9,
+                    unit: 'days',
+                },
                 penaltyPercentage: 7.0,
                 capPercentage: 2.0,
-                termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                fractionalPart: 'days'
+                termination: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 2,
+                    unit: 'weeks',
+                },
+                fractionalPart: 'days',
             },
-            template: 'test://template/1'
+            template: 'test://template/1',
         };
 
         const mockTemplateData = {
@@ -487,23 +492,23 @@ describe('Agreements Router - POST /:id/trigger', () => {
             metadata: {
                 runtime: 'typescript',
                 template: 'clause',
-                cicero: '0.25.0'
+                cicero: '0.25.0',
             },
             logo: null as any,
             templateModel: {
                 typeName: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                 model: {
                     $class: 'org.accordproject.protocol@1.0.0.CtoModel',
-                    ctoFiles: [] as any[]
-                }
+                    ctoFiles: [] as any[],
+                },
             },
             text: {
-                templateText: 'Late Delivery and Penalty template text'
+                templateText: 'Late Delivery and Penalty template text',
             },
             logic: {
-                codes: [] as any[]
+                codes: [] as any[],
             },
-            sampleRequest: null as any
+            sampleRequest: null as any,
         };
 
         let realApTemplate: ApTemplate;
@@ -527,18 +532,15 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
                 forceMajeure: 'invalid-boolean', // Should be boolean
                 agreedDelivery: 'not-a-date', // Should be DateTime
-                goodsValue: 'not-a-number' // Should be number
+                goodsValue: 'not-a-number', // Should be number
             };
 
-            const response = await request(app)
-                .post('/agreements/1/trigger')
-                .send(invalidRequest)
-                .expect(200);
+            const response = await request(app).post('/agreements/1/trigger').send(invalidRequest).expect(200);
 
             expect(response.body).toHaveProperty('isError', true);
             expect(response.body).toHaveProperty('errorMessage');
             expect(response.body).toHaveProperty('errorDetails');
-            expect(response.body.errorDetails).toBe('Expected value at path `$.forceMajeure` to be of type `Boolean`')
+            expect(response.body.errorDetails).toBe('Expected value at path `$.forceMajeure` to be of type `Boolean`');
             expect(triggerContract.validateResponse(response.body, operationId, 200)).toMatchObject({
                 valid: true,
                 errors: null,
@@ -548,27 +550,34 @@ describe('Agreements Router - POST /:id/trigger', () => {
 
     describe('Request parsing and validation', () => {
         it('rejects the legacy trigger wrapper in the OpenAPI request schema', () => {
-            const validation = triggerContract.validateRequest({
-                method: 'post',
-                path: '/agreements/1/trigger',
-                headers: { 'content-type': 'application/json' },
-                body: {
-                    $class: 'org.accordproject.protocol@1.0.0.TriggerRequest',
-                    payload: JSON.stringify({
-                        $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
-                        forceMajeure: false,
-                        agreedDelivery: '2024-01-01T00:00:00Z',
-                        goodsValue: 1000,
-                    }),
+            const validation = triggerContract.validateRequest(
+                {
+                    method: 'post',
+                    path: '/agreements/1/trigger',
+                    headers: { 'content-type': 'application/json' },
+                    body: {
+                        $class: 'org.accordproject.protocol@1.0.0.TriggerRequest',
+                        payload: JSON.stringify({
+                            $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
+                            forceMajeure: false,
+                            agreedDelivery: '2024-01-01T00:00:00Z',
+                            goodsValue: 1000,
+                        }),
+                    },
                 },
-            }, operationId);
+                operationId
+            );
 
             expect(validation.valid).toBe(false);
-            expect(validation.errors).toEqual(expect.arrayContaining([
-                expect.objectContaining({ instancePath: '/requestBody/$class', keyword: 'pattern' }),
-            ]));
+            expect(validation.errors).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        instancePath: '/requestBody/$class',
+                        keyword: 'pattern',
+                    }),
+                ])
+            );
         });
-
 
         it('should handle malformed JSON gracefully', async () => {
             // Express will handle malformed JSON and return 400 before reaching our handler
@@ -586,28 +595,36 @@ describe('Agreements Router - POST /:id/trigger', () => {
 
     describe('Integration with database layer', () => {
         it('should use correct SQL queries for agreement lookup', async () => {
-            const mockAgreementData = { 
-                id: 1, 
+            const mockAgreementData = {
+                id: 1,
                 template: 'test://template/1',
                 data: {
                     $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                     clauseId: 'latedelivery-1',
                     forceMajeure: false,
-                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                    penaltyDuration: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 9,
+                        unit: 'days',
+                    },
                     penaltyPercentage: 7.0,
                     capPercentage: 2.0,
-                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                    fractionalPart: 'days'
-                }
+                    termination: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 2,
+                        unit: 'weeks',
+                    },
+                    fractionalPart: 'days',
+                },
             };
-            const mockTemplateData = { 
-                id: 1, 
+            const mockTemplateData = {
+                id: 1,
                 uri: 'test://template/1',
                 metadata: {
                     runtime: 'typescript',
                     template: 'clause',
-                    cicero: '0.25.0'
-                }
+                    cicero: '0.25.0',
+                },
             };
 
             mockDb.limit
@@ -624,13 +641,10 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 forceMajeure: false,
                 agreedDelivery: '2024-01-01T00:00:00Z',
                 deliveredAt: '2024-01-10T00:00:00Z',
-                goodsValue: 1000.00
+                goodsValue: 1000.0,
             };
 
-            await request(app)
-                .post('/agreements/1/trigger')
-                .send(triggerRequest)
-                .expect(200);
+            await request(app).post('/agreements/1/trigger').send(triggerRequest).expect(200);
 
             // Verify database calls (agreement + template in resolveAgreementRuntime, then locked re-read in transaction)
             expect(mockDb.select).toHaveBeenCalledTimes(3);
@@ -639,7 +653,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
             expect(mockDb.limit).toHaveBeenCalledWith(1);
         });
     });
-describe('POST / - Agreement Creation with External Template', () => {
+    describe('POST / - Agreement Creation with External Template', () => {
         let realApTemplate: ApTemplate;
         let templateBuffer: Buffer;
         let originalFetch: any;
@@ -689,7 +703,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]); 
+            mockDb.limit.mockResolvedValueOnce([]);
 
             // Utilize actual extraction logic to verify data integrity
             const actualTemplateBuilder = jest.requireActual('../handlers/templatebuilder') as any;
@@ -699,12 +713,15 @@ describe('POST / - Agreement Creation with External Template', () => {
 
             // Intercept validation strictly for this isolated request
             const valModule = require('./concertovalidation');
-            
+
             if (valModule.default && valModule.default.mockResolvedValueOnce) {
                 valModule.default.mockResolvedValueOnce({ success: true, error: null });
             }
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                valModule.concertoValidation.mockResolvedValueOnce({
+                    success: true,
+                    error: null,
+                });
             }
 
             const creationRequest = {
@@ -713,22 +730,28 @@ describe('POST / - Agreement Creation with External Template', () => {
                     $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                     clauseId: 'latedelivery-1',
                     forceMajeure: false,
-                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                    penaltyDuration: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 9,
+                        unit: 'days',
+                    },
                     penaltyPercentage: 7.0,
                     capPercentage: 2.0,
-                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                    fractionalPart: 'days'
-                }
+                    termination: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 2,
+                        unit: 'weeks',
+                    },
+                    fractionalPart: 'days',
+                },
             };
 
-            const response = await request(app)
-                .post('/agreements/')
-                .send(creationRequest);
+            const response = await request(app).post('/agreements/').send(creationRequest);
 
             if (response.status !== 200) {
-                console.error("\n=== SERVER CRASH LOG ===");
+                console.error('\n=== SERVER CRASH LOG ===');
                 console.error(response.body);
-                console.error("========================\n");
+                console.error('========================\n');
             }
 
             expect(response.status).toBe(200);
@@ -740,11 +763,14 @@ describe('POST / - Agreement Creation with External Template', () => {
             );
 
             expect(mockDb.insert).toHaveBeenCalledWith(Template);
-            
-            const templateInsertPayload = mockDb.values.mock.calls[0][0]; 
-            
+
+            const templateInsertPayload = mockDb.values.mock.calls[0][0];
+
             expect(templateInsertPayload).toHaveProperty('hash');
-            expect(templateInsertPayload).toHaveProperty('uri', 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta');
+            expect(templateInsertPayload).toHaveProperty(
+                'uri',
+                'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta'
+            );
             expect(templateInsertPayload).toHaveProperty('templateModel');
             expect(templateInsertPayload).toHaveProperty('text');
             expect(templateInsertPayload).toHaveProperty('logic');
@@ -776,11 +802,15 @@ describe('POST / - Agreement Creation with External Template', () => {
             // to persist before the Concerto validation guard.
             const actualTemplateBuilder = jest.requireActual('../handlers/templatebuilder') as any;
             const templateUri = 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta';
-            const invalidRow = JSON.parse(JSON.stringify(actualTemplateBuilder.extractTemplateForDatabase(
-                await createLateDeliveryTemplate(),
-                templateUri,
-                'external-template-hash',
-            )));
+            const invalidRow = JSON.parse(
+                JSON.stringify(
+                    actualTemplateBuilder.extractTemplateForDatabase(
+                        await createLateDeliveryTemplate(),
+                        templateUri,
+                        'external-template-hash'
+                    )
+                )
+            );
             delete invalidRow.templateModel.typeName;
             mockedTemplateBuilder.extractTemplateForDatabase.mockReturnValueOnce(invalidRow);
 
@@ -837,7 +867,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect((global as any).fetch).toHaveBeenCalledWith(template, expect.any(Object));
             const agreementInsert = mockDb.values.mock.calls[1][0];
             expect(agreementInsert.template).toBe(
-                'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(template),
+                'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(template)
             );
         });
 
@@ -848,7 +878,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             const existingTemplateRow = {
                 id: 10,
                 uri: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
-                hash: 'existing-different-hash-123'
+                hash: 'existing-different-hash-123',
             };
 
             mockDb.insert = jest.fn().mockReturnThis();
@@ -862,7 +892,10 @@ describe('POST / - Agreement Creation with External Template', () => {
 
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                valModule.concertoValidation.mockResolvedValueOnce({
+                    success: true,
+                    error: null,
+                });
             }
 
             const creationRequest = {
@@ -871,17 +904,23 @@ describe('POST / - Agreement Creation with External Template', () => {
                     $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                     clauseId: 'latedelivery-1',
                     forceMajeure: false,
-                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                    penaltyDuration: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 9,
+                        unit: 'days',
+                    },
                     penaltyPercentage: 7.0,
                     capPercentage: 2.0,
-                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                    fractionalPart: 'days'
-                }
+                    termination: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 2,
+                        unit: 'weeks',
+                    },
+                    fractionalPart: 'days',
+                },
             };
 
-            const response = await request(app)
-                .post('/agreements/')
-                .send(creationRequest);
+            const response = await request(app).post('/agreements/').send(creationRequest);
 
             expect(response.status).toBe(200);
 
@@ -894,67 +933,80 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(agreementInsertPayload.templateHash).toBe('existing-different-hash-123');
         });
 
-        const pgUnique = Object.assign(new Error('duplicate key value violates unique constraint "Template_uri_unique"'), { code: '23505' });
+        const pgUnique = Object.assign(
+            new Error('duplicate key value violates unique constraint "Template_uri_unique"'),
+            { code: '23505' }
+        );
 
         it.each([
             ['bare PostgreSQL error', pgUnique],
             ['Drizzle-wrapped PostgreSQL error', new DrizzleQueryError('sql', [], pgUnique)],
-        ] as const)('should handle concurrent insert unique constraint race (23505) and resolve to persisted template hash: %s', async (_label, failure) => {
-            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+        ] as const)(
+            'should handle concurrent insert unique constraint race (23505) and resolve to persisted template hash: %s',
+            async (_label, failure) => {
+                (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
 
-            // 1. Initial select finds no template
-            // 2. Select in catch block finds the template inserted concurrently
-            mockDb.select.mockReturnValue(mockDb);
-            mockDb.from.mockReturnValue(mockDb);
-            mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit
-                .mockResolvedValueOnce([])
-                .mockResolvedValueOnce([{ id: 15, hash: 'concurrent-hash-456' }]);
+                // 1. Initial select finds no template
+                // 2. Select in catch block finds the template inserted concurrently
+                mockDb.select.mockReturnValue(mockDb);
+                mockDb.from.mockReturnValue(mockDb);
+                mockDb.where.mockReturnValue(mockDb);
+                mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 15, hash: 'concurrent-hash-456' }]);
 
-            mockDb.insert = jest.fn((table: any) => {
-                if (table === Template) {
-                    return {
-                        values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(failure)
-                        })
-                    };
+                mockDb.insert = jest.fn((table: any) => {
+                    if (table === Template) {
+                        return {
+                            values: jest.fn().mockReturnValue({
+                                onConflictDoNothing: (jest.fn() as any).mockRejectedValue(failure),
+                            }),
+                        };
+                    }
+                    return mockDb;
+                });
+
+                mockDb.values = jest.fn().mockReturnThis();
+                mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 3, status: 'DRAFT' }]);
+
+                const valModule = require('./concertovalidation');
+                if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
+                    valModule.concertoValidation.mockResolvedValueOnce({
+                        success: true,
+                        error: null,
+                    });
                 }
-                return mockDb;
-            });
 
-            mockDb.values = jest.fn().mockReturnThis();
-            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 3, status: 'DRAFT' }]);
+                const creationRequest = {
+                    template: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
+                    data: {
+                        $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                        clauseId: 'latedelivery-1',
+                        forceMajeure: false,
+                        penaltyDuration: {
+                            $class: 'org.accordproject.time@0.3.0.Duration',
+                            amount: 9,
+                            unit: 'days',
+                        },
+                        penaltyPercentage: 7.0,
+                        capPercentage: 2.0,
+                        termination: {
+                            $class: 'org.accordproject.time@0.3.0.Duration',
+                            amount: 2,
+                            unit: 'weeks',
+                        },
+                        fractionalPart: 'days',
+                    },
+                };
 
-            const valModule = require('./concertovalidation');
-            if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                const response = await request(app).post('/agreements/').send(creationRequest);
+
+                expect(response.status).toBe(200);
+
+                // Agreement MUST be inserted with the concurrently inserted row's hash
+                expect(mockDb.insert).toHaveBeenCalledWith(Agreement);
+                const agreementInsertPayload = mockDb.values.mock.calls[0][0];
+                expect(agreementInsertPayload.templateHash).toBe('concurrent-hash-456');
             }
-
-            const creationRequest = {
-                template: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
-                data: {
-                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
-                    clauseId: 'latedelivery-1',
-                    forceMajeure: false,
-                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
-                    penaltyPercentage: 7.0,
-                    capPercentage: 2.0,
-                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                    fractionalPart: 'days'
-                }
-            };
-
-            const response = await request(app)
-                .post('/agreements/')
-                .send(creationRequest);
-
-            expect(response.status).toBe(200);
-
-            // Agreement MUST be inserted with the concurrently inserted row's hash
-            expect(mockDb.insert).toHaveBeenCalledWith(Agreement);
-            const agreementInsertPayload = mockDb.values.mock.calls[0][0];
-            expect(agreementInsertPayload.templateHash).toBe('concurrent-hash-456');
-        });
+        );
 
         // #360: a template created through POST /templates has no hash. Binding the
         // agreement to the fetched archive's hash would point at bytes that were never
@@ -965,12 +1017,20 @@ describe('POST / - Agreement Creation with External Template', () => {
                 $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                 clauseId: 'latedelivery-1',
                 forceMajeure: false,
-                penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                penaltyDuration: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 9,
+                    unit: 'days',
+                },
                 penaltyPercentage: 7.0,
                 capPercentage: 2.0,
-                termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                fractionalPart: 'days'
-            }
+                termination: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 2,
+                    unit: 'weeks',
+                },
+                fractionalPart: 'days',
+            },
         };
 
         it('stores a null templateHash when the template URI already exists without a hash (#360)', async () => {
@@ -982,20 +1042,23 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([{
-                id: 11,
-                uri: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
-                hash: null,
-            }]);
+            mockDb.limit.mockResolvedValueOnce([
+                {
+                    id: 11,
+                    uri: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
+                    hash: null,
+                },
+            ]);
 
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                valModule.concertoValidation.mockResolvedValueOnce({
+                    success: true,
+                    error: null,
+                });
             }
 
-            const response = await request(app)
-                .post('/agreements/')
-                .send(hashlessCreationRequest);
+            const response = await request(app).post('/agreements/').send(hashlessCreationRequest);
 
             expect(response.status).toBe(200);
             // The fetched archive is not stored, so its hash must not be either.
@@ -1010,16 +1073,14 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit
-                .mockResolvedValueOnce([])
-                .mockResolvedValueOnce([{ id: 16, hash: null }]);
+            mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 16, hash: null }]);
 
             mockDb.insert = jest.fn((table: any) => {
                 if (table === Template) {
                     return {
                         values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(pgUnique)
-                        })
+                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(pgUnique),
+                        }),
                     };
                 }
                 return mockDb;
@@ -1029,12 +1090,13 @@ describe('POST / - Agreement Creation with External Template', () => {
 
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                valModule.concertoValidation.mockResolvedValueOnce({
+                    success: true,
+                    error: null,
+                });
             }
 
-            const response = await request(app)
-                .post('/agreements/')
-                .send(hashlessCreationRequest);
+            const response = await request(app).post('/agreements/').send(hashlessCreationRequest);
 
             expect(response.status).toBe(200);
             expect(mockDb.insert).toHaveBeenCalledWith(Agreement);
@@ -1056,8 +1118,8 @@ describe('POST / - Agreement Creation with External Template', () => {
                 if (table === Template) {
                     return {
                         values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(dbConnError)
-                        })
+                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(dbConnError),
+                        }),
                     };
                 }
                 return mockDb;
@@ -1065,7 +1127,10 @@ describe('POST / - Agreement Creation with External Template', () => {
 
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                valModule.concertoValidation.mockResolvedValueOnce({
+                    success: true,
+                    error: null,
+                });
             }
 
             const creationRequest = {
@@ -1074,17 +1139,23 @@ describe('POST / - Agreement Creation with External Template', () => {
                     $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                     clauseId: 'latedelivery-1',
                     forceMajeure: false,
-                    penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                    penaltyDuration: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 9,
+                        unit: 'days',
+                    },
                     penaltyPercentage: 7.0,
                     capPercentage: 2.0,
-                    termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
-                    fractionalPart: 'days'
-                }
+                    termination: {
+                        $class: 'org.accordproject.time@0.3.0.Duration',
+                        amount: 2,
+                        unit: 'weeks',
+                    },
+                    fractionalPart: 'days',
+                },
             };
 
-            const response = await request(app)
-                .post('/agreements/')
-                .send(creationRequest);
+            const response = await request(app).post('/agreements/').send(creationRequest);
 
             expect(response.status).toBe(500);
         });
@@ -1093,7 +1164,10 @@ describe('POST / - Agreement Creation with External Template', () => {
             (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                valModule.concertoValidation.mockResolvedValueOnce({
+                    success: true,
+                    error: null,
+                });
             }
 
             const prevFetch = (global as any).fetch;
@@ -1103,7 +1177,10 @@ describe('POST / - Agreement Creation with External Template', () => {
                     .post('/agreements/')
                     .send({
                         template: 'https://templates.accordproject.org/corrupt.cta',
-                        data: { $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel', clauseId: 'c1' },
+                        data: {
+                            $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                            clauseId: 'c1',
+                        },
                     });
 
                 expect(response.status).toBe(400);
@@ -1117,17 +1194,22 @@ describe('POST / - Agreement Creation with External Template', () => {
             (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
-                valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                valModule.concertoValidation.mockResolvedValueOnce({
+                    success: true,
+                    error: null,
+                });
             }
 
             const incompatibleZip = new AdmZip();
             incompatibleZip.addFile(
                 'package.json',
-                Buffer.from(JSON.stringify({
-                    name: 'future-template',
-                    version: '1.0.0',
-                    accordproject: { template: 'clause', cicero: '^99.0.0' },
-                })),
+                Buffer.from(
+                    JSON.stringify({
+                        name: 'future-template',
+                        version: '1.0.0',
+                        accordproject: { template: 'clause', cicero: '^99.0.0' },
+                    })
+                )
             );
             incompatibleZip.addFile('text/grammar.tem.md', Buffer.from('Hello'));
             const incompatibleBuffer = incompatibleZip.toBuffer();
@@ -1139,7 +1221,10 @@ describe('POST / - Agreement Creation with External Template', () => {
                     .post('/agreements/')
                     .send({
                         template: 'https://templates.accordproject.org/future.cta',
-                        data: { $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel', clauseId: 'c1' },
+                        data: {
+                            $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                            clauseId: 'c1',
+                        },
                     });
 
                 expect(response.status).toBe(422);
@@ -1218,14 +1303,12 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('still rejects an invalid template scheme', async () => {
-            const response = await request(app)
-                .post('/agreements/')
-                .send({
-                    uri: 'apap://agreement-1',
-                    template: 'ftp://example.com/archive.cta',
-                    agreementStatus: 'DRAFT',
-                    data,
-                });
+            const response = await request(app).post('/agreements/').send({
+                uri: 'apap://agreement-1',
+                template: 'ftp://example.com/archive.cta',
+                agreementStatus: 'DRAFT',
+                data,
+            });
 
             expect(response.status).toBe(400);
             expect(response.body.details[0].message).toContain('Invalid URI scheme');
@@ -1233,14 +1316,12 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('still rejects an agreement whose status is not in the model', async () => {
-            const response = await request(app)
-                .post('/agreements/')
-                .send({
-                    uri: 'apap://agreement-1',
-                    template: apUri,
-                    agreementStatus: 'NOT_A_STATUS',
-                    data,
-                });
+            const response = await request(app).post('/agreements/').send({
+                uri: 'apap://agreement-1',
+                template: apUri,
+                agreementStatus: 'NOT_A_STATUS',
+                data,
+            });
 
             expect(response.status).toBe(400);
             expect(mockDb.insert).not.toHaveBeenCalled();
@@ -1249,21 +1330,21 @@ describe('POST / - Agreement Creation with External Template', () => {
         it('returns DuplicateResourceError 409 on Postgres 23505 unique violation without leaking SQL/params', async () => {
             const errorLogSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
             try {
-                const driverError = Object.assign(new Error('private_constraint'), { code: '23505' });
+                const driverError = Object.assign(new Error('private_constraint'), {
+                    code: '23505',
+                });
                 for (const failure of [
                     driverError,
                     new DrizzleQueryError('insert private_sql', ['private_param'], driverError),
                 ]) {
                     mockDb.returning.mockRejectedValueOnce(failure);
 
-                    const response = await request(app)
-                        .post('/agreements/')
-                        .send({
-                            uri: 'apap://agreement-dup',
-                            template: apUri,
-                            agreementStatus: 'DRAFT',
-                            data,
-                        });
+                    const response = await request(app).post('/agreements/').send({
+                        uri: 'apap://agreement-dup',
+                        template: apUri,
+                        agreementStatus: 'DRAFT',
+                        data,
+                    });
 
                     expect(response.status).toBe(409);
                     expect(response.body).toEqual({
@@ -1273,7 +1354,12 @@ describe('POST / - Agreement Creation with External Template', () => {
                             details: { resourceType: 'Agreement' },
                         },
                     });
-                    expect(JSON.stringify({ body: response.body, logs: errorLogSpy.mock.calls })).not.toContain('private_');
+                    expect(
+                        JSON.stringify({
+                            body: response.body,
+                            logs: errorLogSpy.mock.calls,
+                        })
+                    ).not.toContain('private_');
                 }
             } finally {
                 errorLogSpy.mockRestore();
@@ -1286,18 +1372,16 @@ describe('POST / - Agreement Creation with External Template', () => {
                 const fkError = new DrizzleQueryError(
                     'insert into Agreement',
                     [],
-                    Object.assign(new Error('foreign key violation'), { code: '23503' }),
+                    Object.assign(new Error('foreign key violation'), { code: '23503' })
                 );
                 mockDb.returning.mockRejectedValueOnce(fkError);
 
-                const response = await request(app)
-                    .post('/agreements/')
-                    .send({
-                        uri: 'apap://agreement-fk',
-                        template: apUri,
-                        agreementStatus: 'DRAFT',
-                        data,
-                    });
+                const response = await request(app).post('/agreements/').send({
+                    uri: 'apap://agreement-fk',
+                    template: apUri,
+                    agreementStatus: 'DRAFT',
+                    data,
+                });
 
                 expect(response.status).toBe(500);
             } finally {
@@ -1342,20 +1426,24 @@ describe('POST / - Agreement Creation with External Template', () => {
             const valModule = require('./concertovalidation');
             valModule.concertoValidation.mockReset();
             valModule.concertoValidation.mockImplementation((_type: any, body: any) =>
-                Promise.resolve({ success: true, data: body }),
+                Promise.resolve({ success: true, data: body })
             );
         });
 
         it('returns a typed conflict before writing a changed cached template reference', async () => {
             const prefix = 'resource:org.accordproject.protocol@1.0.0.Template#';
-            putDb.limit.mockResolvedValueOnce([{
-                id: 1,
-                agreementStatus: 'DRAFT',
-                template: `${prefix}test://templates/a`,
-                templateHash: 'a'.repeat(64),
-            }]);
+            putDb.limit.mockResolvedValueOnce([
+                {
+                    id: 1,
+                    agreementStatus: 'DRAFT',
+                    template: `${prefix}test://templates/a`,
+                    templateHash: 'a'.repeat(64),
+                },
+            ]);
 
-            const res = await request(putApp).put('/agreements/1').send({ template: `${prefix}test://templates/b` });
+            const res = await request(putApp)
+                .put('/agreements/1')
+                .send({ template: `${prefix}test://templates/b` });
 
             expect(res.status).toBe(409);
             expect(res.body.error).toMatchObject({
@@ -1366,7 +1454,11 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('rejects a data change once the agreement is COMPLETED', async () => {
-            const existing = { id: 1, agreementStatus: 'COMPLETED', data: { price: 10 } };
+            const existing = {
+                id: 1,
+                agreementStatus: 'COMPLETED',
+                data: { price: 10 },
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
 
             const res = await request(putApp)
@@ -1379,7 +1471,11 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('rejects a data change once the agreement is SUPERSEDED', async () => {
-            const existing = { id: 2, agreementStatus: 'SUPERSEDED', data: { price: 10 } };
+            const existing = {
+                id: 2,
+                agreementStatus: 'SUPERSEDED',
+                data: { price: 10 },
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
 
             const res = await request(putApp)
@@ -1391,7 +1487,12 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('rejects a signatures change once the agreement is COMPLETED', async () => {
-            const existing = { id: 4, agreementStatus: 'COMPLETED', data: { price: 10 }, signatures: [] as any[] };
+            const existing = {
+                id: 4,
+                agreementStatus: 'COMPLETED',
+                data: { price: 10 },
+                signatures: [] as any[],
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
 
             const res = await request(putApp)
@@ -1404,25 +1505,29 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('still allows agreementStatus to move COMPLETED -> SUPERSEDED', async () => {
-            const existing = { id: 5, agreementStatus: 'COMPLETED', data: { price: 10 } };
+            const existing = {
+                id: 5,
+                agreementStatus: 'COMPLETED',
+                data: { price: 10 },
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
             putDb.returning.mockResolvedValueOnce([{ ...existing, agreementStatus: 'SUPERSEDED' }]);
 
-            const res = await request(putApp)
-                .put('/agreements/5')
-                .send({ agreementStatus: 'SUPERSEDED' });
+            const res = await request(putApp).put('/agreements/5').send({ agreementStatus: 'SUPERSEDED' });
 
             expect(res.status).toBe(200);
             expect(putDb.update).toHaveBeenCalled();
         });
 
         it('rejects reverting agreementStatus COMPLETED -> DRAFT (would reopen the freeze)', async () => {
-            const existing = { id: 8, agreementStatus: 'COMPLETED', data: { price: 10 } };
+            const existing = {
+                id: 8,
+                agreementStatus: 'COMPLETED',
+                data: { price: 10 },
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
 
-            const res = await request(putApp)
-                .put('/agreements/8')
-                .send({ agreementStatus: 'DRAFT' });
+            const res = await request(putApp).put('/agreements/8').send({ agreementStatus: 'DRAFT' });
 
             expect(res.status).toBe(409);
             expect(res.body.error.code).toBe('AGREEMENT_STATUS_TRANSITION_INVALID');
@@ -1435,19 +1540,25 @@ describe('POST / - Agreement Creation with External Template', () => {
             // to revert the status, a follow-up PUT changing `data` on the
             // (no-longer-frozen) row would then succeed. The fix is that the
             // FIRST request -- the revert itself -- never goes through.
-            const existing = { id: 9, agreementStatus: 'COMPLETED', data: { price: 10 } };
+            const existing = {
+                id: 9,
+                agreementStatus: 'COMPLETED',
+                data: { price: 10 },
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
 
-            const revertRes = await request(putApp)
-                .put('/agreements/9')
-                .send({ agreementStatus: 'DRAFT' });
+            const revertRes = await request(putApp).put('/agreements/9').send({ agreementStatus: 'DRAFT' });
 
             expect(revertRes.status).toBe(409);
             expect(putDb.update).not.toHaveBeenCalled();
         });
 
         it('still allows a trigger-driven state update once COMPLETED (no data key sent)', async () => {
-            const existing = { id: 1, agreementStatus: 'COMPLETED', data: { price: 10 } };
+            const existing = {
+                id: 1,
+                agreementStatus: 'COMPLETED',
+                data: { price: 10 },
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
             putDb.returning.mockResolvedValueOnce([{ ...existing, state: { step: 2 } }]);
 
@@ -1473,7 +1584,11 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('rejects a data change once the agreement is SIGNING', async () => {
-            const existing = { id: 6, agreementStatus: 'SIGNING', data: { price: 10 } };
+            const existing = {
+                id: 6,
+                agreementStatus: 'SIGNING',
+                data: { price: 10 },
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
 
             const res = await request(putApp)
@@ -1492,17 +1607,19 @@ describe('POST / - Agreement Creation with External Template', () => {
             valModule.concertoValidation.mockImplementation(actual.concertoValidation);
         }
 
-        it('persists Concerto\'s serialized body for an ap:// template on PUT', async () => {
+        it("persists Concerto's serialized body for an ap:// template on PUT", async () => {
             useRealConcertoValidation();
             const template = 'ap://latedeliveryandpenalty@1.0.0#abc123';
             const canonicalTemplate = 'resource:org.accordproject.protocol@1.0.0.Template#' + template;
-            putDb.limit.mockResolvedValueOnce([{
-                id: 3,
-                uri: 'apap://agreement-1',
-                agreementStatus: 'DRAFT',
-                template: 'resource:org.accordproject.protocol@1.0.0.Template#dan2',
-                data: { price: 1 },
-            }]);
+            putDb.limit.mockResolvedValueOnce([
+                {
+                    id: 3,
+                    uri: 'apap://agreement-1',
+                    agreementStatus: 'DRAFT',
+                    template: 'resource:org.accordproject.protocol@1.0.0.Template#dan2',
+                    data: { price: 1 },
+                },
+            ]);
             putDb.returning.mockResolvedValueOnce([{ id: 3 }]);
 
             const res = await request(putApp)
@@ -1522,16 +1639,18 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(templateUriFromReference(written.template)).toBe(template);
         });
 
-        it('persists Concerto\'s decoded https relationship on PUT', async () => {
+        it("persists Concerto's decoded https relationship on PUT", async () => {
             useRealConcertoValidation();
             const template = 'https://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta';
-            putDb.limit.mockResolvedValueOnce([{
-                id: 4,
-                uri: 'apap://agreement-ldp',
-                agreementStatus: 'DRAFT',
-                template: 'resource:org.accordproject.protocol@1.0.0.Template#dan2',
-                data: { price: 1 },
-            }]);
+            putDb.limit.mockResolvedValueOnce([
+                {
+                    id: 4,
+                    uri: 'apap://agreement-ldp',
+                    agreementStatus: 'DRAFT',
+                    template: 'resource:org.accordproject.protocol@1.0.0.Template#dan2',
+                    data: { price: 1 },
+                },
+            ]);
             putDb.returning.mockResolvedValueOnce([{ id: 4 }]);
 
             const res = await request(putApp)
@@ -1545,13 +1664,11 @@ describe('POST / - Agreement Creation with External Template', () => {
 
             expect(res.status).toBe(200);
             const written = putDb.set.mock.calls[0][0];
-            expect(written.template).toBe(
-                'resource:org.accordproject.protocol@1.0.0.Template#' + template,
-            );
+            expect(written.template).toBe('resource:org.accordproject.protocol@1.0.0.Template#' + template);
             expect(templateUriFromReference(written.template)).toBe(template);
         });
 
-        it('preserves a template URI\'s own percent escapes through POST and PUT validation', async () => {
+        it("preserves a template URI's own percent escapes through POST and PUT validation", async () => {
             useRealConcertoValidation();
             const template = 'https://example.org/a%20b.cta?x=a%2Fb';
             const body = {
@@ -1565,52 +1682,122 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(templateUriFromReference(body.template)).toBe(template);
             expect(templateUriFromReference(result.data.template)).toBe(template);
             expect(result.data.template).toBe(
-                'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURI(template),
+                'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURI(template)
             );
         });
+
+        it('rejects a DRAFT -> COMPLETED transition with the wrong template model type', async () => {
+    useRealConcertoValidation();
+    const realApTemplate = await createLateDeliveryTemplate();
+    mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(realApTemplate);
+
+    const template = 'ap://latedeliveryandpenalty@1.0.0#abc123';
+    const existing = {
+        id: 20,
+        uri: 'apap://agreement-invalid',
+        agreementStatus: 'DRAFT',
+        template: 'resource:org.accordproject.protocol@1.0.0.Template#' + template,
+        templateHash: 'abc123',
+        data: {
+            $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+            clauseId: 'latedelivery-1',
+            forceMajeure: false,
+            penaltyDuration: {
+                $class: 'org.accordproject.time@0.3.0.Duration',
+                amount: 9,
+                unit: 'days',
+            },
+            penaltyPercentage: 7,
+            capPercentage: 2,
+            termination: {
+                $class: 'org.accordproject.time@0.3.0.Duration',
+                amount: 2,
+                unit: 'weeks',
+            },
+            fractionalPart: 'days',
+        },
+    };
+
+    putDb.limit.mockResolvedValueOnce([existing]);
+
+    const res = await request(putApp)
+        .put('/agreements/20')
+        .send({
+            agreementStatus: 'COMPLETED',
+            data: { ...existing.data, $class: 'org.example.WrongModel' },
+        });
+
+    expect(res.status).toBe(400);
+    expect(putDb.update).not.toHaveBeenCalled();
+});
 
         it.each(['COMPLETED', 'SUPERSEDED'])(
             'accepts a no-op resend of a POST-created agreement once %s',
             async (agreementStatus) => {
                 useRealConcertoValidation();
+                const realApTemplate = await createLateDeliveryTemplate();
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(realApTemplate);
+
+                mockDb.limit.mockResolvedValueOnce([
+                    {
+                        id: 1,
+                        uri: 'ap://latedeliveryandpenalty@1.0.0#abc123',
+                    },
+                ]);
                 const sent = {
                     uri: 'apap://agreement-1',
                     template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
                     agreementStatus,
-                    data: { price: 10 },
+                    data: {
+                        $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                        clauseId: 'latedelivery-1',
+                        forceMajeure: false,
+                        penaltyDuration: {
+                            $class: 'org.accordproject.time@0.3.0.Duration',
+                            amount: 9,
+                            unit: 'days',
+                        },
+                        penaltyPercentage: 7.0,
+                        capPercentage: 2.0,
+                        termination: {
+                            $class: 'org.accordproject.time@0.3.0.Duration',
+                            amount: 2,
+                            unit: 'weeks',
+                        },
+                        fractionalPart: 'days',
+                    },
                 };
                 // Capture what POST actually inserts, without serializer-only $class.
                 mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
                 const created = await request(app).post('/agreements/').send(sent);
                 expect(created.status).toBe(200);
-                expect(created.body.$class).toBe(
-                    'org.accordproject.protocol@1.0.0.Agreement',
-                );
+                expect(created.body.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
                 expect(created.body).not.toHaveProperty('id');
                 const inserted = mockDb.values.mock.calls[0][0];
                 expect(inserted.template).toBe(
-                    'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(sent.template),
+                    'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(sent.template)
                 );
                 expect(inserted).not.toHaveProperty('$class');
                 putDb.limit.mockResolvedValueOnce([{ id: 5, ...inserted }]);
                 putDb.returning.mockResolvedValueOnce([{ id: 5, ...inserted }]);
 
-                const res = await request(putApp)
-                    .put('/agreements/5')
-                    .send(sent);
+                const res = await request(putApp).put('/agreements/5').send(sent);
 
                 expect(res.status).toBe(200);
                 expect(putDb.update).toHaveBeenCalled();
                 expect(templateUriFromReference(putDb.set.mock.calls[0][0].template)).toBe(sent.template);
-            },
+            }
         );
 
         it('still allows a signature to be added while SIGNING (only data is frozen)', async () => {
-            const existing = { id: 7, agreementStatus: 'SIGNING', data: { price: 10 }, signatures: [] as any[] };
+            const existing = {
+                id: 7,
+                agreementStatus: 'SIGNING',
+                data: { price: 10 },
+                signatures: [] as any[],
+            };
             putDb.limit.mockResolvedValueOnce([existing]);
-            putDb.returning.mockResolvedValueOnce([
-                { ...existing, signatures: [{ signatory: 'party-1' }] },
-            ]);
+            putDb.returning.mockResolvedValueOnce([{ ...existing, signatures: [{ signatory: 'party-1' }] }]);
 
             const res = await request(putApp)
                 .put('/agreements/7')
@@ -1683,7 +1870,11 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('allows deletion while the agreement is SIGNING with no signatures', async () => {
-            const existing = { id: 13, agreementStatus: 'SIGNING', signatures: [] as any[] };
+            const existing = {
+                id: 13,
+                agreementStatus: 'SIGNING',
+                signatures: [] as any[],
+            };
             delDb.limit.mockResolvedValueOnce([existing]);
             delDb.returning.mockResolvedValueOnce([existing]);
 
@@ -1695,7 +1886,11 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('rejects deletion while the agreement is SIGNING with at least one signature', async () => {
-            const existing = { id: 14, agreementStatus: 'SIGNING', signatures: [{ signatory: 'party-1' }] };
+            const existing = {
+                id: 14,
+                agreementStatus: 'SIGNING',
+                signatures: [{ signatory: 'party-1' }],
+            };
             delDb.limit.mockResolvedValueOnce([existing]);
 
             const res = await request(delApp).delete('/agreements/14');
@@ -1706,7 +1901,11 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('rejects deletion while the agreement is DRAFT with at least one signature', async () => {
-            const existing = { id: 15, agreementStatus: 'DRAFT', signatures: [{ signatory: 'party-1' }] };
+            const existing = {
+                id: 15,
+                agreementStatus: 'DRAFT',
+                signatures: [{ signatory: 'party-1' }],
+            };
             delDb.limit.mockResolvedValueOnce([existing]);
 
             const res = await request(delApp).delete('/agreements/15');
@@ -1730,10 +1929,18 @@ describe('POST / - Agreement Creation with External Template', () => {
                 $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
                 clauseId: 'latedelivery-20',
                 forceMajeure: false,
-                penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                penaltyDuration: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 9,
+                    unit: 'days',
+                },
                 penaltyPercentage: 7.0,
                 capPercentage: 2.0,
-                termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
+                termination: {
+                    $class: 'org.accordproject.time@0.3.0.Duration',
+                    amount: 2,
+                    unit: 'weeks',
+                },
                 fractionalPart: 'days',
             },
         };
@@ -1773,9 +1980,7 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('GET /:id/convert/html resolves a resource-prefixed Template.uri cleanly', async () => {
-            rtDb.limit
-                .mockResolvedValueOnce([sampleAgreement])
-                .mockResolvedValueOnce([sampleTemplate]);
+            rtDb.limit.mockResolvedValueOnce([sampleAgreement]).mockResolvedValueOnce([sampleTemplate]);
 
             const res = await request(rtApp).get('/agreements/20/convert/html');
 
@@ -1793,20 +1998,18 @@ describe('POST / - Agreement Creation with External Template', () => {
                 .mockResolvedValueOnce([sampleTemplate])
                 .mockResolvedValueOnce([sampleAgreement]);
 
-            const res = await request(rtApp)
-                .post('/agreements/20/trigger')
-                .send({
-                    $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
-                    forceMajeure: false,
-                    agreedDelivery: '2024-01-01T00:00:00Z',
-                    deliveredAt: '2024-01-15T00:00:00Z',
-                    goodsValue: 1000.00,
-                });
+            const res = await request(rtApp).post('/agreements/20/trigger').send({
+                $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
+                forceMajeure: false,
+                agreedDelivery: '2024-01-01T00:00:00Z',
+                deliveredAt: '2024-01-15T00:00:00Z',
+                goodsValue: 1000.0,
+            });
 
             expect(res.status).toBe(200);
             expect(res.body.result).toHaveProperty(
                 '$class',
-                'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse',
+                'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse'
             );
             expect(typeof res.body.result.penalty).toBe('number');
         });

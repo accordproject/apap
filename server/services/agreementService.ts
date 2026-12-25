@@ -1,6 +1,7 @@
 import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
 import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
+
 import {
     AgreementNotFoundError,
     AgreementConversionError,
@@ -15,7 +16,7 @@ import {
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
-import { concertoValidation } from '../handlers/concertovalidation';
+import { concertoValidation, concertoResourceValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
 import { authorize, type PolicyContext } from './policy';
 import {
@@ -26,11 +27,7 @@ import {
     matchAnyUri,
 } from './templateUri';
 
-export {
-    templateUriFromReference,
-    normalizeAgreementTemplateReference,
-    templateUriCandidates,
-};
+export { templateUriFromReference, normalizeAgreementTemplateReference, templateUriCandidates };
 
 // Slice 2 ported the CRUD lookup half. Slice 2b + 2c add the runtime half —
 // convertAgreement + triggerAgreement — which wrap the real
@@ -104,9 +101,10 @@ function deepEqual(a: unknown, b: unknown): boolean {
     // Skip the incoming one only then. A stored `$class` is still compared.
     const bKeys = Object.keys(b as Record<string, unknown>).filter((key) => key !== '$class' || aKeys.includes(key));
     if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((key) =>
-        Object.prototype.hasOwnProperty.call(b, key) &&
-        deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    return aKeys.every(
+        (key) =>
+            Object.prototype.hasOwnProperty.call(b, key) &&
+            deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])
     );
 }
 
@@ -134,10 +132,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 export function assertAgreementRecordMutable(existing: AgreementRow, updates: Record<string, unknown>): void {
     const status = existing.agreementStatus;
 
-    if (
-        Object.prototype.hasOwnProperty.call(updates, 'agreementStatus') &&
-        updates.agreementStatus !== status
-    ) {
+    if (Object.prototype.hasOwnProperty.call(updates, 'agreementStatus') && updates.agreementStatus !== status) {
         const nextStatus = updates.agreementStatus as string;
         const fromRank = STATUS_RANK[status];
         const toRank = STATUS_RANK[nextStatus];
@@ -156,9 +151,13 @@ export function assertAgreementRecordMutable(existing: AgreementRow, updates: Re
             if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
             // POST stores encodeURIComponent identifiers; PUT serializes them with
             // Concerto's encodeURI spelling. Compare the referenced URI, not its wrapper.
-            if (key === 'template' && typeof existing.template === 'string' &&
+            if (
+                key === 'template' &&
+                typeof existing.template === 'string' &&
                 typeof updates.template === 'string' &&
-                templateUriFromReference(existing.template) === templateUriFromReference(updates.template)) continue;
+                templateUriFromReference(existing.template) === templateUriFromReference(updates.template)
+            )
+                continue;
 
             throw new AgreementRecordImmutableError(existing.id, status, key);
         }
@@ -206,7 +205,7 @@ export function assertAgreementRecordDeletable(existing: AgreementRow): void {
 async function queryAgreements(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
-    lookahead: 0 | 1 = 0,
+    lookahead: 0 | 1 = 0
 ): Promise<{ rows: AgreementRow[]; limit: number; offset: number }> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
     const { db } = context;
@@ -238,7 +237,7 @@ async function queryAgreements(
  */
 export async function listAgreements(
     context: PolicyContext,
-    opts: { limit?: number; offset?: number } = {},
+    opts: { limit?: number; offset?: number } = {}
 ): Promise<AgreementRow[]> {
     return (await queryAgreements(context, opts, 0)).rows;
 }
@@ -252,7 +251,7 @@ export async function listAgreements(
  */
 export async function listAgreementsWithHasMore(
     context: PolicyContext,
-    opts: { limit?: number; offset?: number } = {},
+    opts: { limit?: number; offset?: number } = {}
 ): Promise<{ items: AgreementRow[]; hasMore: boolean; nextOffset?: number }> {
     const { rows, limit, offset } = await queryAgreements(context, opts, 1);
     const hasMore = rows.length > limit;
@@ -267,10 +266,12 @@ export async function listAgreementsWithHasMore(
 export async function listAgreementsForDiscovery(
     context: PolicyContext,
     limit: number,
-    afterId: number | undefined,
+    afterId: number | undefined
 ): Promise<Pick<AgreementRow, 'id'>[]> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
-    return context.db.select({ id: Agreement.id }).from(Agreement)
+    return context.db
+        .select({ id: Agreement.id })
+        .from(Agreement)
         .where(afterId === undefined ? undefined : gt(Agreement.id, afterId))
         .orderBy(asc(Agreement.id))
         .limit(Math.min(101, limit));
@@ -338,6 +339,7 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
     if (body && typeof body === 'object' && !Array.isArray(body) && typeof body.template === 'string') {
         body.template = normalizeAgreementTemplateReference(body.template);
     }
+
     return concertoValidation('Agreement', body);
 }
 
@@ -348,16 +350,12 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
 // A missing template throws TemplateNotFoundError (typed 404,
 // TEMPLATE_NOT_FOUND). Applies to both convert and trigger REST routes
 // so the two paths stay consistent.
-async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agreement.$inferSelect) {
+async function resolveTemplateForAgreement(db: DbExecutor, agreement: Pick<AgreementRow, 'template' | 'templateHash'>) {
     // Cached agreements resolve by templateHash, others by template URI.
     // Either lookup throws TemplateNotFoundError when no template matches.
     let templateRow;
     if (agreement.templateHash) {
-        const cached = await db
-            .select()
-            .from(Template)
-            .where(eq(Template.hash, agreement.templateHash))
-            .limit(1);
+        const cached = await db.select().from(Template).where(eq(Template.hash, agreement.templateHash)).limit(1);
         if (cached.length === 0) {
             throw new TemplateNotFoundError(agreement.templateHash);
         }
@@ -369,19 +367,16 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
         if (!whereCondition) {
             throw new TemplateNotFoundError(templateUri ?? '');
         }
-        const found = await db
-            .select()
-            .from(Template)
-            .where(whereCondition)
-            .limit(lookupUris.length);
+        const found = await db.select().from(Template).where(whereCondition).limit(lookupUris.length);
         if (found.length === 0) {
-            throw new TemplateNotFoundError(templateUri);
+            throw new TemplateNotFoundError(templateUri ?? '');
         }
-        templateRow = found.length === 1
-            ? found[0]
-            : lookupUris
-                .map((uri) => found.find((row) => row.uri === uri))
-                .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
+        templateRow =
+            found.length === 1
+                ? found[0]
+                : (lookupUris
+                      .map((uri) => found.find((row) => row.uri === uri))
+                      .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0]);
     }
 
     const apTemplate = templateNeedsSharedModel(templateRow)
@@ -390,13 +385,62 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
     return { template: templateRow, apTemplate };
 }
 
+/**
+ * Validates non-DRAFT agreement data against its template's declared model.
+ */
+export async function validateAgreementDataAgainstTemplate(
+    db: DbExecutor,
+    agreement: Pick<AgreementRow, 'agreementStatus' | 'template' | 'templateHash' | 'data'>,
+    resolvedApTemplate?: Awaited<ReturnType<typeof templateFromDatabase>>
+): Promise<ValidationResult> {
+    if (agreement.agreementStatus === 'DRAFT') {
+        return { success: true, data: agreement };
+    }
+
+    const apTemplate = resolvedApTemplate ?? (await resolveTemplateForAgreement(db, agreement)).apTemplate;
+    const modelType = apTemplate.getTemplateModel().getFullyQualifiedName();
+
+    let resource: any;
+
+    try {
+        resource = typeof agreement.data === 'string' ? JSON.parse(agreement.data) : agreement.data;
+    } catch {
+        return {
+            success: false,
+            error: {
+                errors: [{ message: 'Agreement data must contain valid JSON.' }],
+            },
+        };
+    }
+
+    if (!resource || typeof resource !== 'object' || Array.isArray(resource)) {
+        return {
+            success: false,
+            error: { errors: [{ message: 'Agreement data must be a JSON object.' }] },
+        };
+    }
+
+    if (resource.$class && resource.$class !== modelType) {
+        return {
+            success: false,
+            error: {
+                errors: [
+                    {
+                        message: `Agreement data must use template model type ${modelType}.`,
+                    },
+                ],
+            },
+        };
+    }
+
+    const result = await concertoResourceValidation({ ...resource, $class: modelType }, apTemplate.getModelManager());
+
+    return result;
+}
+
 async function resolveAgreementRuntime(context: PolicyContext, agreementId: number) {
     const { db } = context;
-    const agreementRows = await db
-        .select()
-        .from(Agreement)
-        .where(eq(Agreement.id, agreementId))
-        .limit(1);
+    const agreementRows = await db.select().from(Agreement).where(eq(Agreement.id, agreementId)).limit(1);
     if (agreementRows.length === 0) {
         throw new AgreementNotFoundError(String(agreementId));
     }
@@ -412,8 +456,14 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
 function mostSpecificRequestTypes(apTemplate: any, requestTypes: string[]): string[] {
     if (requestTypes.length < 2) return requestTypes;
     const modelManager = apTemplate.getModelManager();
-    const extended = new Set(requestTypes.flatMap((fqn) =>
-        modelManager.getType(fqn).getAllSuperTypeDeclarations().map((d: any) => d.getFullyQualifiedName())));
+    const extended = new Set(
+        requestTypes.flatMap((fqn) =>
+            modelManager
+                .getType(fqn)
+                .getAllSuperTypeDeclarations()
+                .map((d: any) => d.getFullyQualifiedName())
+        )
+    );
     return requestTypes.filter((fqn) => !extended.has(fqn));
 }
 
@@ -422,16 +472,25 @@ function applyRequestDefaults(input: unknown, normalized: unknown): unknown {
     if (Array.isArray(input) && Array.isArray(normalized)) {
         return input.map((item, index) => applyRequestDefaults(item, normalized[index]));
     }
-    if (!input || typeof input !== 'object' || Array.isArray(input) ||
-        !normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+    if (
+        !input ||
+        typeof input !== 'object' ||
+        Array.isArray(input) ||
+        !normalized ||
+        typeof normalized !== 'object' ||
+        Array.isArray(normalized)
+    ) {
         return input;
     }
 
-    const defaults = Object.entries(normalized).filter(([key]) =>
-        !key.startsWith('$') && !Object.prototype.hasOwnProperty.call(input, key));
+    const defaults = Object.entries(normalized).filter(
+        ([key]) => !key.startsWith('$') && !Object.prototype.hasOwnProperty.call(input, key)
+    );
     const normalizedFields = normalized as Record<string, unknown>;
-    const supplied = Object.entries(input).map(([key, value]) =>
-        [key, applyRequestDefaults(value, normalizedFields[key])]);
+    const supplied = Object.entries(input).map(([key, value]) => [
+        key,
+        applyRequestDefaults(value, normalizedFields[key]),
+    ]);
     return Object.fromEntries([...defaults, ...supplied]);
 }
 
@@ -448,16 +507,16 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
         const reason = requestTypes.includes(requestBody.$class)
             ? `${requestBody.$class} is a base request type and carries none of the template's inputs`
             : `Invalid request type: ${requestBody.$class}`;
-        throw new InvalidPayloadError(
-            `${reason}. Expected one of: ${expectedTypes.join(', ')}`,
-            { agreementId, expectedTypes },
-        );
+        throw new InvalidPayloadError(`${reason}. Expected one of: ${expectedTypes.join(', ')}`, {
+            agreementId,
+            expectedTypes,
+        });
     }
 
     const { success, error, data } = await concertoValidation(
         requestBody.$class,
         requestBody,
-        apTemplate.getModelManager(),
+        apTemplate.getModelManager()
     );
     if (!success) {
         throw new ValidationError('Trigger request validation failed', {
@@ -496,16 +555,14 @@ function parseAgreementJsonObject(value: unknown, fieldName: 'data' | 'state'): 
  * Validates that a conversion target format is supported by APAP ('html' or 'markdown').
  * Throws InvalidPayloadError (HTTP 400) before any DB lookup or template execution.
  */
-export function assertSupportedConversionFormat(
-    format: string,
-): asserts format is ConversionFormat {
+export function assertSupportedConversionFormat(format: string): asserts format is ConversionFormat {
     if (!(SUPPORTED_CONVERSION_FORMATS as readonly string[]).includes(format)) {
         throw new InvalidPayloadError(
             `Unsupported conversion format: ${format}. Expected one of: ${SUPPORTED_CONVERSION_FORMATS.join(', ')}`,
             {
                 format,
                 supportedFormats: SUPPORTED_CONVERSION_FORMATS,
-            },
+            }
         );
     }
 }
@@ -525,7 +582,7 @@ async function draftWithProcessor(
     processor: TemplateArchiveProcessor,
     agreement: AgreementRow,
     format: string,
-    currentTime?: string,
+    currentTime?: string
 ): Promise<string> {
     assertSupportedConversionFormat(format);
     try {
@@ -544,34 +601,38 @@ async function draftWithProcessor(
  */
 export async function createAgreementDrafter(
     context: PolicyContext,
-    agreement: AgreementRow,
+    agreement: AgreementRow
 ): Promise<AgreementDrafter> {
-    await authorize(context, 'agreements:convert', { type: 'agreement', id: agreement.id });
+    await authorize(context, 'agreements:convert', {
+        type: 'agreement',
+        id: agreement.id,
+    });
     const { apTemplate } = await resolveTemplateForAgreement(context.db, agreement);
     const processor = new TemplateArchiveProcessor(apTemplate);
-    return (format: string, currentTime?: string) =>
-        draftWithProcessor(processor, agreement, format, currentTime);
+    return (format: string, currentTime?: string) => draftWithProcessor(processor, agreement, format, currentTime);
 }
 
 export async function convertAgreement(
     context: PolicyContext,
     agreementId: number,
     format: string,
-    currentTime?: string,
+    currentTime?: string
 ): Promise<string> {
-    await authorize(context, 'agreements:convert', { type: 'agreement', id: agreementId });
+    await authorize(context, 'agreements:convert', {
+        type: 'agreement',
+        id: agreementId,
+    });
     assertSupportedConversionFormat(format);
     const { agreement, apTemplate } = await resolveAgreementRuntime(context, agreementId);
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
-export async function triggerAgreement(
-    context: PolicyContext,
-    agreementId: number,
-    requestBody: any,
-): Promise<any> {
-    await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
+export async function triggerAgreement(context: PolicyContext, agreementId: number, requestBody: any): Promise<any> {
+    await authorize(context, 'agreements:trigger', {
+        type: 'agreement',
+        id: agreementId,
+    });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
     const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
@@ -616,9 +677,10 @@ export async function triggerAgreement(
             // A stateless template needs neither initialization nor persisted state.
             if (apTemplate.isStateful()) {
                 const storedState = lockedAgreement.state;
-                currentState = storedState == null
-                    ? (await processor.init(agreementData)).state
-                    : parseAgreementJsonObject(storedState, 'state');
+                currentState =
+                    storedState == null
+                        ? (await processor.init(agreementData)).state
+                        : parseAgreementJsonObject(storedState, 'state');
             }
             triggerResult = await processor.trigger(agreementData, triggerRequest, currentState);
         } catch (err) {
@@ -627,10 +689,7 @@ export async function triggerAgreement(
         }
 
         if (triggerResult.state !== undefined) {
-            await tx
-                .update(Agreement)
-                .set({ state: triggerResult.state })
-                .where(eq(Agreement.id, agreementId));
+            await tx.update(Agreement).set({ state: triggerResult.state }).where(eq(Agreement.id, agreementId));
         }
 
         return triggerResult;
@@ -649,17 +708,14 @@ export async function listAgreementsPaged(
         orderClause?: SQLWrapper | null;
         limit: number;
         offset: number;
-    },
+    }
 ): Promise<{ items: AgreementRow[]; total: number }> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
     const { db } = context;
     const limit = Math.min(100, Math.max(1, opts.limit));
     const offset = Math.max(0, opts.offset);
 
-    const [{ count: totalRow }] = await db
-        .select({ count: count() })
-        .from(Agreement)
-        .where(opts.whereClause);
+    const [{ count: totalRow }] = await db.select({ count: count() }).from(Agreement).where(opts.whereClause);
 
     const orderClause: SQLWrapper = opts.orderClause ?? asc(Agreement.id);
     const items = await db
