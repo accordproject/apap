@@ -1041,6 +1041,19 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             ['/agreements', 'id=%3C1.5'],
             ['/agreements', 'id='],
             ['/agreements', 'id=%20'],
+            // #616: reject non-decimal literals that Number() coerces to integers
+            ['/templates', 'id=0x10'],
+            ['/sharedmodels', 'id=0x10'],
+            ['/agreements', 'id=0x10'],
+            ['/agreements', 'id=1e2'],
+            ['/agreements', 'id=1.0'],
+            ['/agreements', 'id=0b10'],
+            ['/agreements', 'id=0o10'],
+            ['/agreements', 'id=%2B1'],
+            ['/agreements', 'id=%3E%3D0x10'],
+            ['/agreements', 'id=%3C%3D1e2'],
+            ['/agreements', 'id=%3E1.0'],
+            ['/agreements', 'id=!=0b10'],
         ])('GET %s?%s returns a typed 400 before building SQL', async (path, query) => {
             const res = await request(app).get(`${path}?${query}`);
 
@@ -1057,8 +1070,13 @@ describe('SQL injection prevention in defaultWhereClause', () => {
 
         it.each([
             ['id=5', '"id" = $1', [5]],
+            ['id=0', '"id" = $1', [0]],
+            ['id=-0', '"id" = $1', [0]],
+            ['id=-5', '"id" = $1', [-5]],
+            ['id=-2147483648', '"id" = $1', [-2147483648]],
             ['id=%3E%3D2', '"id" >= $1', [2]],
             ['id=%3C2147483647', '"id" < $1', [2147483647]],
+            ['id=%3E-10', '"id" > $1', [-10]],
             ['id=null', '"id" IS NULL', []],
         ])('still filters on a valid integer: ?%s', async (query, expectedSql, expectedParams) => {
             const { PgDialect } = require('drizzle-orm/pg-core');
