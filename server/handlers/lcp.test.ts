@@ -33,6 +33,7 @@ describe('GET /.well-known/legal-context.json', () => {
         const res = await request(app).get('/.well-known/legal-context.json');
 
         expect(res.status).toBe(404);
+        expect(res.headers['access-control-allow-origin']).toBe('*');
     });
 
     it('serves external terms with CORS even without a public base URL', async () => {
@@ -59,6 +60,7 @@ describe('GET /.well-known/legal-context.json', () => {
             code: 'INVALID_CONFIGURATION',
             message: expect.stringContaining('LCP_ROOT_AGREEMENT_ID'),
         });
+        expect(res.headers['access-control-allow-origin']).toBe('*');
     });
 
     it('requires a public base URL when mirroring a local agreement', async () => {
@@ -66,5 +68,6 @@ describe('GET /.well-known/legal-context.json', () => {
         const res = await request(buildApp()).get('/.well-known/legal-context.json');
 
         expect(res.status).toBe(500);
+        expect(res.headers['access-control-allow-origin']).toBe('*');
     });
 });

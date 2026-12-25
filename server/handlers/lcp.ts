@@ -16,12 +16,12 @@ const router = express.Router();
  * regardless of this configuration.
  */
 router.get('/.well-known/legal-context.json', asyncHandler(async function (req, res) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
     const legalContext = await buildServerLegalContext(res.locals.db);
     if (!legalContext) {
         res.status(404).json({ error: 'No server-level Legal Context Protocol document is configured' });
         return;
     }
-    res.setHeader('Access-Control-Allow-Origin', '*');
     res.json(legalContext);
 }));
 

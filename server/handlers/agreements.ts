@@ -284,7 +284,6 @@ crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
     const terms = await getAgreementTerms(res.locals.db, id);
     res.setHeader('Content-Type', terms.contentType);
     res.setHeader('ETag', `"${terms.atrHash}"`);
-    res.setHeader('Access-Control-Allow-Origin', '*');
     // ETag is not a CORS-safelisted response header — without this, a
     // cross-origin client can read the body but not the digest, defeating
     // the hash/ETag verification this endpoint's docs promise.
@@ -307,9 +306,17 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
     const id = await resolveAgreementId(res.locals.db, req.params.id);
     const baseUrl = resolvePublicBaseUrl();
     const legalContext = await buildAgreementLegalContext(res.locals.db, id, baseUrl);
-    res.setHeader('Access-Control-Allow-Origin', '*');
     res.json(legalContext);
 }));
+
+// Public LCP sub-routes need CORS even on errors. Register this before
+// crudRouter so it runs before crudRouter's :id validation middleware.
+router.use((req, res, next) => {
+    if (req.method === 'GET' && /^\/[^/]+\/(?:terms|legal-context)$/.test(req.path)) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    next();
+});
 
 // Advertises per-agreement LCP discovery via Link headers on the CRUD GET /:id
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
