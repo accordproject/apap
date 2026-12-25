@@ -321,6 +321,13 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
 // unencoded fragment from the bytes they sent. See `./templateUri.ts` for the
 // shared URI normalization and candidate helpers.
 
+// Same format Concerto requires for DateTime fields. It does not check `$timestamp` itself.
+const QUALIFIED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+function isQualifiedDateTime(value: unknown): boolean {
+    return typeof value === 'string' && QUALIFIED_DATE_TIME.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 /**
  * Validates an Agreement create/update body.
  * Intentionally mutates the caller's body: POST inserts that object and relies on
@@ -341,14 +348,17 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
     const result = await concertoValidation('Agreement', body);
     // Concerto stamps transactions with the current time and ignores the `$timestamp` sent.
     // A history entry must keep its own time, so put back exactly what the caller sent.
-    result.data?.historyEntries?.forEach((entry: any, index: number) => {
+    for (const [index, entry] of (result.data?.historyEntries ?? []).entries()) {
         const { $timestamp } = body.historyEntries[index];
         if ($timestamp === undefined) {
             delete entry.$timestamp;
-        } else {
+        } else if ($timestamp === null || isQualifiedDateTime($timestamp)) {
             entry.$timestamp = $timestamp;
+        } else {
+            const message = `Expected historyEntries[${index}].$timestamp to be a date-time with a time zone but found ${JSON.stringify($timestamp)}`;
+            return { success: false, error: { errors: [{ message }] } };
         }
-    });
+    }
     return result;
 }
 

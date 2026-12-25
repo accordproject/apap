@@ -1639,6 +1639,28 @@ describe('POST / - Agreement Creation with External Template', () => {
             },
         );
 
+        it.each(['not-a-date', '2024-01-01', '2024-13-45T10:00:00Z', 5])(
+            'rejects the invalid history entry $timestamp %p on POST and PUT',
+            async ($timestamp) => {
+                useRealConcertoValidation();
+                const sent = {
+                    uri: 'apap://agreement-1',
+                    template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
+                    agreementStatus: 'DRAFT',
+                    data: { price: 10 },
+                    historyEntries: [{ agreementStatus: 'DRAFT', data: '{}', metadata: { values: [] as any[] }, $timestamp }],
+                };
+
+                const post = await request(app).post('/agreements/').send(sent);
+                const put = await request(putApp).put('/agreements/5').send(sent);
+
+                expect([post.status, put.status]).toEqual([400, 400]);
+                expect(JSON.stringify(put.body)).toContain('historyEntries[0].$timestamp');
+                expect(mockDb.values).not.toHaveBeenCalled();
+                expect(putDb.set).not.toHaveBeenCalled();
+            },
+        );
+
         it('still allows a signature to be added while SIGNING (only data is frozen)', async () => {
             const existing = { id: 7, agreementStatus: 'SIGNING', data: { price: 10 }, signatures: [] as any[] };
             putDb.limit.mockResolvedValueOnce([existing]);
