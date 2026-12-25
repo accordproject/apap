@@ -1,0 +1,14 @@
+{
+  "linterOptions": {
+    "exclude": [
+      "dist/**",
+      "test/archives/**"
+    ]
+  },
+  "rules": {
+    "no-debugger": true,
+    "no-duplicate-super": true,
+    "no-duplicate-variable": true,
+    "no-sparse-arrays": true
+  }
+}
