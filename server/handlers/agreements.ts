@@ -25,6 +25,7 @@ import {
     triggerAgreement,
     templateUriFromReference,
     validateAgreementBody,
+    validateAgreementDataAgainstTemplate,
 } from '../services/agreementService';
 import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
@@ -43,38 +44,47 @@ const router = express.Router();
  * resolves and caches a remote template archive when the template URI matches a supported
  * retriever, and finally inserts the agreement into the database.
  */
-router.post('/', asyncHandler(async (req, res) => {
+router.post(
+    '/',
+    asyncHandler(async (req, res) => {
         const db = res.locals.db;
-        
+
         // ponytail: cast schema to any due to zod v3 -> v4 upgrade depth-instantiation
         // issue with drizzle-zod. Runtime unaffected.
         const zodValidation = (AgreementInsertSchema as any).safeParse(req.body);
         if (!zodValidation.success) {
-            return res.status(400).json({ error: 'Schema validation failed', details: zodValidation.error.issues });
+            return res.status(400).json({
+                error: 'Schema validation failed',
+                details: zodValidation.error.issues,
+            });
         }
 
-        const { success, error } = await validateAgreementBody(req.body);
-        if (!success) {
-            return res.status(400).json({ error: 'Invalid request body', details: error.errors });
+        const validation = await validateAgreementBody(req.body);
+        if (!validation.success) {
+            return res.status(400).json({
+                error: 'Invalid request body',
+                details: validation.error?.errors ?? [],
+            });
         }
 
         const templateUri = templateUriFromReference(req.body.template);
 
         let currentHash = null;
 
-        const availableRetrievers = [
-            new HttpTemplateRetriever()
-        ];
+        const availableRetrievers = [new HttpTemplateRetriever()];
+
+        let resolvedApTemplate: Awaited<ReturnType<typeof loadValidatedTemplateArchive>> | undefined;
 
         if (templateUri) {
-            const matchingRetriever = availableRetrievers.find(r => 
-                r.getURISchemes().some(scheme => templateUri.startsWith(`${scheme}:`))
+            const matchingRetriever = availableRetrievers.find((r) =>
+                r.getURISchemes().some((scheme) => templateUri.startsWith(`${scheme}:`))
             );
 
             if (matchingRetriever) {
                 const buffer = await matchingRetriever.fetch(templateUri);
-                
+
                 const apTemplate = await loadValidatedTemplateArchive(buffer);
+                resolvedApTemplate = apTemplate;
                 currentHash = apTemplate.getHash();
 
                 const uriCondition = matchAnyUri(DbTemplate.uri, templateUriCandidates(req.body.template));
@@ -87,27 +97,20 @@ router.post('/', asyncHandler(async (req, res) => {
                 // This state is undefined and unreachable on normal data (only possible after legacy migrations
                 // that violated uniqueness prior to constraint enforcement). Operators requiring strict integrity
                 // could query limit(2) and assert length === 1.
-                const existing = await db
-                    .select()
-                    .from(DbTemplate)
-                    .where(templateLookup)
-                    .limit(1);
-                
+                const existing = await db.select().from(DbTemplate).where(templateLookup).limit(1);
+
                 if (existing.length === 0) {
                     const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
                     await assertTemplateRowIsValid(newDbTemplateRow);
                     try {
-                        await db.insert(DbTemplate)
+                        await db
+                            .insert(DbTemplate)
                             .values(newDbTemplateRow)
                             .onConflictDoNothing({ target: DbTemplate.hash });
                     } catch (err: unknown) {
                         // Handle Postgres unique constraint violation (code 23505) directly or wrapped in DrizzleQueryError
                         if (isUniqueViolation(err)) {
-                            const conflictRows = await db
-                                .select()
-                                .from(DbTemplate)
-                                .where(templateLookup)
-                                .limit(1);
+                            const conflictRows = await db.select().from(DbTemplate).where(templateLookup).limit(1);
                             // Bind to the row that won the race. A row without a hash is
                             // resolved by URI, so the agreement must not keep the hash of
                             // an archive that was never stored (#360).
@@ -135,10 +138,25 @@ router.post('/', asyncHandler(async (req, res) => {
         // req.body.template keeps validateAgreementBody's encodeURIComponent spelling
         // for bare URIs; PUT uses result.data's Concerto encodeURI spelling instead.
         // Keep both forms covered by assertTemplateNotInUse and the frozen-record guard.
+        const dataValidation = await validateAgreementDataAgainstTemplate(
+            db,
+            {
+                ...req.body,
+                templateHash: currentHash,
+            },
+            resolvedApTemplate
+        );
+
+        if (!dataValidation.success) {
+            return res.status(400).json({
+                error: 'Invalid agreement data for template',
+                details: dataValidation.error?.errors ?? [],
+            });
+        }
         const insertData = {
             ...req.body,
             templateHash: currentHash,
-            organization: res.locals.orgId !== undefined ? res.locals.orgId : req.body.organization
+            organization: res.locals.orgId !== undefined ? res.locals.orgId : req.body.organization,
         };
 
         let inserted;
@@ -151,15 +169,35 @@ router.post('/', asyncHandler(async (req, res) => {
             throw err;
         }
         res.json(agreementToConcerto(inserted[0]));
-}));
+    })
+);
 
 const crudRouter = buildCrudRouter({
     table: Agreement,
     typeName: 'Agreement',
     // ponytail: cast schema to any due to zod v3 -> v4 upgrade depth-instantiation
     // issue with drizzle-zod. Runtime unaffected.
-    validateBody: { schema: AgreementInsertSchema as any, custom: (body) => validateAgreementBody(body) },
-    guardUpdate: (existing, body) => assertAgreementRecordMutable(existing, body),
+    validateBody: {
+        schema: AgreementInsertSchema as any,
+        custom: (body) => validateAgreementBody(body),
+    },
+    guardUpdate: async (existing, body, db) => {
+        await assertAgreementRecordMutable(existing, body);
+
+        const nextStatus = body.agreementStatus ?? existing.agreementStatus;
+
+        // Validate only when moving from DRAFT to a non-DRAFT status.
+        if (existing.agreementStatus !== 'DRAFT' || nextStatus === 'DRAFT') {
+            return;
+        }
+
+        const candidate = {
+            ...existing,
+            ...body,
+        };
+
+        return validateAgreementDataAgainstTemplate(db, candidate);
+    },
     guardDelete: (existing) => assertAgreementRecordDeletable(existing),
     listService: (context, opts) => listAgreementsPaged(context, opts),
     transformResponse: agreementToConcerto,
@@ -200,15 +238,18 @@ const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
  * @details Resolves the agreement and its template, creates a `TemplateArchiveProcessor`,
  * and delegates the conversion to the template engine's draft support for the requested format.
  */
-crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
-    const format = req.params.format;
-    assertSupportedConversionFormat(format);
-    const id = await resolveAgreementId(res.locals.db, req.params.id);
-    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
-    const draftResult = await convertAgreement(context, id, format);
-    res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
-    res.send(draftResult);
-}));
+crudRouter.get(
+    '/:id/convert/:format',
+    asyncHandler(async function (req, res) {
+        const format = req.params.format;
+        assertSupportedConversionFormat(format);
+        const id = await resolveAgreementId(res.locals.db, req.params.id);
+        const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+        const draftResult = await convertAgreement(context, id, format);
+        res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
+        res.send(draftResult);
+    })
+);
 
 /**
  * @param req The Express request containing the agreement id and trigger payload.
@@ -218,50 +259,61 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
  * initializes agreement state when needed, executes the agreement logic through the
  * template archive processor, and persists the updated agreement state back to the database.
  */
-crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
-    const id = await resolveAgreementId(res.locals.db, req.params.id);
-    try {
-        const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
-        const triggerResult = await triggerAgreement(context, id, req.body);
-        res.json(triggerResult);
-    } catch (err: any) {
-        // Preserve the legacy `{ isError: true }` at HTTP 200 for the error
-        // families that used to be caught inline: payload validation (both
-        // `$class` mismatch and Concerto errors) and execution failures. Not-
-        // found + template-resolution errors bubble to globalErrorHandler.
-        //
-        // The specific `errorMessage`/`errorDetails` shape here matches what
-        // the inline REST handler produced pre-slice-2c so existing clients
-        // do not observe a wire change:
-        // - InvalidPayloadError -> full message on both fields (was raw Error.message)
-        // - ValidationError -> hardcoded top-line + first concerto error detail
-        // - AgreementTriggerError -> upstream reason (unwrap the typed prefix)
-        if (err instanceof InvalidPayloadError) {
-            res.json({ isError: true, errorMessage: err.message, errorDetails: err.message });
-            return;
+crudRouter.post(
+    '/:id/trigger',
+    asyncHandler(async function (req, res) {
+        const id = await resolveAgreementId(res.locals.db, req.params.id);
+        try {
+            const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+            const triggerResult = await triggerAgreement(context, id, req.body);
+            res.json(triggerResult);
+        } catch (err: any) {
+            // Preserve the legacy `{ isError: true }` at HTTP 200 for the error
+            // families that used to be caught inline: payload validation (both
+            // `$class` mismatch and Concerto errors) and execution failures. Not-
+            // found + template-resolution errors bubble to globalErrorHandler.
+            //
+            // The specific `errorMessage`/`errorDetails` shape here matches what
+            // the inline REST handler produced pre-slice-2c so existing clients
+            // do not observe a wire change:
+            // - InvalidPayloadError -> full message on both fields (was raw Error.message)
+            // - ValidationError -> hardcoded top-line + first concerto error detail
+            // - AgreementTriggerError -> upstream reason (unwrap the typed prefix)
+            if (err instanceof InvalidPayloadError) {
+                res.json({
+                    isError: true,
+                    errorMessage: err.message,
+                    errorDetails: err.message,
+                });
+                return;
+            }
+            if (err instanceof ValidationError) {
+                const firstError = (err.details as any)?.errors?.[0]?.message ?? err.message;
+                res.json({
+                    isError: true,
+                    errorMessage: 'Trigger request validation failed',
+                    errorDetails: firstError,
+                });
+                return;
+            }
+            if (err instanceof AgreementTriggerError) {
+                console.error({
+                    type: 'operation_failed',
+                    operation: 'triggerAgreement',
+                    agreementId: req.params.id,
+                });
+                const upstream = (err as any).upstreamMessage ?? err.message;
+                res.json({
+                    isError: true,
+                    errorMessage: upstream,
+                    errorDetails: upstream,
+                });
+                return;
+            }
+            throw err;
         }
-        if (err instanceof ValidationError) {
-            const firstError = (err.details as any)?.errors?.[0]?.message ?? err.message;
-            res.json({
-                isError: true,
-                errorMessage: 'Trigger request validation failed',
-                errorDetails: firstError,
-            });
-            return;
-        }
-        if (err instanceof AgreementTriggerError) {
-            console.error({
-                type: 'operation_failed',
-                operation: 'triggerAgreement',
-                agreementId: req.params.id,
-            });
-            const upstream = (err as any).upstreamMessage ?? err.message;
-            res.json({ isError: true, errorMessage: upstream, errorDetails: upstream });
-            return;
-        }
-        throw err;
-    }
-}));
+    })
+);
 
 /**
  * @param req The Express request containing the agreement id.
@@ -279,18 +331,21 @@ crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
  * non-reproducible templates, so an agreement whose terms drift never makes
  * the LCP "byte-identical on every serve" claim.
  */
-crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
-    const id = await resolveAgreementId(res.locals.db, req.params.id);
-    const terms = await getAgreementTerms(res.locals.db, id);
-    res.setHeader('Content-Type', terms.contentType);
-    res.setHeader('ETag', `"${terms.atrHash}"`);
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    // ETag is not a CORS-safelisted response header — without this, a
-    // cross-origin client can read the body but not the digest, defeating
-    // the hash/ETag verification this endpoint's docs promise.
-    res.setHeader('Access-Control-Expose-Headers', 'ETag');
-    res.send(terms.body);
-}));
+crudRouter.get(
+    '/:id/terms',
+    asyncHandler(async function (req, res) {
+        const id = await resolveAgreementId(res.locals.db, req.params.id);
+        const terms = await getAgreementTerms(res.locals.db, id);
+        res.setHeader('Content-Type', terms.contentType);
+        res.setHeader('ETag', `"${terms.atrHash}"`);
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        // ETag is not a CORS-safelisted response header — without this, a
+        // cross-origin client can read the body but not the digest, defeating
+        // the hash/ETag verification this endpoint's docs promise.
+        res.setHeader('Access-Control-Expose-Headers', 'ETag');
+        res.send(terms.body);
+    })
+);
 
 /**
  * @param req The Express request containing the agreement id.
@@ -303,13 +358,16 @@ crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
  * to the origin), so per-agreement documents live at this ordinary resource path
  * instead, discoverable via the `Link: rel="legal-context"` header set on `GET /:id`.
  */
-crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
-    const id = await resolveAgreementId(res.locals.db, req.params.id);
-    const baseUrl = resolvePublicBaseUrl();
-    const legalContext = await buildAgreementLegalContext(res.locals.db, id, baseUrl);
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.json(legalContext);
-}));
+crudRouter.get(
+    '/:id/legal-context',
+    asyncHandler(async function (req, res) {
+        const id = await resolveAgreementId(res.locals.db, req.params.id);
+        const baseUrl = resolvePublicBaseUrl();
+        const legalContext = await buildAgreementLegalContext(res.locals.db, id, baseUrl);
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.json(legalContext);
+    })
+);
 
 // Advertises per-agreement LCP discovery via Link headers on the CRUD GET /:id
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
@@ -330,10 +388,13 @@ router.use((req, res, next) => {
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
-                res.setHeader('Link', [
-                    `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
-                    `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
-                ].join(', '));
+                res.setHeader(
+                    'Link',
+                    [
+                        `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
+                        `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
+                    ].join(', ')
+                );
             }
             return originalJson(body);
         }) as typeof res.json;
