@@ -1,30 +1,61 @@
+```html
 <h1 id="accord-project-agreement-protocol">Accord Project Agreement Protocol</h1>
-<p>The Accord Project Agreement Protocol (APAP) defines the protocol used between a document generation engine or contract management platform and an agreement server that provides agreement features such as: template management, document generation, format conversion etc.</p>
+<p>The Accord Project Agreement Protocol (APAP) defines the communication protocol between a document generation engine or contract management platform and an agreement server. The agreement server provides features such as template management, document generation, and format conversion.</p>
+
 <h2 id="what-is-the-agreement-protocol%3F">What is the Agreement Protocol?</h2>
-<p>Adding features like document generation, data format conversion for a document generation template language takes significant effort. Traditionally this work had to be repeated for each template format, as each format provides different APIs for implementing the same feature.</p>
-<p>The APAP Agreement Server provides the template-specific smarts and communicates with agreement tools over a protocol that enables inter-process communication.</p>
-<p>The Agreement Protocol (APAP) standardizes the protocol for how such servers and agreement tools communicate. This way, a single Agreement Server can be re-used in multiple agreement tools, which in turn can support multiple templates with minimal effort.</p>
-<p>APAP is a win for both template providers and agreement tooling vendors!</p>
+<p>Adding features such as document generation and data format conversion to a document generation template language requires significant effort. Traditionally, this work had to be repeated for each template format because each format provides different APIs for implementing the same features.</p>
+<p>The APAP Agreement Server provides template-specific functionality and communicates with agreement tools through a protocol that enables inter-process communication.</p>
+<p>The Agreement Protocol (APAP) standardizes how agreement servers and agreement tools communicate. This allows a single Agreement Server to be reused across multiple agreement tools, which can support different templates with minimal effort.</p>
+<p>APAP benefits both template providers and agreement tooling vendors!</p>
+
 <h2 id="how-it-works">How it Works</h2>
-<p>An agreement server runs as a separate process and agreement tools communicate with the server using the agreement protocol over REST. Below is an example for how a tool and an agreement server communicate during a routine document generation session:</p>
-<pre class="language-mermaid"><code class="language-mermaid"><span class="token keyword">sequenceDiagram</span><br>    <span class="token keyword">participant</span> T as Tool<br>    <span class="token keyword">participant</span> S as Agreement Server<br>    T<span class="token arrow operator">->></span>S<span class="token operator">:</span> Deploy Template<br>    S<span class="token arrow operator">->></span>T<span class="token operator">:</span> Template ID<br>    T<span class="token arrow operator">->></span>S<span class="token operator">:</span> Create Agreement with Data<br>    S<span class="token arrow operator">->></span>T<span class="token operator">:</span> Agreement ID<br>    T<span class="token arrow operator">->></span>S<span class="token operator">:</span> Convert Agreement to HTML<br>    S<span class="token arrow operator">->></span>T<span class="token operator">:</span> HTML String<br>    T<span class="token arrow operator">->></span>S<span class="token operator">:</span> Destroy Agreement<br>    S<span class="token arrow operator">->></span>T<span class="token operator">:</span> ACK</code></pre>
+<p>An agreement server runs as a separate process, and agreement tools communicate with it using the Agreement Protocol over REST. The following example shows how an agreement tool and an agreement server communicate during a typical document generation session:</p>
+
+<pre class="language-mermaid"><code class="language-mermaid">sequenceDiagram
+    participant T as Tool
+    participant S as Agreement Server
+    T->>S: Deploy Template
+    S->>T: Template ID
+    T->>S: Create Agreement with Data
+    S->>T: Agreement ID
+    T->>S: Convert Agreement to HTML
+    S->>T: HTML String
+    T->>S: Destroy Agreement
+    S->>T: ACK</code></pre>
+
 <h2 id="capabilities">Capabilities</h2>
-<p>Not every agreement server can support all features defined by the protocol. APAP therefore provides ‘capabilities’. A capability groups a set of agreement features. An agreement tool and the agreement server announce their supported features using capabilities.</p>
-<p>Notice the actual integration of an agreement server into a particular tool is not defined by the agreement protocol and is left to the tool implementors.</p>
-<h2 id="libraries-sdks-for-apap-providers-and-consumers">Libraries (SDKs) for APAP providers and consumers</h2>
-<p>To simplify the implementation of agreement servers and clients, there are libraries or SDKs:</p>
+<p>Not every agreement server supports all the features defined by the protocol. Therefore, APAP provides 'capabilities', which group related agreement features together. Agreement tools and agreement servers use capabilities to announce which features they support.</p>
+<p>The actual integration of an agreement server into a particular tool is not defined by the Agreement Protocol. Instead, it is left to the tool implementers.</p>
+
+<h2 id="libraries-sdks-for-apap-providers-and-consumers">Libraries (SDKs) for APAP Providers and Consumers</h2>
+<p>To simplify the implementation of agreement servers and clients, APAP provides libraries and SDKs.</p>
 <p>Generated client code for various platforms is available in the <a href="./client/">client</a> directory.</p>
+
 <h2 id="reference-implementation">Reference Implementation</h2>
 <p>A reference implementation of the protocol is available in the <a href="./server">server</a> directory.</p>
+
 <h2 id="quick-start">Quick Start</h2>
-<h3 id="run-locally-with-docker">Run locally with Docker</h3>
-<pre class="language-bash"><code class="language-bash"><span class="token function">git</span> clone https://github.com/accordproject/apap.git<br><span class="token builtin class-name">cd</span> apap/server<br><span class="token function">cp</span> .env_example .env<br><span class="token function">docker</span> compose up</code></pre>
-<p>The server starts at <code>http://localhost:9000</code>. On first run, bootstrap the database schema in a separate terminal:</p>
-<pre class="language-bash"><code class="language-bash"><span class="token builtin class-name">cd</span> apap/server <span class="token operator">&amp;&amp;</span> npx drizzle-kit push</code></pre>
+
+<h3 id="run-locally-with-docker">Run Locally with Docker</h3>
+<pre class="language-bash"><code class="language-bash">git clone https://github.com/accordproject/apap.git
+cd apap/server
+cp .env_example .env
+docker compose up</code></pre>
+
+<p>The server starts at <code>http://localhost:9000</code>. On the first run, open a separate terminal and initialize the database schema:</p>
+
+<pre class="language-bash"><code class="language-bash">cd apap/server && npx drizzle-kit push</code></pre>
+
 <h3 id="deploy-on-railway">Deploy on Railway</h3>
-<p>Click the button below to provision the server and a managed Postgres instance in one click:</p>
+<p>Click the button below to deploy the server and provision a managed PostgreSQL database in one step:</p>
 <p><a href="https://railway.com/deploy/QYiXk5?referralCode=Gx6QTA&amp;utm_medium=integration&amp;utm_source=template&amp;utm_campaign=generic"><img src="https://railway.com/button.svg" alt="Deploy on Railway"></a></p>
-<p>Once deployed, your server is available at the Railway-assigned URL (e.g. <code>https://my-apap.up.railway.app</code>). No database setup required — Postgres is provisioned and linked automatically. Important note: this deployment is a sample implementation and not hardened for a production implementation.</p>
+
+<p>Once deployed, your server will be available at the Railway-assigned URL (for example, <code>https://my-apap.up.railway.app</code>). No manual database setup is required because PostgreSQL is provisioned and connected automatically.</p>
+<p><strong>Note:</strong> This deployment is a sample implementation and is not hardened for production use.</p>
+
 <h3 id="verify">Verify</h3>
-<pre class="language-bash"><code class="language-bash"><span class="token function">curl</span> http://localhost:9000/capabilities<br><span class="token comment"># or https://my-apap.up.railway.app/capabilities</span></code></pre>
-<p>For full API documentation see <a href="https://docs.accordproject.org/docs/ref-apap">docs.accordproject.org/docs/ref-apap</a>.</p>
+<pre class="language-bash"><code class="language-bash">curl http://localhost:9000/capabilities
+# or https://my-apap.up.railway.app/capabilities</code></pre>
+
+<p>For complete API documentation, visit <a href="https://docs.accordproject.org/docs/ref-apap">docs.accordproject.org/docs/ref-apap</a>.</p>
+```
