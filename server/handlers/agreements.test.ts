@@ -1605,6 +1605,40 @@ describe('POST / - Agreement Creation with External Template', () => {
             },
         );
 
+        it.each(['DRAFT', 'COMPLETED'])(
+            'keeps the $timestamp of each history entry on PUT while %s',
+            async (agreementStatus) => {
+                useRealConcertoValidation();
+                const entry = { agreementStatus: 'DRAFT', data: '{}', metadata: { values: [] as any[] } };
+                const sent = {
+                    uri: 'apap://agreement-1',
+                    template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
+                    agreementStatus,
+                    data: { price: 10 },
+                    historyEntries: [
+                        { ...entry, $timestamp: '2023-01-05T10:00:00Z' },
+                        { ...entry, $timestamp: '2024-06-01T09:30:00.000+05:30' },
+                        entry,
+                    ],
+                };
+                mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
+                await request(app).post('/agreements/').send(sent);
+                const inserted = mockDb.values.mock.calls[0][0];
+                putDb.limit.mockResolvedValueOnce([{ id: 5, ...inserted }]);
+                putDb.returning.mockResolvedValueOnce([{ id: 5, ...inserted }]);
+
+                const res = await request(putApp).put('/agreements/5').send(sent);
+
+                expect(res.status).toBe(200);
+                const written = putDb.set.mock.calls[0][0].historyEntries;
+                expect(written.map((e: any) => e.$timestamp)).toEqual([
+                    '2023-01-05T10:00:00Z',
+                    '2024-06-01T09:30:00.000+05:30',
+                    undefined,
+                ]);
+            },
+        );
+
         it('still allows a signature to be added while SIGNING (only data is frozen)', async () => {
             const existing = { id: 7, agreementStatus: 'SIGNING', data: { price: 10 }, signatures: [] as any[] };
             putDb.limit.mockResolvedValueOnce([existing]);

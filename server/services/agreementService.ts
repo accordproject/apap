@@ -338,7 +338,18 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
     if (body && typeof body === 'object' && !Array.isArray(body) && typeof body.template === 'string') {
         body.template = normalizeAgreementTemplateReference(body.template);
     }
-    return concertoValidation('Agreement', body);
+    const result = await concertoValidation('Agreement', body);
+    // Concerto stamps transactions with the current time and ignores the `$timestamp` sent.
+    // A history entry must keep its own time, so put back exactly what the caller sent.
+    result.data?.historyEntries?.forEach((entry: any, index: number) => {
+        const { $timestamp } = body.historyEntries[index];
+        if ($timestamp === undefined) {
+            delete entry.$timestamp;
+        } else {
+            entry.$timestamp = $timestamp;
+        }
+    });
+    return result;
 }
 
 // Private helper. Both convertAgreement and triggerAgreement need the same
