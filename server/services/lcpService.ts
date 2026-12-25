@@ -151,6 +151,10 @@ export function resolvePublicBaseUrl(): string {
         );
     }
     const baseUrl = assertAbsoluteHttpsUrl(configured, 'APAP_PUBLIC_BASE_URL');
+    const parsedBaseUrl = new URL(baseUrl);
+    if (parsedBaseUrl.username || parsedBaseUrl.password) {
+        throw new Error('APAP_PUBLIC_BASE_URL must not contain embedded credentials');
+    }
     // Inspect raw delimiters so empty queries and fragments are rejected too.
     if (configured.includes('?') || configured.includes('#')) {
         throw new Error('APAP_PUBLIC_BASE_URL must not contain query strings or fragments');
