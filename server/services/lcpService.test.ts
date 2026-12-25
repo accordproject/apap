@@ -135,6 +135,17 @@ describe('lcpService', () => {
             expect(resolvePublicBaseUrl()).toBe(url);
         });
 
+        it.each([
+            'https://user:pass@apap.example',
+            'https://user@apap.example',
+            'https://:secret@apap.example',
+        ])('rejects a public base URL with embedded credentials: %s', (url) => {
+            process.env.APAP_PUBLIC_BASE_URL = url;
+            expect(() => resolvePublicBaseUrl()).toThrow(
+                /APAP_PUBLIC_BASE_URL.*credentials/,
+            );
+        });
+
         it('preserves query strings and fragments in standalone HTTPS URLs', () => {
             const url = 'https://terms.example/agreement.md?version=1#section';
             expect(assertAbsoluteHttpsUrl(url, 'LCP_TERMS_URL')).toBe(url);

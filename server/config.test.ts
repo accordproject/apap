@@ -168,6 +168,19 @@ describe('loadA2AConfig', () => {
             A2A_JWT_AUDIENCE: 'audience',
         })).toThrow(/at least 32 characters/);
     });
+
+    test.each([
+        'https://user:pass@apap.example.com',
+        'https://user@apap.example.com',
+        'https://:secret@apap.example.com',
+        'http://user:pass@localhost:9000',
+    ])('rejects PUBLIC_BASE_URL with embedded credentials: %s', (PUBLIC_BASE_URL) => {
+        expect(() => loadA2AConfig({
+            NODE_ENV: 'test',
+            AUTH_ADAPTER: 'none',
+            PUBLIC_BASE_URL,
+        })).toThrow(/PUBLIC_BASE_URL.*credentials/);
+    });
 });
 
 describe('derived A2A public URL', () => {

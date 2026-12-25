@@ -135,7 +135,11 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         if (env.PUBLIC_BASE_URL.includes('#')) {
             throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain a fragment.');
         }
-        const protocol = new URL(env.PUBLIC_BASE_URL).protocol;
+        const parsedUrl = new URL(env.PUBLIC_BASE_URL);
+        if (parsedUrl.username || parsedUrl.password) {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain embedded credentials.');
+        }
+        const protocol = parsedUrl.protocol;
         if (isProduction && protocol !== 'https:') {
             throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
         }
