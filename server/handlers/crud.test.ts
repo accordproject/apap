@@ -1404,6 +1404,7 @@ describe('POST / happy path', () => {
             update: jest.fn().mockReturnThis(),
             set: jest.fn().mockReturnThis(),
             delete: jest.fn().mockReturnThis(),
+            transaction: jest.fn((cb: any) => cb(dbMock)),
         };
         app = express();
         app.use(express.json());

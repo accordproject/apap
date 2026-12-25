@@ -372,6 +372,11 @@ interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
     validateBody?: InsertValidator;
     transformResponse?: (item: any) => any;
     transformRequest?: (req: Request) => any;
+    // Runs on POST /, inside the same transaction as the INSERT (after body
+    // validation and transformRequest), so cross-table reference checks can
+    // lock the referenced row — e.g. Template locking its SharedModel with
+    // FOR KEY SHARE so a concurrent DELETE cannot orphan the new row.
+    guardCreate?: (body: any, tx: any) => void | Promise<void>;
     // Runs on PUT /:id, after body validation and before the row is written,
     // with the row's current DB state and the (validated, transformed)
     // request body. Throw a ServiceError to reject the update — e.g.
@@ -588,6 +593,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
     validateBody,
     transformResponse,
     transformRequest,
+    guardCreate,
     guardUpdate,
     guardDelete,
     listService,
@@ -776,10 +782,20 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 
                 let inserted;
                 try {
-                    inserted = await res.locals.db
-                        .insert(table)
-                        .values(req.body)
-                        .returning();
+                    if (guardCreate) {
+                        inserted = await res.locals.db.transaction(async (tx: any) => {
+                            await guardCreate(req.body, tx);
+                            return tx
+                                .insert(table)
+                                .values(req.body)
+                                .returning();
+                        });
+                    } else {
+                        inserted = await res.locals.db
+                            .insert(table)
+                            .values(req.body)
+                            .returning();
+                    }
                 } catch (error: any) {
                     if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
                         throw new DuplicateResourceError(typeName, error);
