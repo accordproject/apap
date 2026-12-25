@@ -389,7 +389,22 @@ async function listResourcesForDiscovery(context: PolicyContext, cursor: string 
  * @details Creates a new MCP server and registers the template and agreement
  * resources, resource templates, and tool handlers currently exposed by APAP.
  */
+interface AsyncLocalStorageLike<T> {
+    run<R>(store: T, callback: () => R): R;
+    getStore(): T | undefined;
+}
+
+const { AsyncLocalStorage } = require('async_hooks') as {
+    AsyncLocalStorage: new <T>() => AsyncLocalStorageLike<T>;
+};
+
+const mcpRequestContextStorage = new AsyncLocalStorage<PolicyContext>();
+
 export const getServer = (context: PolicyContext) => {
+    // Prefer the per-HTTP-request PolicyContext when running inside router.all('/mcp')
+    // so an existing session never reuses stale initialization scopes after token
+    // claims change; direct callers (e.g. InMemoryTransport tests) fall back to `context`.
+    const currentContext = () => mcpRequestContextStorage.getStore() ?? context;
     const server = new McpServer({
         name: 'apap-mcp-server',
         version: '1.0.0',
@@ -426,7 +441,7 @@ export const getServer = (context: PolicyContext) => {
         TEMPLATES_RESOURCE.name,
         TEMPLATES_RESOURCE.uri,
         { mimeType: TEMPLATES_RESOURCE.mimeType },
-        (uri: URL) => getTemplates(context, uri),
+        (uri: URL) => getTemplates(currentContext(), uri),
     );
 
     // register the agreements (see #217 dispatch-order note on templates above).
@@ -434,7 +449,7 @@ export const getServer = (context: PolicyContext) => {
         AGREEMENTS_RESOURCE.name,
         AGREEMENTS_RESOURCE.uri,
         { mimeType: AGREEMENTS_RESOURCE.mimeType },
-        (uri: URL) => getAgreements(context, uri),
+        (uri: URL) => getAgreements(currentContext(), uri),
     );
 
     // Paged variants for #217: RFC 6570 form-style query expansion
@@ -455,7 +470,7 @@ export const getServer = (context: PolicyContext) => {
         new ResourceTemplate('apap://templates{?limit,offset}', { list: undefined }),
         { title: 'Templates (paged)', mimeType: 'application/json' },
         (uri: URL, variables: Record<string, string | string[]>) =>
-            getTemplates(context, uri, pageOpts(variables)),
+            getTemplates(currentContext(), uri, pageOpts(variables)),
     );
 
     server.registerResource(
@@ -463,7 +478,7 @@ export const getServer = (context: PolicyContext) => {
         new ResourceTemplate('apap://agreements{?limit,offset}', { list: undefined }),
         { title: 'Agreements (paged)', mimeType: 'application/json' },
         (uri: URL, variables: Record<string, string | string[]>) =>
-            getAgreements(context, uri, pageOpts(variables)),
+            getAgreements(currentContext(), uri, pageOpts(variables)),
     );
 
     // register resource template for agreements
@@ -473,7 +488,7 @@ export const getServer = (context: PolicyContext) => {
         DISCOVERY_METADATA,
         async (uri: URL, variables: Record<string, string | string[]>) => {
             const agreementId = String(variables.agreementId);
-            return await getAgreement(context, uri.toString(), { agreementId });
+            return await getAgreement(currentContext(), uri.toString(), { agreementId });
         }
     );
 
@@ -489,7 +504,7 @@ export const getServer = (context: PolicyContext) => {
                 throw serviceErrorToResourceError(new InvalidIdentifierError('Template', templateId));
             }
             return withResourceError(async () => {
-                const template = await getTemplateById(context, id);
+                const template = await getTemplateById(currentContext(), id);
                 return {
                     contents: [{
                         uri: uri.toString(),
@@ -528,7 +543,7 @@ export const getServer = (context: PolicyContext) => {
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
             }
             try {
-                const text = await convertAgreement(context, id, format);
+                const text = await convertAgreement(currentContext(), id, format);
                 return {
                     content: [{ type: "text", text }]
                 };
@@ -580,7 +595,7 @@ Refer to the agreement's template model to determine which fields are required o
                 );
             }
             try {
-                const result = await triggerAgreementService(context, id, parsedPayload);
+                const result = await triggerAgreementService(currentContext(), id, parsedPayload);
                 return {
                     content: [{ type: "text", text: JSON.stringify(result) }]
                 };
@@ -612,7 +627,7 @@ Refer to the agreement's template model to determine which fields are required o
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Template', templateId));
             }
             try {
-                const template = await getTemplateById(context, id);
+                const template = await getTemplateById(currentContext(), id);
                 return {
                     content: [{
                         type: "text",
@@ -647,7 +662,7 @@ Refer to the agreement's template model to determine which fields are required o
                 return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
             }
             try {
-                const agreement = await getAgreementById(context, id);
+                const agreement = await getAgreementById(currentContext(), id);
                 return {
                     content: [{
                         type: "text",
@@ -666,7 +681,7 @@ Refer to the agreement's template model to determine which fields are required o
     // The SDK's default discovery handler has no cursor support. Replace just
     // that method after resource registration installs the default handlers.
     server.server.setRequestHandler('resources/list', ({ params }) =>
-        listResourcesForDiscovery(context, params?.cursor),
+        listResourcesForDiscovery(currentContext(), params?.cursor),
     );
 
     return server;
@@ -1006,8 +1021,9 @@ export function createMcpRouter(options: McpRouterOptions = {}): express.Router 
                 return;
             }
 
-            // Handle the request with the transport
-            await transport.handleRequest(req, res, req.body);
+            // Handle the request with the transport under this request's PolicyContext
+            // so tool/resource authorization always evaluates the current principal's scopes.
+            await mcpRequestContextStorage.run(context, () => transport.handleRequest(req, res, req.body));
             console.log({ type: 'transport_handled_request' });
         } catch (error) {
             console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });

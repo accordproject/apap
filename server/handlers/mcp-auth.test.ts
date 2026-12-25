@@ -365,4 +365,82 @@ describe('MCP Auth & Session Binding', () => {
         const sid = initRes.headers['mcp-session-id'];
         expect(sessionPrincipals[sid]).toBe(JSON.stringify(['org-9', 'real-agent']));
     });
+
+    test('evaluates tool and resource authorization using current request scopes on an existing session', async () => {
+        const adapter = new JwtAdapter({
+            secret: TEST_SECRET,
+            issuer: TEST_ISSUER,
+            audience: TEST_AUDIENCE,
+        });
+        const mockTemplate: Record<string, unknown> = {
+            id: 1,
+            uri: 'ap://test@1.0.0#hash',
+            author: 'test',
+            displayName: 'Test',
+            version: '1.0.0',
+            description: 'desc',
+            license: 'Apache-2.0',
+            keywords: [],
+            metadata: { $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata', runtime: 'cicero' },
+            templateModel: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: [] },
+            text: { $class: 'org.accordproject.protocol@1.0.0.TemplateText', templateMark: '' },
+            logic: null,
+            sampleRequest: null,
+            hash: 'abc',
+        };
+        const app = createTestApp({
+            adapter,
+            rejectUnauthenticated: true,
+            db: createTestDb(mockTemplate),
+        });
+
+        const broadToken = await signJwt({
+            sub: 'same-agent',
+            orgId: 'org-1',
+            scopes: ['apap:templates:read', 'apap:agreements:read'],
+        });
+        const reducedToken = await signJwt({
+            sub: 'same-agent',
+            orgId: 'org-1',
+            scopes: [],
+        });
+
+        const initRes = await request(app)
+            .post('/mcp')
+            .set('Authorization', `Bearer ${broadToken}`)
+            .set('Accept', 'application/json, text/event-stream')
+            .send(INITIALIZE_BODY);
+        expect(initRes.status).toBe(200);
+        const sessionId = initRes.headers['mcp-session-id'];
+
+        // Broad token succeeds
+        const allowedCall = await request(app)
+            .post('/mcp')
+            .set('Authorization', `Bearer ${broadToken}`)
+            .set('Accept', 'application/json, text/event-stream')
+            .set('mcp-session-id', sessionId)
+            .send({
+                jsonrpc: '2.0',
+                id: 2,
+                method: 'tools/call',
+                params: { name: 'getTemplate', arguments: { templateId: '1' } },
+            });
+        expect(allowedCall.status).toBe(200);
+        expect(allowedCall.text).toContain('ap://test@1.0.0#hash');
+
+        // Same principal & session with reduced scopes must be rejected
+        const reducedCall = await request(app)
+            .post('/mcp')
+            .set('Authorization', `Bearer ${reducedToken}`)
+            .set('Accept', 'application/json, text/event-stream')
+            .set('mcp-session-id', sessionId)
+            .send({
+                jsonrpc: '2.0',
+                id: 3,
+                method: 'tools/call',
+                params: { name: 'getTemplate', arguments: { templateId: '1' } },
+            });
+        expect(reducedCall.status).toBe(200);
+        expect(reducedCall.text).toContain('INSUFFICIENT_SCOPE');
+    });
 });
