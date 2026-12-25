@@ -1267,6 +1267,133 @@ describe('MCP Handler', () => {
             });
         });
 
+        describe('expired idle session enforcement', () => {
+            afterEach(() => {
+                jest.restoreAllMocks();
+                for (const key of Object.keys(transports)) {
+                    delete transports[key];
+                }
+                for (const key of Object.keys(sessionLastActivity)) {
+                    delete sessionLastActivity[key];
+                }
+            });
+
+            it('POST /mcp evicts an expired idle session and returns 404 without refreshing it', async () => {
+                const now = 1_700_000_000_000;
+                jest.spyOn(Date, 'now').mockReturnValue(now);
+
+                const sessionId = 'expired-post-session';
+                const closeMock = jest.fn();
+                const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                    res.status(200).json({ reused: true });
+                });
+                transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                sessionLastActivity[sessionId] = now - (30 * 60 * 1000 + 1);
+
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 99 })
+                    .expect(404);
+
+                expect(response.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Session not found or expired',
+                    },
+                    id: 99,
+                });
+                expect(closeMock).toHaveBeenCalledTimes(1);
+                expect(handleRequestMock).not.toHaveBeenCalled();
+                expect(transports[sessionId]).toBeUndefined();
+                expect(sessionLastActivity[sessionId]).toBeUndefined();
+            });
+
+            it.each(['get', 'delete'] as const)(
+                '%s /mcp evicts an expired idle session and returns 404',
+                async (method) => {
+                    const now = 1_700_000_000_000;
+                    jest.spyOn(Date, 'now').mockReturnValue(now);
+
+                    const sessionId = `expired-${method}-session`;
+                    const closeMock = jest.fn();
+                    const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                        res.status(200).json({ reused: true });
+                    });
+                    transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                    sessionLastActivity[sessionId] = now - (30 * 60 * 1000 + 1);
+
+                    const response = await request(app)[method]('/mcp')
+                        .set('mcp-session-id', sessionId)
+                        .expect(404);
+
+                    expect(response.body).toEqual({
+                        jsonrpc: '2.0',
+                        error: {
+                            code: -32000,
+                            message: 'Session not found or expired',
+                        },
+                        id: null,
+                    });
+                    expect(closeMock).toHaveBeenCalledTimes(1);
+                    expect(handleRequestMock).not.toHaveBeenCalled();
+                    expect(transports[sessionId]).toBeUndefined();
+                    expect(sessionLastActivity[sessionId]).toBeUndefined();
+                },
+            );
+
+            it('still returns 404 and clears maps when closing an expired session throws', async () => {
+                const now = 1_700_000_000_000;
+                jest.spyOn(Date, 'now').mockReturnValue(now);
+                jest.spyOn(console, 'error').mockImplementation(() => {});
+
+                const sessionId = 'expired-throwing-session';
+                const closeMock = jest.fn(() => { throw new Error('close boom'); });
+                const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                    res.status(200).json({ reused: true });
+                });
+                transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                sessionLastActivity[sessionId] = now - (30 * 60 * 1000 + 1);
+
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 101 })
+                    .expect(404);
+
+                expect(response.body.id).toBe(101);
+                expect(closeMock).toHaveBeenCalledTimes(1);
+                expect(handleRequestMock).not.toHaveBeenCalled();
+                expect(transports[sessionId]).toBeUndefined();
+                expect(sessionLastActivity[sessionId]).toBeUndefined();
+            });
+
+            it('allows a session at the exact SESSION_TIMEOUT_MS boundary and refreshes activity', async () => {
+                const now = 1_700_000_000_000;
+                jest.spyOn(Date, 'now').mockReturnValue(now);
+
+                const sessionId = 'boundary-session';
+                const closeMock = jest.fn();
+                const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                    res.status(200).json({ ok: true });
+                });
+                transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                sessionLastActivity[sessionId] = now - 30 * 60 * 1000;
+
+                await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 100 })
+                    .expect(200);
+
+                expect(closeMock).not.toHaveBeenCalled();
+                expect(handleRequestMock).toHaveBeenCalledTimes(1);
+                expect(transports[sessionId]).toBeDefined();
+                expect(sessionLastActivity[sessionId]).toBe(now);
+            });
+        });
+
         it('POST /mcp returns 400 when no session ID and preserves numeric ID', async () => {
             const response = await request(app)
                 .post('/mcp')
