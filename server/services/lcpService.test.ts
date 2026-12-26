@@ -9,7 +9,7 @@ import {
     buildAgreementLegalContext,
     buildServerLegalContext,
 } from './lcpService';
-import { AgreementNotFoundError } from './errors';
+import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
 import { DevelopmentPrincipal } from '../auth/types';
 
 jest.mock('./agreementService', () => ({
@@ -110,6 +110,18 @@ describe('lcpService', () => {
 
         it('includes the caller-supplied label in the error', () => {
             expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(/LCP_TERMS_URL/);
+        });
+
+        it.each([
+            ['LCP_TERMS_URL', 'https://user:pass@terms.example/terms.md'],
+            ['LCP_TERMS_URL', 'https://user@terms.example/terms.md'],
+            ['LCP_TERMS_URL', 'https://:secret@terms.example/terms.md'],
+            ['LCP_API_URL', 'https://user:pass@api.example/context'],
+            ['LCP_API_URL', 'https://user@api.example/context'],
+            ['LCP_API_URL', 'https://:secret@api.example/context'],
+        ])('rejects embedded credentials in %s: %s', (label, url) => {
+            expect(() => assertAbsoluteHttpsUrl(url, label)).toThrow(InvalidConfigurationError);
+            expect(() => assertAbsoluteHttpsUrl(url, label)).toThrow(/embedded credentials/);
         });
     });
 

@@ -113,6 +113,7 @@ export function assertAtrHash(value: string): string {
     return value;
 }
 
+/** Validates an absolute https URL, rejecting embedded credentials. */
 export function assertAbsoluteHttpsUrl(value: string, label: string): string {
     let url: URL;
     try {
@@ -122,6 +123,9 @@ export function assertAbsoluteHttpsUrl(value: string, label: string): string {
     }
     if (url.protocol !== 'https:') {
         throw new Error(`${label} must use https`);
+    }
+    if (url.username || url.password) {
+        throw new InvalidConfigurationError(`${label} must not contain embedded credentials`);
     }
     return url.toString();
 }

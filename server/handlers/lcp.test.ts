@@ -46,6 +46,32 @@ describe('GET /.well-known/legal-context.json', () => {
         expect(res.headers['access-control-allow-origin']).toBe('*');
     });
 
+    it('rejects LCP_TERMS_URL with embedded credentials', async () => {
+        process.env.LCP_TERMS_URL = 'https://user:secret@terms.example/terms.md';
+
+        const res = await request(buildApp()).get('/.well-known/legal-context.json');
+
+        expect(res.status).toBe(500);
+        expect(res.body.error).toMatchObject({
+            code: 'INVALID_CONFIGURATION',
+            message: expect.stringContaining('LCP_TERMS_URL'),
+        });
+        expect(res.text).not.toContain('secret');
+    });
+
+    it('rejects LCP_API_URL with embedded credentials', async () => {
+        process.env.LCP_TERMS_URL = 'https://terms.example/agreement.md';
+        process.env.LCP_API_URL = 'https://user:secret@api.example/context';
+
+        const res = await request(buildApp()).get('/.well-known/legal-context.json');
+
+        expect(res.status).toBe(500);
+        expect(res.body.error).toMatchObject({
+            code: 'INVALID_CONFIGURATION',
+            message: expect.stringContaining('LCP_API_URL'),
+        });
+        expect(res.text).not.toContain('secret');
+    });
 
     it('returns a server configuration error for an out-of-range root id', async () => {
         process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
