@@ -127,6 +127,24 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         ]);
     });
 
+    it.each([false, 0])('preserves package sampleRequest %p when an archive has no request.json', async (sampleRequest) => {
+        const zip = new AdmZip();
+        zip.addFile('package.json', Buffer.from(JSON.stringify({
+            name: 'sample-request-test',
+            version: '1.0.0',
+            sampleRequest,
+            accordproject: { template: 'clause', cicero: '^2.0.0' },
+        })));
+        zip.addFile('model/model.cto', Buffer.from(
+            'namespace org.test.sample@1.0.0\n@template\nconcept TemplateModel { o String name }',
+        ));
+        zip.addFile('text/grammar.tem.md', Buffer.from('Hello {{name}}.'));
+        const template = await ApTemplate.fromArchive(zip.toBuffer());
+
+        const result = extractTemplateForDatabase(template as any, 'ap://sample-request-test@1.0.0', 'abc');
+        expect(result.sampleRequest).toBe(sampleRequest);
+    });
+
     it('extracts a template without logic that does not import the runtime model', async () => {
         const zip = new AdmZip();
         zip.addFile('package.json', Buffer.from(JSON.stringify({

@@ -452,7 +452,17 @@ describe('templateService', () => {
                     openapi: spec.openapi,
                     info: spec.info,
                     paths: { '/templates/archive': spec.paths['/templates/archive'] },
-                    components: spec.components,
+                    components: {
+                        ...spec.components,
+                        // OpenAPIBackend's Ajv compilation overflows on this
+                        // recursive TemplateMark document schema. The endpoint
+                        // test covers the surrounding Template response shape;
+                        // TemplateMark itself is validated by Cicero when loaded.
+                        schemas: {
+                            ...spec.components.schemas,
+                            'org.accordproject.commonmark@0.5.0.Document': { type: 'object' },
+                        },
+                    },
                 },
             });
             await contract.init();
