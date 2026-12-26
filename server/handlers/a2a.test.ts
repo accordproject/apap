@@ -119,6 +119,22 @@ describe('A2A Express integration', () => {
         expect(rpc.status).toBe(404);
     });
 
+    test('returns a JSON-RPC parse error for a malformed JSON body', async () => {
+        const response = await request(buildApp())
+            .post('/a2a')
+            .set('Authorization', await bearer())
+            .set('A2A-Version', '1.0')
+            .set('Content-Type', 'application/json')
+            .send('{"jsonrpc":"2.0","id":1,');
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+            jsonrpc: '2.0',
+            id: null,
+            error: { code: -32700, message: 'Invalid JSON payload.' },
+        });
+    });
+
     test('executes a valid authenticated JSON-RPC request to completion', async () => {
         const response = await request(buildApp())
             .post('/a2a')
