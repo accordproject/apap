@@ -128,7 +128,7 @@ describe('scripts/drizzle-gen', () => {
         expect(generated).toContain('   readings: doublePrecision().array().notNull(),\n');
     });
 
-    it('imports bigint and generates bigint({ mode: "bigint" }) for Concerto Long fields', async () => {
+    it('imports bigint and generates bigint({ mode: "number" }) for Concerto Long fields', async () => {
         const generated = await generateDrizzleSchema([
             'namespace org.example.counter@1.0.0',
             '@resource',
@@ -140,16 +140,17 @@ describe('scripts/drizzle-gen', () => {
         ].join('\n'), { updateExternalModels: false });
 
         expect(generated).toContain('    bigint,\n');
-        expect(generated).toContain("   total: bigint({ mode: 'bigint' }).notNull(),\n");
-        expect(generated).toContain("   checkpoints: bigint({ mode: 'bigint' }).array(),\n");
+        expect(generated).toContain("   total: bigint({ mode: 'number' }).notNull(),\n");
+        expect(generated).toContain("   checkpoints: bigint({ mode: 'number' }).array(),\n");
     });
 
-    it('maps custom Concerto scalars to their underlying primitive types while keeping JSON as json()', async () => {
+    it('maps custom Concerto scalars to their underlying primitive types while keeping JSON and DateTime scalars as json()', async () => {
         const generated = await generateDrizzleSchema([
             'namespace org.example.scalars@1.0.0',
             'scalar Email extends String',
             'scalar Quantity extends Long',
             'scalar Rate extends Double',
+            'scalar Moment extends DateTime',
             'scalar JSON extends String',
             '@resource',
             'concept Order identified by uri {',
@@ -157,13 +158,15 @@ describe('scripts/drizzle-gen', () => {
             '    o Email customerEmail',
             '    o Quantity units',
             '    o Rate discount optional',
+            '    o Moment recordedAt optional',
             '    o JSON payload',
             '}',
         ].join('\n'), { updateExternalModels: false });
 
         expect(generated).toContain('   customerEmail: text().notNull(),\n');
-        expect(generated).toContain("   units: bigint({ mode: 'bigint' }).notNull(),\n");
+        expect(generated).toContain("   units: bigint({ mode: 'number' }).notNull(),\n");
         expect(generated).toContain('   discount: doublePrecision(),\n');
+        expect(generated).toContain('   recordedAt: json(),\n');
         expect(generated).toContain('   payload: json().notNull(),\n');
     });
 

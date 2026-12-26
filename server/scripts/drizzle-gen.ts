@@ -201,9 +201,14 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
         }
         else {
             const declaredType = scalar.getType();
-            const scalarType = declaredType === 'JSON'
+            const underlyingType = (scalar as any).getScalarField?.()?.getType?.() ?? declaredType;
+            // Keep JSON and DateTime scalars as json(): JSON carries arbitrary
+            // structured payloads, and mapping DateTime scalars to timestamp()
+            // would cause drizzle-zod insert schemas to reject ISO-8601 strings
+            // (expecting Date instances instead).
+            const scalarType = declaredType === 'JSON' || underlyingType === 'DateTime'
                 ? 'JSON'
-                : (scalar as any).getScalarField?.()?.getType?.() ?? declaredType;
+                : underlyingType;
             const line = `${scalar.getName()}: ${this.toDrizzleType(scalarType, false)}${scalar.isArray() ? '.array()' : ''}${scalar.isOptional() ? '' : '.notNull()'},`;
             parameters.fileWriter.writeLine(1, line);
         }
@@ -281,7 +286,7 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
             case 'Double':
                 return 'doublePrecision()';
             case 'Long':
-                return "bigint({ mode: 'bigint' })";
+                return "bigint({ mode: 'number' })";
             case 'Integer':
                 return 'integer()';
             case 'JSON':
