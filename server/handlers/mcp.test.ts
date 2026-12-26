@@ -2123,6 +2123,39 @@ describe('MCP Handler', () => {
                 expect(parsed.error.details).toEqual({ identifier: 'not-a-number' });
                 expect(mockDb.select).not.toHaveBeenCalled();
             });
+
+            it('returns isError with TEMPLATE_NOT_TRIGGERABLE when template has no executable logic', async () => {
+                mockDb.limit
+                    .mockImplementationOnce(() => Promise.resolve([{ ...mockAgreementData }]))
+                    .mockImplementationOnce(() => Promise.resolve([mockTemplateData]));
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValueOnce({
+                    hasLogic: () => false,
+                    getModelManager: () => ({ getNamespaces: () => ['org.example@1.0.0'] }),
+                    getRequestTypes: () => {
+                        throw new Error('Namespace is not defined for type "org.accordproject.runtime@0.2.0.Request".');
+                    },
+                } as any);
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: { agreementId: '1', payload: validPayload }
+                });
+
+                expect(result.isError).toBe(true);
+                const content = result.content as any[];
+                expect(content[0].type).toBe('text');
+                const parsed = JSON.parse(content[0].text);
+                expect(parsed).toEqual({
+                    error: {
+                        code: 'TEMPLATE_NOT_TRIGGERABLE',
+                        message: 'Agreement 1 cannot be triggered: template has no executable logic',
+                        details: {
+                            agreementId: 1,
+                            reason: 'template has no executable logic',
+                        },
+                    },
+                });
+            });
         });
 
         describe('identifier validation guards (tools and resources)', () => {
@@ -2750,8 +2783,10 @@ describe('URI identifier resolution in MCP tools and resources', () => {
 
     function createTriggerModelTemplate() {
         const mm = new ModelManager();
+        mm.addCTOModel('namespace org.accordproject.runtime@0.2.0\ntransaction Request {}', 'runtime.cto');
         mm.addCTOModel('namespace test@1.0.0\ntransaction Request { o String msg }', 'test.cto');
         return {
+            hasLogic: () => true,
             getRequestTypes: () => ['test@1.0.0.Request'],
             getModelManager: () => mm,
             isStateful: () => true,

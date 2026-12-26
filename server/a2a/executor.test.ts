@@ -2,7 +2,7 @@ import { Role, TaskState, type Message } from '@a2a-js/sdk';
 import { RequestContext, ServerCallContext } from '@a2a-js/sdk/server';
 import { AuthenticatedPrincipal } from '../auth/types';
 import type { Database } from '../db/client';
-import { AgreementTriggerError, ValidationError } from '../services/errors';
+import { AgreementTriggerError, TemplateNotTriggerableError, ValidationError } from '../services/errors';
 import { ApapA2AService } from '../services/a2aService';
 import { ApapAgentExecutor, parseSkillInvocation } from './executor';
 
@@ -190,6 +190,28 @@ describe('ApapAgentExecutor', () => {
         });
         expect(JSON.stringify(failure)).not.toContain('Acme');
         expect(JSON.stringify(failure)).not.toContain(runtimeText);
+    });
+
+    test('forwards client-safe TemplateNotTriggerableError details on trigger failure', async () => {
+        const triggerAgreement = jest.fn().mockRejectedValue(
+            new TemplateNotTriggerableError(7, 'template has no executable logic'),
+        );
+        const publish = jest.fn();
+        const message = userMessage({
+            skillId: 'trigger-agreement',
+            input: { id: 7, request: { $class: 'org.example.Request' } },
+        });
+
+        await executorWith({ triggerAgreement })
+            .execute(context(message, ['apap:trigger:invoke']), { publish } as any);
+
+        const failure = lastEvent(publish);
+        expect(failure.data.status.state).toBe(TaskState.TASK_STATE_FAILED);
+        expect(errorOf(failure)).toEqual({
+            code: 'TEMPLATE_NOT_TRIGGERABLE',
+            message: 'Agreement 7 cannot be triggered: template has no executable logic',
+            details: { agreementId: 7, reason: 'template has no executable logic' },
+        });
     });
 
     test('keeps unexpected failures generic', async () => {

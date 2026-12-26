@@ -13,6 +13,7 @@ import {
     InvalidIdentifierError,
     InvalidPayloadError,
     TemplateNotFoundError,
+    TemplateNotTriggerableError,
     ValidationError,
 } from './errors';
 // Must stay above template-engine, which crashes on load on Node 25 without it.
@@ -490,7 +491,44 @@ function applyRequestDefaults(input: unknown, normalized: unknown): unknown {
     return Object.fromEntries([...defaults, ...supplied]);
 }
 
+// The namespace cicero-core looks Request and State types up in.
+const RUNTIME_NAMESPACE = 'org.accordproject.runtime@0.2.0';
+
+/**
+ * Ensures the agreement's template has executable logic and loads the Accord
+ * Project runtime model before validating or executing a trigger request.
+ * Text-only templates (accepted for upload and drafting since #568) omit
+ * scripts and/or the runtime import; without this check,
+ * `apTemplate.getRequestTypes()` throws an unhandled Concerto
+ * `TypeNotFoundException` (500) and logic-less templates fail inside
+ * `template-engine` after acquiring a row lock (502).
+ */
+function assertTemplateTriggerable(apTemplate: any, agreementId: number): void {
+    if (typeof apTemplate.hasLogic === 'function' && !apTemplate.hasLogic()) {
+        throw new TemplateNotTriggerableError(
+            agreementId,
+            'template has no executable logic',
+        );
+    }
+
+    const modelManager = typeof apTemplate.getModelManager === 'function'
+        ? apTemplate.getModelManager()
+        : undefined;
+    if (
+        modelManager &&
+        typeof modelManager.getNamespaces === 'function' &&
+        !modelManager.getNamespaces().includes(RUNTIME_NAMESPACE)
+    ) {
+        throw new TemplateNotTriggerableError(
+            agreementId,
+            `template does not import ${RUNTIME_NAMESPACE}`,
+        );
+    }
+}
+
 async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<unknown> {
+    assertTemplateTriggerable(apTemplate, agreementId);
+
     if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
         throw new InvalidPayloadError('Request payload must include a $class discriminator', {
             agreementId,
@@ -498,6 +536,12 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
     }
 
     const requestTypes: string[] = apTemplate.getRequestTypes();
+    if (requestTypes.length === 0) {
+        throw new TemplateNotTriggerableError(
+            agreementId,
+            'template declares no request types',
+        );
+    }
     const expectedTypes = mostSpecificRequestTypes(apTemplate, requestTypes);
     if (!expectedTypes.includes(requestBody.$class)) {
         const reason = requestTypes.includes(requestBody.$class)

@@ -24,6 +24,7 @@ import {
     InvalidPayloadError,
     ServiceError,
     TemplateNotFoundError,
+    TemplateNotTriggerableError,
 } from './errors';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
@@ -1440,6 +1441,157 @@ describe('agreementService', () => {
                 details: { agreementId: 1, status: 'SUPERSEDED' },
             });
             expect(processor.trigger).not.toHaveBeenCalled();
+            expect(txDb.update).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('triggerAgreement non-triggerable templates', () => {
+        const templateA = { id: 10, uri: 'ap://template-a@1.0.0#aaa', hash: null as string | null };
+        const templateB = { id: 20, uri: 'ap://template-b@1.0.0#bbb', hash: null as string | null };
+        const requestBody = { $class: 'org.example.Req', value: 1 };
+
+        beforeEach(() => {
+            (templateFromDatabase as jest.Mock).mockReset();
+            (TemplateArchiveProcessor as jest.Mock).mockReset();
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        function buildTxDb(selectQueue: any[][]) {
+            const txDb: any = {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                for: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+                then: (onFulfilled: any, onRejected: any) =>
+                    Promise.resolve(selectQueue.shift() ?? []).then(onFulfilled, onRejected),
+            };
+            txDb.transaction = jest.fn(async (cb: any) => cb(txDb));
+            return txDb;
+        }
+
+        it.each([
+            ['valid payload', requestBody],
+            ['empty object payload', {}],
+            ['null payload', null],
+        ])('rejects a template with hasLogic() === false before opening a transaction (%s)', async (_label, payload) => {
+            const agreement = agreementRow(5, { template: templateA.uri, templateHash: null });
+            const getRequestTypes = jest.fn();
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                hasLogic: () => false,
+                getModelManager: () => ({ getNamespaces: () => ['org.example@1.0.0'] }),
+                getRequestTypes,
+            });
+
+            const txDb = buildTxDb([[agreement], [templateA]]);
+
+            await expect(triggerAgreement(context(txDb), 5, payload)).rejects.toThrow(TemplateNotTriggerableError);
+            expect(getRequestTypes).not.toHaveBeenCalled();
+            expect(txDb.transaction).not.toHaveBeenCalled();
+            expect(TemplateArchiveProcessor).not.toHaveBeenCalled();
+        });
+
+        it('rejects a template missing org.accordproject.runtime@0.2.0 before calling getRequestTypes', async () => {
+            const agreement = agreementRow(6, { template: templateA.uri, templateHash: null });
+            const getRequestTypes = jest.fn(() => {
+                throw new Error('Namespace is not defined for type "org.accordproject.runtime@0.2.0.Request".');
+            });
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                hasLogic: () => true,
+                getModelManager: () => ({ getNamespaces: () => ['concerto@1.0.0', 'org.example@1.0.0'] }),
+                getRequestTypes,
+            });
+
+            const txDb = buildTxDb([[agreement], [templateA]]);
+
+            let caught: unknown;
+            try {
+                await triggerAgreement(context(txDb), 6, requestBody);
+            } catch (err) {
+                caught = err;
+            }
+
+            expect(caught).toBeInstanceOf(TemplateNotTriggerableError);
+            expect(caught).toMatchObject({
+                code: 'TEMPLATE_NOT_TRIGGERABLE',
+                statusCode: 422,
+                details: {
+                    agreementId: 6,
+                    reason: 'template does not import org.accordproject.runtime@0.2.0',
+                },
+            });
+            expect(getRequestTypes).not.toHaveBeenCalled();
+            expect(txDb.transaction).not.toHaveBeenCalled();
+        });
+
+        it('rejects a template whose getRequestTypes() returns an empty list', async () => {
+            const agreement = agreementRow(7, { template: templateA.uri, templateHash: null });
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                hasLogic: () => true,
+                getModelManager: () => ({
+                    getNamespaces: () => ['concerto@1.0.0', 'org.accordproject.runtime@0.2.0'],
+                }),
+                getRequestTypes: (): string[] => [],
+            });
+
+            const txDb = buildTxDb([[agreement], [templateA]]);
+
+            await expect(triggerAgreement(context(txDb), 7, requestBody)).rejects.toMatchObject({
+                code: 'TEMPLATE_NOT_TRIGGERABLE',
+                statusCode: 422,
+                details: {
+                    agreementId: 7,
+                    reason: 'template declares no request types',
+                },
+            });
+            expect(txDb.transaction).not.toHaveBeenCalled();
+        });
+
+        it('rejects when a DRAFT agreement is concurrently rebound to a text-only template before FOR UPDATE lock', async () => {
+            const initialAgreement = agreementRow(8, { template: templateA.uri, templateHash: null });
+            const reboundAgreement = agreementRow(8, { template: templateB.uri, templateHash: null });
+
+            const triggerableTemplate = {
+                hasLogic: () => true,
+                getModelManager: () => ({
+                    getNamespaces: () => ['concerto@1.0.0', 'org.accordproject.runtime@0.2.0'],
+                }),
+                getRequestTypes: () => ['org.example.Req'],
+                isStateful: () => false,
+            };
+            const textOnlyTemplate = {
+                hasLogic: () => false,
+                getModelManager: () => ({
+                    getNamespaces: () => ['concerto@1.0.0', 'org.example@1.0.0'],
+                }),
+                getRequestTypes: jest.fn(() => {
+                    throw new Error('should not be called');
+                }),
+            };
+
+            (templateFromDatabase as jest.Mock<any>)
+                .mockResolvedValueOnce(triggerableTemplate)
+                .mockResolvedValueOnce(textOnlyTemplate);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValueOnce({ success: true, data: requestBody });
+
+            const txDb = buildTxDb([[initialAgreement], [templateA], [reboundAgreement], [templateB]]);
+
+            await expect(triggerAgreement(context(txDb), 8, requestBody)).rejects.toMatchObject({
+                code: 'TEMPLATE_NOT_TRIGGERABLE',
+                statusCode: 422,
+                details: {
+                    agreementId: 8,
+                    reason: 'template has no executable logic',
+                },
+            });
+            expect(textOnlyTemplate.getRequestTypes).not.toHaveBeenCalled();
+            expect(TemplateArchiveProcessor).not.toHaveBeenCalled();
             expect(txDb.update).not.toHaveBeenCalled();
         });
     });

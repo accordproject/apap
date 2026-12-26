@@ -191,6 +191,26 @@ export class TemplateCiceroVersionMismatchError extends ServiceError {
     }
 }
 
+/**
+ * Raised when a trigger request targets an agreement whose template cannot be
+ * triggered — for example a text-only template with no executable logic
+ * scripts, a template that does not import the Accord Project runtime model,
+ * or a template that declares no request types.
+ */
+export class TemplateNotTriggerableError extends ServiceError implements ClientSafeError {
+    public readonly clientSafe = true as const;
+
+    constructor(agreementId: string | number, reason: string) {
+        super(
+            'TEMPLATE_NOT_TRIGGERABLE',
+            422,
+            `Agreement ${agreementId} cannot be triggered: ${reason}`,
+            { agreementId, reason },
+        );
+        this.name = 'TemplateNotTriggerableError';
+    }
+}
+
 // -- Agreement errors --
 
 export class AgreementNotFoundError extends ServiceError {
