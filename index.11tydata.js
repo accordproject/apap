@@ -50,7 +50,7 @@ function toc_data(content, headingLevel) {
     if (tag === 'h2') {
       let child = {};
       child.id = $(this).attr('id');
-      entry.title = $(this).text();
+      child.title = $(this).text();
       child.content = $(this).html();
       child.children = [];
       h2 = child;
@@ -59,7 +59,7 @@ function toc_data(content, headingLevel) {
     if ((headingLevel >= 3) && (tag === 'h3')) {
       let child = {};
       child.id = $(this).attr('id');
-      entry.title = $(this).text();
+      child.title = $(this).text();
       child.content = $(this).html();
       child.children = [];
       h3 = child;
@@ -68,7 +68,7 @@ function toc_data(content, headingLevel) {
     if ((headingLevel >= 4) && (tag === 'h4')) {
       let child = {};
       child.id = $(this).attr('id');
-      entry.title = $(this).text();
+      child.title = $(this).text();
       child.content = $(this).html();
       child.children = [];
       h4 = child;
