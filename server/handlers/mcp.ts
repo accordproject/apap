@@ -697,7 +697,7 @@ export let sessionCleanupInterval: NodeJS.Timeout | undefined;
 /**
  * Closes and removes a single MCP session, logging its idle duration.
  */
-function evictSession(sessionId: string, idleMs: number): void {
+function evictSession(sessionId: string, idleMs?: number): void {
     console.log({
         type: 'session_cleanup',
         sessionId,
@@ -717,13 +717,14 @@ function evictSession(sessionId: string, idleMs: number): void {
 }
 
 /**
- * Evicts an MCP session if its idle time exceeds `SESSION_TIMEOUT_MS`.
+ * Evicts an MCP session if its idle time exceeds `SESSION_TIMEOUT_MS`
+ * or if its activity timestamp is missing.
  * Returns `true` when the session was evicted.
  */
 function evictIfExpired(sessionId: string, now: number): boolean {
     const lastActivity = sessionLastActivity[sessionId];
-    if (lastActivity !== undefined && now - lastActivity > SESSION_TIMEOUT_MS) {
-        evictSession(sessionId, now - lastActivity);
+    if (lastActivity === undefined || now - lastActivity > SESSION_TIMEOUT_MS) {
+        evictSession(sessionId, lastActivity === undefined ? undefined : now - lastActivity);
         return true;
     }
     return false;

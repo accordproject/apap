@@ -1,4 +1,4 @@
-import { transports, sessionLastActivity, sessionCleanupInterval, startSessionCleanup } from './mcp';
+import { transports, sessionLastActivity, sessionCleanupInterval, startSessionCleanup, evictExpiredSessions } from './mcp';
 
 describe('MCP Session Cleanup Test', () => {
     beforeEach(() => {
@@ -79,5 +79,31 @@ describe('MCP Session Cleanup Test', () => {
         expect(transports[freshSessionId]).toBeDefined();
         expect(sessionLastActivity[freshSessionId]).toBeDefined();
         expect(freshCloseMock).not.toHaveBeenCalled();
+    });
+
+    it('evicts sessions with falsy lastActivity === 0 when past timeout', () => {
+        const sessionId = 'epoch-zero-session';
+        const closeMock = jest.fn();
+        transports[sessionId] = { close: closeMock } as any;
+        sessionLastActivity[sessionId] = 0;
+
+        evictExpiredSessions(31 * 60 * 1000);
+
+        expect(transports[sessionId]).toBeUndefined();
+        expect(sessionLastActivity[sessionId]).toBeUndefined();
+        expect(closeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('evicts sessions with missing (undefined) lastActivity entry', () => {
+        const sessionId = 'missing-activity-session';
+        const closeMock = jest.fn();
+        transports[sessionId] = { close: closeMock } as any;
+        delete sessionLastActivity[sessionId];
+
+        evictExpiredSessions(Date.now());
+
+        expect(transports[sessionId]).toBeUndefined();
+        expect(sessionLastActivity[sessionId]).toBeUndefined();
+        expect(closeMock).toHaveBeenCalledTimes(1);
     });
 });
