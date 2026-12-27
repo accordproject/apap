@@ -5,7 +5,7 @@ APAP exposes an A2A Protocol v1.0 JSON-RPC transport alongside MCP and REST:
 - `POST /a2a` accepts A2A `SendMessage`, `GetTask`, and `ListTasks` JSON-RPC operations.
 - `GET /.well-known/agent-card.json` is the public discovery document.
 
-The transport uses `@a2a-js/sdk` 1.0.1 in the existing Express process. The
+The transport uses `@a2a-js/sdk` 1.1.0 in the existing Express process. The
 executor calls APAP's shared TypeScript services with a `PolicyContext`
 containing the authenticated principal and injected database handle; it does
 not call the server's own REST API. Shared services authorize each action and
