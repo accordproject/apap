@@ -123,11 +123,18 @@ describe('globalErrorHandler', () => {
         expect(response.body).toEqual(error.toJSON());
     });
 
-    it('preserves Express middleware status codes', async () => {
-        const error = Object.assign(new Error('malformed JSON'), { status: 400 });
+    it.each([400, 404, 503])('preserves valid Express middleware error status code %p', async (status) => {
+        const error = Object.assign(new Error('middleware error'), { status });
         const response = await request(appFor(error)).get('/');
-        expect(response.status).toBe(400);
-        expect(response.body).toEqual({ error: 'malformed JSON' });
+        expect(response.status).toBe(status);
+        expect(response.body).toEqual({ error: 'middleware error' });
+    });
+
+    it.each([NaN, 999, 400.5, 0, -1, 200, 302])('falls back to 500 for invalid or non-error status code %p', async (status) => {
+        const error = Object.assign(new Error('bad status'), { status });
+        const response = await request(appFor(error)).get('/');
+        expect(response.status).toBe(500);
+        expect(response.body).toEqual({ error: 'bad status' });
     });
 
     it('forwards the original failure when headers have already been sent', () => {
