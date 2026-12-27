@@ -237,10 +237,26 @@ async function main() {
                 fs.readFileSync('drizzle/meta/_journal.json', 'utf8')
             );
 
-            const oldEntries = journal.entries.slice(0, 3);
+            const taskStoreMigrations = journal.entries.filter(
+                entry => /^\d+_a2a_task_store$/.test(entry.tag)
+            );
 
-            assert.equal(oldEntries.length, 3);
-            assert.equal(journal.entries.length, 4);
+            assert.equal(
+                taskStoreMigrations.length,
+                1,
+                'Expected exactly one TaskStore migration.',
+            );
+
+            const taskStoreIndex = journal.entries.indexOf(
+                taskStoreMigrations[0]
+            );
+
+            assert.ok(
+                taskStoreIndex > 0,
+                'Expected migrations preceding the TaskStore migration.',
+            );
+
+            const oldEntries = journal.entries.slice(0, taskStoreIndex);
 
             fs.mkdirSync(path.join(folder, 'meta'));
 
