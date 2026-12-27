@@ -39,6 +39,7 @@ function stringList(value: unknown, splitWhitespace = false): string[] {
 
 function orgId(payload: JWTPayload): string | undefined {
     // Check each claim before choosing: `??` would let a blank `orgId` hide `org_id`.
+    // `trim()` only detects blanks. The value is returned as signed, so `' acme '` and `'acme'` stay distinct.
     return [payload.orgId, payload.org_id, payload.org]
         .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
 }

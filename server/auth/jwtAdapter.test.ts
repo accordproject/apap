@@ -54,6 +54,20 @@ describe('JwtAdapter', () => {
         expect(principal.orgId).toBe('acme');
     });
 
+    test('gives no org for a blank claim with no fallback', async () => {
+        const principal = await adapter.authenticate({
+            authorization: `Bearer ${await token({ orgId: '   ' })}`,
+        });
+        expect(principal.orgId).toBeUndefined();
+    });
+
+    test('returns a padded org claim as signed', async () => {
+        const principal = await adapter.authenticate({
+            authorization: `Bearer ${await token({ orgId: ' acme ' })}`,
+        });
+        expect(principal.orgId).toBe(' acme ');
+    });
+
     test('rejects missing and malformed tokens', async () => {
         await expect(adapter.authenticate({})).rejects.toMatchObject({ code: 'MISSING_TOKEN' });
         await expect(adapter.authenticate({ authorization: 'Basic abc' }))
