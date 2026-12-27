@@ -1,5 +1,5 @@
 import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
-import type { DbExecutor } from '../db/client';
+import type { DatabaseTransaction, DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
@@ -23,6 +23,7 @@ import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
 import { isUriIdentifier, parseIntegerId } from './identifiers';
 import { authorize, type PolicyContext } from './policy';
+import { prepareTriggerReceipt, recordTriggerReceipt, replayTriggerReceipt } from './triggerReceipts';
 import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
@@ -629,17 +630,32 @@ function assertAgreementTriggerable(agreementId: number, status: string | undefi
     }
 }
 
+export interface TriggerAgreementOptions {
+    /** Stable identity of one logical trigger, scoped to this agreement and authenticated principal. */
+    readonly operationKey?: string;
+}
+
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
     agreementId: number,
     requestBody: any,
+    options: TriggerAgreementOptions = {},
 ): Promise<any> {
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
-    const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
-    assertAgreementTriggerable(agreementId, agreement.agreementStatus);
-    const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
+    const operation = options.operationKey === undefined
+        ? undefined
+        : prepareTriggerReceipt(context.principal, agreementId, options.operationKey, requestBody);
+    const receipt = operation?.identity;
+
+    // Unkeyed callers keep their existing preflight before taking the row lock.
+    // Keyed callers can recover the stored result even when the template is unavailable.
+    const initial = receipt ? undefined : await resolveAgreementRuntime(context, agreementId);
+    if (initial) {
+        assertAgreementTriggerable(agreementId, initial.agreement.agreementStatus);
+    }
+    const initialRequest = initial && await validateTriggerRequest(initial.apTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
@@ -649,7 +665,7 @@ export async function triggerAgreement(
     // If a concurrent update changed the DRAFT agreement's template binding
     // before we acquired the lock, re-resolve and re-validate against the
     // locked row's template so we never execute stale logic against new data.
-    return db.transaction(async (tx) => {
+    const execute = async (tx: DatabaseTransaction) => {
         const lockedRows = await tx
             .select()
             .from(Agreement)
@@ -660,18 +676,26 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        if (receipt) {
+            const replay = await replayTriggerReceipt(tx, receipt);
+            if (replay !== undefined) {
+                return replay;
+            }
+        }
+
         assertAgreementTriggerable(agreementId, lockedAgreement.agreementStatus);
-        let apTemplate = initialApTemplate;
+        let apTemplate = initial?.apTemplate;
         let triggerRequest = initialRequest;
 
         // Hashes take precedence over URIs. For URI-bound agreements, different
         // stored spellings can select different exact matches before URI fallback.
         if (
-            lockedAgreement.templateHash !== agreement.templateHash ||
-            (!lockedAgreement.templateHash && lockedAgreement.template !== agreement.template)
+            !initial ||
+            lockedAgreement.templateHash !== initial.agreement.templateHash ||
+            (!lockedAgreement.templateHash && lockedAgreement.template !== initial.agreement.template)
         ) {
             ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
-            triggerRequest = await validateTriggerRequest(apTemplate, agreementId, requestBody);
+            triggerRequest = await validateTriggerRequest(apTemplate, agreementId, operation ? operation.snapshot : requestBody);
         }
 
         const processor = new TemplateArchiveProcessor(apTemplate);
@@ -699,8 +723,12 @@ export async function triggerAgreement(
                 .where(eq(Agreement.id, agreementId));
         }
 
-        return triggerResult;
-    });
+        return receipt ? recordTriggerReceipt(tx, receipt, triggerResult) : triggerResult;
+    };
+
+    // The receipt read must see the previous lock holder's commit, including
+    // successful stateless triggers that did not update the agreement row.
+    return receipt ? db.transaction(execute, { isolationLevel: 'read committed' }) : db.transaction(execute);
 }
 
 /**
