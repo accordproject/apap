@@ -153,11 +153,15 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         if (missing.length > 0) {
             throw new Error(`A2A configuration error: AUTH_ADAPTER=hs256 requires ${missing.join(', ')}.`);
         }
-        if ((env.A2A_JWT_SECRET as string).length < 32) {
+        const secret = env.A2A_JWT_SECRET as string;
+        if (secret.trim().length === 0) {
+            throw new Error('A2A configuration error: A2A_JWT_SECRET must not be blank.');
+        }
+        if (secret.length < 32) {
             throw new Error('A2A configuration error: A2A_JWT_SECRET must be at least 32 characters.');
         }
         hs256 = {
-            secret: env.A2A_JWT_SECRET as string,
+            secret,
             issuer: env.A2A_JWT_ISSUER as string,
             audience: env.A2A_JWT_AUDIENCE as string,
         };
