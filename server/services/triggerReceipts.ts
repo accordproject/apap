@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { and, eq, gt, lte, sql } from 'drizzle-orm';
 import type { Principal } from '../auth/types';
-import type { Database, DatabaseTransaction } from '../db/client';
+import type { Database, DatabaseTransaction, DbExecutor } from '../db/client';
 import { TriggerExecutionReceipt as Receipt } from '../db/triggerReceiptSchema';
 import { InvalidPayloadError, ServiceError, TriggerOperationConflictError } from './errors';
 
@@ -69,9 +69,9 @@ export function prepareTriggerReceipt(
     };
 }
 
-/** The caller holds the agreement row lock before reading or replacing a receipt. */
-export async function replayTriggerReceipt(tx: DatabaseTransaction, identity: ReceiptIdentity) {
-    const [receipt] = await tx.select({
+/** An optimistic miss must be checked again under the agreement row lock before executing. */
+export async function replayTriggerReceipt(db: DbExecutor, identity: ReceiptIdentity) {
+    const [receipt] = await db.select({
         requestFingerprint: Receipt.requestFingerprint,
         formatVersion: Receipt.formatVersion,
         result: Receipt.result,

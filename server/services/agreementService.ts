@@ -1,4 +1,5 @@
 import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
+import { isDeepStrictEqual } from 'util';
 import type { DatabaseTransaction, DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
@@ -12,13 +13,14 @@ import {
     AgreementTriggerError,
     InvalidIdentifierError,
     InvalidPayloadError,
+    ServiceError,
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
 // Must stay above template-engine, which crashes on load on Node 25 without it.
 import './localStorageGuard';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
-import { templateFromDatabase } from '../handlers/templatebuilder';
+import { resolveSharedModelDomainModel, templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
 import { isUriIdentifier, parseIntegerId } from './identifiers';
@@ -397,14 +399,8 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
     return result;
 }
 
-// Private helper. Both convertAgreement and triggerAgreement need the same
-// (agreement, template, apTemplate) triple. Mirrors the resolveAgreement
-// helper that used to live in handlers/agreements.ts.
-//
-// A missing template throws TemplateNotFoundError (typed 404,
-// TEMPLATE_NOT_FOUND). Applies to both convert and trigger REST routes
-// so the two paths stay consistent.
-async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agreement.$inferSelect) {
+/** Resolve the database row before constructing an archive or loading its models. */
+async function resolveTemplateRowForAgreement(db: DbExecutor, agreement: AgreementRow) {
     // Cached agreements resolve by templateHash, others by template URI.
     // Either lookup throws TemplateNotFoundError when no template matches.
     let templateRow;
@@ -440,14 +436,18 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
                 .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
     }
 
-    const apTemplate = templateNeedsSharedModel(templateRow)
-        ? await templateFromDatabase(templateRow, db)
-        : await templateFromDatabase(templateRow);
-    return { template: templateRow, apTemplate };
+    return templateRow;
 }
 
-async function resolveAgreementRuntime(context: PolicyContext, agreementId: number) {
-    const { db } = context;
+async function resolveTemplateForAgreement(db: DbExecutor, agreement: AgreementRow) {
+    const template = await resolveTemplateRowForAgreement(db, agreement);
+    const apTemplate = templateNeedsSharedModel(template)
+        ? await templateFromDatabase(template, db)
+        : await templateFromDatabase(template);
+    return { template, apTemplate };
+}
+
+async function readAgreementForRuntime(db: DbExecutor, agreementId: number) {
     const agreementRows = await db
         .select()
         .from(Agreement)
@@ -456,7 +456,12 @@ async function resolveAgreementRuntime(context: PolicyContext, agreementId: numb
     if (agreementRows.length === 0) {
         throw new AgreementNotFoundError(String(agreementId));
     }
-    const agreement = agreementRows[0];
+    return agreementRows[0];
+}
+
+async function resolveAgreementRuntime(context: PolicyContext, agreementId: number) {
+    const { db } = context;
+    const agreement = await readAgreementForRuntime(db, agreementId);
     const { template, apTemplate } = await resolveTemplateForAgreement(db, agreement);
     return { agreement, template, apTemplate };
 }
@@ -635,6 +640,126 @@ export interface TriggerAgreementOptions {
     readonly operationKey?: string;
 }
 
+async function lockAgreementForTrigger(tx: DatabaseTransaction, agreementId: number): Promise<AgreementRow> {
+    const [agreement] = await tx
+        .select()
+        .from(Agreement)
+        .where(eq(Agreement.id, agreementId))
+        .for('update')
+        .limit(1);
+    if (!agreement) {
+        throw new AgreementNotFoundError(String(agreementId));
+    }
+    return agreement;
+}
+
+async function executeLockedTrigger(
+    tx: DatabaseTransaction,
+    agreement: AgreementRow,
+    apTemplate: Awaited<ReturnType<typeof templateFromDatabase>>,
+    request: unknown,
+) {
+    const processor = new TemplateArchiveProcessor(apTemplate);
+    let triggerResult;
+    try {
+        const agreementData = parseAgreementJsonObject(agreement.data, 'data');
+        let currentState: unknown;
+        // A stateless template needs neither initialization nor persisted state.
+        if (apTemplate.isStateful()) {
+            const storedState = agreement.state;
+            currentState = storedState == null
+                ? (await processor.init(agreementData)).state
+                : parseAgreementJsonObject(storedState, 'state');
+        }
+        triggerResult = await processor.trigger(agreementData, request, currentState);
+    } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        throw new AgreementTriggerError(String(agreement.id), reason);
+    }
+
+    if (triggerResult.state !== undefined) {
+        await tx
+            .update(Agreement)
+            .set({ state: triggerResult.state })
+            .where(eq(Agreement.id, agreement.id));
+    }
+    return triggerResult;
+}
+
+/** Capture the selected database template and any shared model without loading the archive. */
+async function readKeyedTriggerTemplate(db: DbExecutor, agreement: AgreementRow) {
+    const template = await resolveTemplateRowForAgreement(db, agreement);
+    if (!templateNeedsSharedModel(template)) {
+        return template;
+    }
+    const { sharedModel, ...templateModel } = template.templateModel as { sharedModel: string };
+    const model = await resolveSharedModelDomainModel(db, sharedModel);
+    return { ...template, templateModel: { ...templateModel, model } };
+}
+
+const MAX_TEMPLATE_PREPARATION_ATTEMPTS = 3;
+
+async function triggerKeyedAgreement(
+    db: PolicyContext['db'],
+    agreementId: number,
+    { identity, snapshot }: ReturnType<typeof prepareTriggerReceipt>,
+) {
+    // Proposed supersession policy: a committed receipt remains recoverable
+    // after new execution is blocked. triggerAgreement authorizes both paths.
+    const replay = await replayTriggerReceipt(db, identity);
+    if (replay !== undefined) {
+        return replay;
+    }
+
+    let template: Awaited<ReturnType<typeof readKeyedTriggerTemplate>> | undefined;
+    for (let attempt = 0; attempt < MAX_TEMPLATE_PREPARATION_ATTEMPTS; attempt++) {
+        // The loader may retrieve external models. Prepare before opening a
+        // transaction. Keep any error until the locked receipt recheck, since
+        // another caller may have committed while preparation was in progress.
+        const prepared = await (async () => {
+            if (!template) {
+                const agreement = await readAgreementForRuntime(db, agreementId);
+                assertAgreementTriggerable(agreementId, agreement.agreementStatus);
+                template = await readKeyedTriggerTemplate(db, agreement);
+            }
+            const apTemplate = await templateFromDatabase(template);
+            const request = await validateTriggerRequest(apTemplate, agreementId, snapshot);
+            return { apTemplate, request };
+        })().catch((error: unknown) => ({ error }));
+
+        // READ COMMITTED lets the second receipt read see the previous lock
+        // holder's commit, including stateless triggers without a state write.
+        const outcome = await db.transaction(async (tx) => {
+            const agreement = await lockAgreementForTrigger(tx, agreementId);
+            const committed = await replayTriggerReceipt(tx, identity);
+            if (committed !== undefined) {
+                return { result: committed };
+            }
+
+            assertAgreementTriggerable(agreementId, agreement.agreementStatus);
+            const selectedTemplate = await readKeyedTriggerTemplate(tx, agreement);
+            if (!isDeepStrictEqual(template, selectedTemplate)) {
+                return { template: selectedTemplate };
+            }
+            if ('error' in prepared) {
+                throw prepared.error;
+            }
+            const result = await executeLockedTrigger(tx, agreement, prepared.apTemplate, prepared.request);
+            return { result: await recordTriggerReceipt(tx, identity, result) };
+        }, { isolationLevel: 'read committed' });
+
+        if ('result' in outcome) {
+            return outcome.result;
+        }
+        // A rebind or a newly preferred URI/model requires new preparation,
+        // with the previous transaction and its lock already released.
+        template = outcome.template;
+    }
+
+    throw new ServiceError('TRIGGER_TEMPLATE_CHANGED', 409,
+        'The agreement template changed during trigger preparation. Retry the operation.');
+}
+
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
@@ -644,18 +769,13 @@ export async function triggerAgreement(
 ): Promise<any> {
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
-    const operation = options.operationKey === undefined
-        ? undefined
-        : prepareTriggerReceipt(context.principal, agreementId, options.operationKey, requestBody);
-    const receipt = operation?.identity;
-
-    // Unkeyed callers keep their existing preflight before taking the row lock.
-    // Keyed callers can recover the stored result even when the template is unavailable.
-    const initial = receipt ? undefined : await resolveAgreementRuntime(context, agreementId);
-    if (initial) {
-        assertAgreementTriggerable(agreementId, initial.agreement.agreementStatus);
+    if (options.operationKey !== undefined) {
+        return triggerKeyedAgreement(db, agreementId,
+            prepareTriggerReceipt(context.principal, agreementId, options.operationKey, requestBody));
     }
-    const initialRequest = initial && await validateTriggerRequest(initial.apTemplate, agreementId, requestBody);
+    const initial = await resolveAgreementRuntime(context, agreementId);
+    assertAgreementTriggerable(agreementId, initial.agreement.agreementStatus);
+    const initialRequest = await validateTriggerRequest(initial.apTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
@@ -665,70 +785,24 @@ export async function triggerAgreement(
     // If a concurrent update changed the DRAFT agreement's template binding
     // before we acquired the lock, re-resolve and re-validate against the
     // locked row's template so we never execute stale logic against new data.
-    const execute = async (tx: DatabaseTransaction) => {
-        const lockedRows = await tx
-            .select()
-            .from(Agreement)
-            .where(eq(Agreement.id, agreementId))
-            .for('update')
-            .limit(1);
-        if (lockedRows.length === 0) {
-            throw new AgreementNotFoundError(String(agreementId));
-        }
-        const lockedAgreement = lockedRows[0];
-        if (receipt) {
-            const replay = await replayTriggerReceipt(tx, receipt);
-            if (replay !== undefined) {
-                return replay;
-            }
-        }
-
+    return db.transaction(async (tx) => {
+        const lockedAgreement = await lockAgreementForTrigger(tx, agreementId);
         assertAgreementTriggerable(agreementId, lockedAgreement.agreementStatus);
-        let apTemplate = initial?.apTemplate;
+        let apTemplate = initial.apTemplate;
         let triggerRequest = initialRequest;
 
         // Hashes take precedence over URIs. For URI-bound agreements, different
         // stored spellings can select different exact matches before URI fallback.
         if (
-            !initial ||
             lockedAgreement.templateHash !== initial.agreement.templateHash ||
             (!lockedAgreement.templateHash && lockedAgreement.template !== initial.agreement.template)
         ) {
             ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
-            triggerRequest = await validateTriggerRequest(apTemplate, agreementId, operation ? operation.snapshot : requestBody);
+            triggerRequest = await validateTriggerRequest(apTemplate, agreementId, requestBody);
         }
 
-        const processor = new TemplateArchiveProcessor(apTemplate);
-        let triggerResult;
-        try {
-            const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
-            let currentState: unknown;
-            // A stateless template needs neither initialization nor persisted state.
-            if (apTemplate.isStateful()) {
-                const storedState = lockedAgreement.state;
-                currentState = storedState == null
-                    ? (await processor.init(agreementData)).state
-                    : parseAgreementJsonObject(storedState, 'state');
-            }
-            triggerResult = await processor.trigger(agreementData, triggerRequest, currentState);
-        } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err);
-            throw new AgreementTriggerError(String(agreementId), reason);
-        }
-
-        if (triggerResult.state !== undefined) {
-            await tx
-                .update(Agreement)
-                .set({ state: triggerResult.state })
-                .where(eq(Agreement.id, agreementId));
-        }
-
-        return receipt ? recordTriggerReceipt(tx, receipt, triggerResult) : triggerResult;
-    };
-
-    // The receipt read must see the previous lock holder's commit, including
-    // successful stateless triggers that did not update the agreement row.
-    return receipt ? db.transaction(execute, { isolationLevel: 'read committed' }) : db.transaction(execute);
+        return executeLockedTrigger(tx, lockedAgreement, apTemplate, triggerRequest);
+    });
 }
 
 /**

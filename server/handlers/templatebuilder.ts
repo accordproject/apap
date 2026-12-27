@@ -145,7 +145,7 @@ export function assertInsideArchiveFolder(folder: 'model' | 'logic', entryPath: 
     }
 }
 
-async function resolveSharedModelDomainModel(
+export async function resolveSharedModelDomainModel(
     dbExecutor: DbExecutor,
     sharedModelRef: string,
 ): Promise<Record<string, any> | undefined> {

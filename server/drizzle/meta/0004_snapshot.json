@@ -1,5 +1,5 @@
 {
-  "id": "04f4c649-016f-40e3-a53e-0915b8bcb88a",
+  "id": "71500815-f521-4b9a-adf7-fcfbc8c49f0c",
   "prevId": "03530d4b-4fb7-4f4f-912d-81428c2a64e0",
   "version": "7",
   "dialect": "postgresql",
@@ -297,7 +297,7 @@
         },
         "result": {
           "name": "result",
-          "type": "jsonb",
+          "type": "json",
           "primaryKey": false,
           "notNull": true
         },
@@ -315,6 +315,33 @@
         }
       },
       "indexes": {
+        "trigger_execution_receipt_key_idx": {
+          "name": "trigger_execution_receipt_key_idx",
+          "columns": [
+            {
+              "expression": "agreement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "operation_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "trigger_execution_receipt_expiry_idx": {
           "name": "trigger_execution_receipt_expiry_idx",
           "columns": [
@@ -346,16 +373,7 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "TriggerExecutionReceipt_agreement_id_owner_key_operation_key_pk": {
-          "name": "TriggerExecutionReceipt_agreement_id_owner_key_operation_key_pk",
-          "columns": [
-            "agreement_id",
-            "owner_key",
-            "operation_key"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
