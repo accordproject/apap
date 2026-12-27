@@ -161,6 +161,7 @@ function createMockDb() {
         where: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         limit: jest.fn().mockReturnThis(),
+        for: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
         insert: jest.fn().mockReturnThis(),
         values: jest.fn().mockReturnThis(),
@@ -177,6 +178,7 @@ function createMockDb() {
         return Promise.resolve(this._returnValue).then(onFulfilled, onRejected);
     };
     mock._setReturn = (val: any[]) => { mock._returnValue = val; };
+    mock.transaction = jest.fn((cb: any) => cb(mock));
     return mock;
 }
 
@@ -657,11 +659,8 @@ describe('templateService', () => {
     });
 
     describe('updateTemplate', () => {
-        // updateTemplate now enforces assertTemplateContentImmutable itself
-        // (not just crud.ts's guardUpdate hook), so any caller that reaches
-        // this function directly -- not only PUT /templates/:id -- is
-        // protected. A real field change on an existing template must
-        // reject, matching the guard's own unit tests below.
+        // Delegates to updateTemplateByCondition, running inside a transaction
+        // with a row lock and enforcing assertTemplateContentImmutable.
         it('throws TemplateImmutableError when the update would change a field', async () => {
             const existingRow = toTemplateRow(lateDeliveryTemplate, 1);
             db._setReturn([existingRow]);
@@ -669,6 +668,8 @@ describe('templateService', () => {
             await expect(
                 updateTemplate(context(db), lateDeliveryTemplate.uri, { description: 'Updated' }),
             ).rejects.toThrow(TemplateImmutableError);
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(db.for).toHaveBeenCalledWith('update');
         });
 
         it('resolves as a no-op resend of the current values', async () => {
@@ -680,6 +681,8 @@ describe('templateService', () => {
                 description: existingRow.description,
             });
             expect(result).toEqual(existingRow);
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(db.for).toHaveBeenCalledWith('update');
         });
 
         it('throws TemplateNotFoundError when URI does not match', async () => {
@@ -688,15 +691,14 @@ describe('templateService', () => {
             await expect(
                 updateTemplate(context(db), 'resource:ghost', { description: 'nope' }),
             ).rejects.toThrow(TemplateNotFoundError);
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(db.for).toHaveBeenCalledWith('update');
         });
     });
 
     describe('deleteTemplate', () => {
-        // Same rationale as updateTemplate above: deleteTemplate now
-        // enforces assertTemplateNotInUse itself. Sequences two distinct
-        // `.limit()` results -- deleteTemplate's own pre-fetch, then
-        // assertTemplateNotInUse's cross-table check -- since the shared
-        // `_returnValue` mock can't tell those two selects apart.
+        // Delegates to deleteTemplateByCondition, running inside a transaction
+        // with a row lock and enforcing assertTemplateNotInUse.
         it('resolves when the template exists and is not referenced by any agreement', async () => {
             const row = toTemplateRow(lateDeliveryTemplate, 1);
             db.limit = jest.fn<any>()
@@ -705,6 +707,8 @@ describe('templateService', () => {
             db.returning = jest.fn<any>().mockResolvedValueOnce([row]);
 
             await expect(deleteTemplate(context(db), lateDeliveryTemplate.uri)).resolves.toBeUndefined();
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(db.for).toHaveBeenCalledWith('update');
         });
 
         it('throws TemplateInUseError when an agreement still resolves against it', async () => {
@@ -714,6 +718,8 @@ describe('templateService', () => {
                 .mockResolvedValueOnce([{ id: 42 }]);
 
             await expect(deleteTemplate(context(db), lateDeliveryTemplate.uri)).rejects.toThrow(TemplateInUseError);
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(db.for).toHaveBeenCalledWith('update');
         });
 
         it('throws TemplateNotFoundError when URI does not match', async () => {
@@ -722,6 +728,8 @@ describe('templateService', () => {
             await expect(deleteTemplate(context(db), 'resource:ghost')).rejects.toThrow(
                 TemplateNotFoundError,
             );
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(db.for).toHaveBeenCalledWith('update');
         });
     });
 
