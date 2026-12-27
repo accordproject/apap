@@ -3,12 +3,11 @@ import { InvalidPayloadError, ServiceError } from '../services/errors';
 import { isCharacterNotInRepertoire, isUniqueViolation } from '../db/errors';
 
 /**
- * Normalizes an unknown caught value into a safe, 
- * non-leaking error message string.
- * Never exposes raw stack traces or internal paths 
- * to the client.
+ * Returns the message of an unknown caught value. It can contain internal
+ * details, such as a failed SQL query with its parameters, so it is only sent
+ * to the client for 4xx errors.
  */
-function toSafeMessage(err: unknown): string {
+function toMessage(err: unknown): string {
     if (err instanceof Error) return err.message;
     if (typeof err === 'string') return err;
     return 'An unexpected error occurred';
@@ -45,7 +44,7 @@ export function globalErrorHandler(
         method: req.method,
         path: req.path,
         message: uniqueViolation ? 'Unique constraint violation'
-            : nulCharacter ? 'NUL character in a text value' : toSafeMessage(err),
+            : nulCharacter ? 'NUL character in a text value' : toMessage(err),
         // Only log stack in development
         ...(process.env.NODE_ENV === 'development' && !uniqueViolation && !nulCharacter && {
             stack: err instanceof Error ? err.stack : undefined
@@ -84,8 +83,9 @@ export function globalErrorHandler(
         ? rawStatus
         : 500;
 
+    // Anything else is unexpected: the details stay in the log above.
     res.status(statusCode).json({
-        error: toSafeMessage(err)
+        error: statusCode >= 400 && statusCode < 500 ? toMessage(err) : 'Internal server error'
     });
 }
 
