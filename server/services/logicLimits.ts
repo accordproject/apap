@@ -11,7 +11,8 @@ import { JavaScriptEvaluator } from '@accordproject/template-engine/lib/JavaScri
  * that method with one that uses a short-lived child process per evaluation. A
  * worker thread would not do: running out of memory in one ends the server too.
  *
- * This is NOT a complete sandbox: the code can still use the network.
+ * This is NOT a complete sandbox: the code can still use the network, and the
+ * memory limit covers JavaScript objects but not the contents of typed arrays.
  * Only let people you trust create templates.
  */
 
@@ -57,15 +58,24 @@ const enginePath = path.dirname(require.resolve('@accordproject/template-engine'
 const formulaModules = ['dayjs', 'jsonpath'].map((name) => require.resolve(name, { paths: [enginePath] }));
 const nodeModules = `${path.sep}node_modules${path.sep}`;
 
-const CHILD_ARGUMENTS = [
+export const CHILD_ARGUMENTS = [
     `--max-old-space-size=${MAX_HEAP_MB}`,
     // Blocks files, child processes and worker threads. Node 22.13 renamed the flag.
     process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission',
-    ...formulaModules.map((file) => `--allow-fs-read=${file.slice(0, file.indexOf(nodeModules) + nodeModules.length)}*`),
+    // A Set, because Node 22.12 and 22.13 abort when a path is given twice.
+    ...new Set(formulaModules.map((file) => `--allow-fs-read=${file.slice(0, file.indexOf(nodeModules) + nodeModules.length)}*`)),
     '--no-warnings',
     '--eval', CHILD_SOURCE,
     '--', ...formulaModules,
 ];
+
+const running = new Set<ReturnType<typeof spawn>>();
+
+/** Stops all running template code. A looping child would otherwise outlive the server. */
+export function stopTemplateCode(): void {
+    running.forEach((child) => child.kill('SIGKILL'));
+}
+process.on('exit', stopTemplateCode);
 
 function runInChild(request: any, timeoutMs: number): Promise<unknown> {
     return new Promise((resolve, reject) => {
@@ -75,7 +85,10 @@ function runInChild(request: any, timeoutMs: number): Promise<unknown> {
             stdio: ['ignore', 'ignore', 'ignore', 'ipc'], // so a loop can't fill the server's log
             serialization: 'advanced', // keeps Dates
         } as SpawnOptions);
+        running.add(child);
+        let finished = false;
         const finish = (settle: () => void) => {
+            finished = true;
             clearTimeout(timer);
             settle();
             child.kill('SIGKILL');
@@ -86,7 +99,12 @@ function runInChild(request: any, timeoutMs: number): Promise<unknown> {
 
         child.on('message', (reply: any) => (reply?.error === undefined ? finish(() => resolve(reply?.result)) : fail(String(reply.error))));
         child.on('error', (err) => fail(`Template code could not be run: ${err.message}`));
-        child.on('close', () => fail('Template code stopped before returning a result'));
+        child.on('close', (exitCode, signal) => {
+            running.delete(child);
+            if (finished) return;
+            console.error({ type: 'template_code_stopped', exitCode, signal });
+            fail('Template code stopped before returning a result');
+        });
         child.send({ templateLogic, functionName, code, argumentNames, arguments: request.arguments }, () => undefined);
     });
 }

@@ -1,6 +1,6 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import { JavaScriptEvaluator } from '@accordproject/template-engine/lib/JavaScriptEvaluator';
-import { evaluateWithLimits, parseLogicTimeout } from './logicLimits';
+import { CHILD_ARGUMENTS, evaluateWithLimits, parseLogicTimeout, stopTemplateCode } from './logicLimits';
 
 const logicRequest = (body: string, args: unknown[] = []): any => ({
     templateLogic: true,
@@ -55,6 +55,24 @@ describe('template code limits', () => {
     it('stops code that never answers', async () => {
         await expect(evaluateWithLimits(logicRequest('setInterval(() => {}, 1000); return new Promise(() => {});'), 300))
             .rejects.toThrow('time limit');
+    });
+
+    it('stops running code when the server exits, and logs how it ended', async () => {
+        const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const looping = evaluateWithLimits(logicRequest('while (true) {}'), 5000);
+            setTimeout(stopTemplateCode, 300);
+            await expect(looping).rejects.toThrow('stopped before returning');
+            expect(log).toHaveBeenCalledWith({ type: 'template_code_stopped', exitCode: null, signal: 'SIGKILL' });
+        } finally {
+            log.mockRestore();
+        }
+    });
+
+    // Node 22.12 and 22.13 abort on a repeated --allow-fs-read, and CI runs newer versions.
+    it('gives each option to the child process once', () => {
+        const options = CHILD_ARGUMENTS.slice(0, CHILD_ARGUMENTS.indexOf('--eval'));
+        expect(options).toEqual([...new Set(options)]);
     });
 
     it('stops code that uses too much memory', async () => {
