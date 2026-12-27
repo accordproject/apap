@@ -1701,6 +1701,12 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(written).not.toHaveProperty('state');
         });
 
+        // Note: existing.data is stored as JSON.stringify(...) here because
+        // real Concerto validation stringifies updates.data and pre-#583
+        // assertAgreementRecordMutable compares existing.data directly without
+        // parsing JSON strings. Keeping data equal avoids a pre-existing 409
+        // on field "data" so these tests prove the 409 is triggered by
+        // metadata: null / references: null specifically.
         it.each(['COMPLETED', 'SUPERSEDED'])(
             'rejects explicit null for populated frozen metadata on a %s agreement',
             async (agreementStatus) => {
@@ -1831,6 +1837,120 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(putDb.update).toHaveBeenCalled();
             expect(putDb.set.mock.calls[0][0]).toHaveProperty('state', null);
         });
+
+        it('rejects clearing the server-managed templateHash', async () => {
+            useRealAgreementSchema();
+            useRealConcertoValidation();
+            putDb.limit.mockResolvedValueOnce([{
+                id: 36,
+                ...baseAgreementPayload,
+                data: JSON.stringify(baseAgreementPayload.data),
+                templateHash: 'a'.repeat(64),
+            }]);
+            putDb.returning.mockResolvedValueOnce([{ id: 36, ...baseAgreementPayload }]);
+
+            const res = await request(putApp)
+                .put('/agreements/36')
+                .send({ ...baseAgreementPayload, templateHash: null });
+
+            expect(res.status).toBe(409);
+            expect(res.body.error.code).toBe('AGREEMENT_TEMPLATE_BINDING_IMMUTABLE');
+            expect(putDb.update).not.toHaveBeenCalled();
+        });
+
+        it('rejects clearing the server-managed templateHash while SIGNING', async () => {
+            useRealAgreementSchema();
+            useRealConcertoValidation();
+            putDb.limit.mockResolvedValueOnce([{
+                id: 37,
+                ...baseAgreementPayload,
+                agreementStatus: 'SIGNING',
+                data: JSON.stringify(baseAgreementPayload.data),
+                templateHash: 'a'.repeat(64),
+            }]);
+            putDb.returning.mockResolvedValueOnce([{ id: 37, ...baseAgreementPayload, agreementStatus: 'SIGNING' }]);
+
+            const res = await request(putApp)
+                .put('/agreements/37')
+                .send({ ...baseAgreementPayload, agreementStatus: 'SIGNING', templateHash: null });
+
+            expect(res.status).toBe(409);
+            expect(res.body.error.code).toBe('AGREEMENT_TEMPLATE_BINDING_IMMUTABLE');
+            expect(putDb.update).not.toHaveBeenCalled();
+        });
+
+        // Real Concerto rejects non-null templateHash with 400 as a non-protocol field,
+        // so these tests use the default passthrough concertoValidation mock to exercise
+        // the server-side guard directly.
+        it.each(['DRAFT', 'SIGNING'] as const)(
+            'rejects setting the server-managed templateHash on an unbound %s agreement',
+            async (agreementStatus) => {
+                useRealAgreementSchema();
+                putDb.limit.mockResolvedValueOnce([{
+                    id: 38,
+                    ...baseAgreementPayload,
+                    agreementStatus,
+                    data: baseAgreementPayload.data,
+                    templateHash: null as string | null,
+                }]);
+
+                const res = await request(putApp)
+                    .put('/agreements/38')
+                    .send({ ...baseAgreementPayload, agreementStatus, templateHash: 'a'.repeat(64) });
+
+                expect(res.status).toBe(409);
+                expect(res.body.error.code).toBe('AGREEMENT_TEMPLATE_BINDING_IMMUTABLE');
+                expect(putDb.update).not.toHaveBeenCalled();
+            },
+        );
+
+        it.each(['DRAFT', 'SIGNING'] as const)(
+            'allows echoing templateHash: null when already null on a %s agreement',
+            async (agreementStatus) => {
+                useRealAgreementSchema();
+                useRealConcertoValidation();
+                const existing = {
+                    id: 39,
+                    ...baseAgreementPayload,
+                    agreementStatus,
+                    data: JSON.stringify(baseAgreementPayload.data),
+                    templateHash: null as string | null,
+                };
+                putDb.limit.mockResolvedValueOnce([existing]);
+                putDb.returning.mockResolvedValueOnce([existing]);
+
+                const res = await request(putApp)
+                    .put('/agreements/39')
+                    .send({ ...baseAgreementPayload, agreementStatus, templateHash: null });
+
+                expect(res.status).toBe(200);
+                expect(putDb.update).toHaveBeenCalled();
+            },
+        );
+
+        it.each(['DRAFT', 'SIGNING'] as const)(
+            'allows echoing an unchanged templateHash on a %s agreement',
+            async (agreementStatus) => {
+                useRealAgreementSchema();
+                const hash = 'a'.repeat(64);
+                const existing = {
+                    id: 40,
+                    ...baseAgreementPayload,
+                    agreementStatus,
+                    data: baseAgreementPayload.data,
+                    templateHash: hash,
+                };
+                putDb.limit.mockResolvedValueOnce([existing]);
+                putDb.returning.mockResolvedValueOnce([existing]);
+
+                const res = await request(putApp)
+                    .put('/agreements/40')
+                    .send({ ...baseAgreementPayload, agreementStatus, templateHash: hash });
+
+                expect(res.status).toBe(200);
+                expect(putDb.update).toHaveBeenCalled();
+            },
+        );
     });
 
     describe('DELETE /:id - agreement deletion immutability', () => {

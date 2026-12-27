@@ -123,6 +123,8 @@ function deepEqual(a: unknown, b: unknown): boolean {
  * - While SIGNING, rejects a request that would change `data` alone; every
  *   other field (signatures arriving, parties, etc.) stays mutable, since
  *   that's the whole point of the SIGNING status.
+ * - `templateHash` is server-managed and cannot be set or cleared via PUT in
+ *   any lifecycle status.
  * - An agreement with a cached template (`templateHash` set) cannot change its
  *   decoded template identifier through PUT in any lifecycle status, including
  *   DRAFT.
@@ -171,6 +173,15 @@ export function assertAgreementRecordMutable(existing: AgreementRow, updates: Re
         !deepEqual(existing.data, updates.data)
     ) {
         throw new AgreementRecordImmutableError(existing.id, status, 'data');
+    }
+
+    // templateHash is server-managed: a PUT must not set or clear it.
+    if (
+        'templateHash' in updates &&
+        updates.templateHash !== undefined &&
+        (updates.templateHash ?? null) !== (existing.templateHash ?? null)
+    ) {
+        throw new AgreementTemplateBindingImmutableError(existing.id);
     }
 
     // Runtime resolves cached agreements by hash. PUT cannot rebind that hash.
