@@ -6,7 +6,7 @@ export default defineRailway(() => {
   const postgresVolume = volume("postgres-volume", { alerts: { usage: { "100": {}, "80": {}, "95": {} } }, allowOnlineResize: true, region: "sfo", sizeMB: 500 });
   const apap = service("apap", {
     source: github("accordproject/apap", { branch: "main", checkSuites: false }),
-    build: { buildCommand: "cd server && npm ci && npm run build", buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["/server/**"] },
+    build: { buildCommand: "cd server && npm ci --include=dev && npm run build", buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["/server/**"] },
     start: "cd server && npm start",
     healthcheck: "/health",
     preDeploy: "sh -c 'cd server && npm run db:migrateprod'",
