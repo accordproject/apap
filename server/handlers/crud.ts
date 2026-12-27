@@ -175,11 +175,16 @@ function defaultWhereClause<T extends PgTable<any>>(
 					continue;
 				}
 
+				const operandRaw = opMatch[2];
+				if ((operator === '!=' || operator === '<>') && operandRaw.trim() === 'null') {
+					conditions.push(sql`${column} IS NOT NULL`);
+					continue;
+				}
+
 				if (isJsonOrArrayColumn(col)) {
 					throw new InvalidQueryParameterError(key, 'null');
 				}
 
-				const operandRaw = opMatch[2];
 				if (isEnumColumn(col)) {
 					if (operator !== '!=' && operator !== '<>') {
 						throw new InvalidQueryParameterError(key, `one of: ${col.enumValues.join(', ')}`);

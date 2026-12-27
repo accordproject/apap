@@ -1144,6 +1144,27 @@ describe('SQL injection prevention in defaultWhereClause', () => {
         });
 
         it.each([
+            ['/templates', 'author=!=null', '"author" IS NOT NULL'],
+            ['/templates', 'author=%3C%3Enull', '"author" IS NOT NULL'],
+            ['/templates', 'author=!=%20null', '"author" IS NOT NULL'],
+            ['/agreements', 'id=!=null', '"id" IS NOT NULL'],
+            ['/agreements', 'id=%3C%3Enull', '"id" IS NOT NULL'],
+            ['/agreements', 'agreementStatus=!=null', '"agreement_status" IS NOT NULL'],
+            ['/agreements', 'agreementStatus=%3C%3Enull', '"agreement_status" IS NOT NULL'],
+            ['/agreements', 'data=!=null', '"data" IS NOT NULL'],
+            ['/agreements', 'data=%3C%3Enull', '"data" IS NOT NULL'],
+            ['/templates', 'keywords=!=null', '"keywords" IS NOT NULL'],
+            ['/templates', 'keywords=%3C%3Enull', '"keywords" IS NOT NULL'],
+        ])('emits IS NOT NULL with no bound params for GET %s?%s', async (path, query, expectedSql) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual([]);
+        });
+
+        it.each([
             ['version=%3E%3D1', '"version" >= $1', ['1']],
             ['version=%3C2.0', '"version" < $1', ['2.0']],
             ['author=!=true', '"author" != $1', ['true']],
