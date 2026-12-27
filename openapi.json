@@ -5710,8 +5710,15 @@
           "required": true
         },
         "responses": {
-          "201": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.SharedModel"
+                }
+              }
+            },
+            "description": "Successful response - returns the created entity."
           }
         },
         "operationId": "createSharedmodel",
@@ -5758,8 +5765,15 @@
           "required": true
         },
         "responses": {
-          "202": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.SharedModel"
+                }
+              }
+            },
+            "description": "Successful response - returns the updated entity."
           }
         },
         "operationId": "replaceSharedmodel",
@@ -5771,8 +5785,26 @@
       },
       "delete": {
         "responses": {
-          "204": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "deleted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            },
+            "description": "Successful response - the entity was deleted."
           }
         },
         "operationId": "deleteSharedmodel",
@@ -5857,8 +5889,15 @@
           "required": true
         },
         "responses": {
-          "201": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Template"
+                }
+              }
+            },
+            "description": "Successful response - returns the created entity."
           }
         },
         "operationId": "createTemplate",
@@ -5905,8 +5944,15 @@
           "required": true
         },
         "responses": {
-          "202": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Template"
+                }
+              }
+            },
+            "description": "Successful response - returns the updated entity."
           }
         },
         "operationId": "replaceTemplate",
@@ -5918,8 +5964,26 @@
       },
       "delete": {
         "responses": {
-          "204": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "deleted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            },
+            "description": "Successful response - the entity was deleted."
           }
         },
         "operationId": "deleteTemplate",
@@ -6052,8 +6116,15 @@
           "required": true
         },
         "responses": {
-          "202": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Agreement"
+                }
+              }
+            },
+            "description": "Successful response - returns the updated entity."
           }
         },
         "operationId": "replaceAgreement",
@@ -6065,8 +6136,26 @@
       },
       "delete": {
         "responses": {
-          "204": {
-            "description": "Successful response."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "deleted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            },
+            "description": "Successful response - the entity was deleted."
           }
         },
         "operationId": "deleteAgreement",

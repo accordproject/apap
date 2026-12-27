@@ -133,3 +133,28 @@ test('writes the same openapi.json whatever order the generator emitted the sche
         ...protocol, ...metamodel, ...commonmark, ...party
     ]);
 });
+
+test('the checked-in openapi.json describes the write responses the server sends', () => {
+    const { paths } = JSON.parse(fs.readFileSync(path.join(__dirname, 'openapi.json'), 'utf8'));
+    const types = { '/templates': 'Template', '/sharedmodels': 'SharedModel', '/agreements': 'Agreement' };
+    const success = (operation) => Object.keys(operation.responses).filter((status) => status.startsWith('2'));
+    const schema = (operation) => operation.responses['200'].content['application/json'].schema;
+
+    for (const [collection, type] of Object.entries(types)) {
+        const entity = { $ref: `#/components/schemas/org.accordproject.protocol@1.0.0.${type}` };
+        const { put, delete: remove } = paths[`${collection}/{uri}`];
+
+        assert.deepEqual(success(put), ['200'], `PUT ${collection}/{uri}`);
+        assert.deepEqual(schema(put), entity);
+        assert.deepEqual(success(remove), ['200'], `DELETE ${collection}/{uri}`);
+        assert.deepEqual(schema(remove).properties, { status: { type: 'string', enum: ['deleted'] } });
+    }
+
+    for (const collection of ['/templates', '/sharedmodels']) {
+        const { post } = paths[collection];
+        assert.deepEqual(success(post), ['200'], `POST ${collection}`);
+        assert.deepEqual(schema(post), {
+            $ref: `#/components/schemas/org.accordproject.protocol@1.0.0.${types[collection]}`
+        });
+    }
+});

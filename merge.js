@@ -5,6 +5,7 @@
  */
 const { applyCollectionSchemas } = require('./collection-schemas');
 const { orderSchemas } = require('./schema-order');
+const { applyWriteResponses } = require('./write-responses');
 const fs = require('fs');
 
 const base = fs.readFileSync('./output/openapi.json', 'utf8');
@@ -36,6 +37,7 @@ merged.info.title = 'Accord Protocol';
 merged.info.description = 'API for document generation and agreement automation';
 
 applyCollectionSchemas(merged);
+applyWriteResponses(merged);
 
 if (merged.components?.schemas) {
     orderSchemas(merged, fs.readFileSync('./model/protocol.cto', 'utf8'));

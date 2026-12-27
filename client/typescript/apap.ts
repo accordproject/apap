@@ -1819,12 +1819,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful response. */
-            201: {
+            /** @description Successful response - returns the created entity. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.SharedModel"];
+                };
             };
         };
     };
@@ -1868,12 +1870,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful response. */
-            202: {
+            /** @description Successful response - returns the updated entity. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.SharedModel"];
+                };
             };
         };
     };
@@ -1889,12 +1893,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful response. */
-            204: {
+            /** @description Successful response - the entity was deleted. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "deleted";
+                    };
+                };
             };
         };
     };
@@ -1938,12 +1947,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful response. */
-            201: {
+            /** @description Successful response - returns the created entity. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Template"];
+                };
             };
         };
     };
@@ -1987,12 +1998,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful response. */
-            202: {
+            /** @description Successful response - returns the updated entity. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Template"];
+                };
             };
         };
     };
@@ -2008,12 +2021,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful response. */
-            204: {
+            /** @description Successful response - the entity was deleted. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "deleted";
+                    };
+                };
             };
         };
     };
@@ -2106,12 +2124,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful response. */
-            202: {
+            /** @description Successful response - returns the updated entity. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Agreement"];
+                };
             };
         };
     };
@@ -2127,12 +2147,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful response. */
-            204: {
+            /** @description Successful response - the entity was deleted. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "deleted";
+                    };
+                };
             };
         };
     };
