@@ -46,10 +46,11 @@ rejects any adapter's unauthenticated principal with HTTP 401 when
 `NODE_ENV=production`. The second lock holds even if a custom adapter returns
 one.
 
-Existing unauthenticated REST and MCP callers receive a compatibility-only
-`DevelopmentPrincipal`, which preserves their current behavior. Replacing
-those compatibility principals with results from this same adapter instance is
-the intended follow-up for unified protocol authentication.
+Existing unauthenticated REST callers receive a compatibility-only
+`DevelopmentPrincipal`, which preserves their current behavior. `/a2a` and `/mcp`
+both share the configured `AuthAdapter` instance. Replacing the remaining REST
+compatibility principals with results from this same adapter instance is the
+intended follow-up for unified protocol authentication.
 
 The reference database does not currently implement organization row-level
 security. Carrying `orgId` through the service boundary is an extension seam,
@@ -81,15 +82,15 @@ custom adapter should therefore implement both verification and
 `describeScheme()` from the same configuration source.
 
 The application creates the selected adapter once and passes that instance to
-the A2A components. Future REST/MCP guards should reuse it rather than resolve
-separate instances with potentially divergent configuration or caches.
+both the `/a2a` and `/mcp` transports. Future REST guards should reuse it rather
+than resolve separate instances with potentially divergent configuration or caches.
 
 ## Surface asymmetry
 
-This change only secures the new `/a2a` endpoint. Existing REST and MCP auth
-remains unchanged. Wiring the same adapter into those routes is intentionally a
+`/a2a` and `/mcp` are both secured by the shared `AuthAdapter`. Existing REST auth
+remains unchanged. Wiring the same adapter into REST routes is intentionally a
 separate, potentially breaking deployment step because current unauthenticated
-clients would begin receiving authentication failures.
+REST clients would begin receiving authentication failures.
 
 The generic REST CRUD get/create/update/delete handlers still access
 `res.locals.db` directly. Before PR 2 enables a shared auth guard, those paths

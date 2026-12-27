@@ -1092,6 +1092,23 @@ npx @modelcontextprotocol/inspector
 3. Enter `http://localhost:9000/mcp` (adjust the port if your RI uses another one).
 4. Click **Connect** to browse the available resources and tools.
 
+### Authentication & Scopes
+
+`/mcp` shares the server's `AUTH_ADAPTER` configuration with `/a2a` (see
+`server/docs/auth.md`). When `AUTH_ADAPTER=hs256` (or another authenticated
+adapter) is enabled, send an `Authorization: Bearer <token>` header using the
+same `A2A_JWT_*` settings (`A2A_JWT_SECRET`, `A2A_JWT_ISSUER`,
+`A2A_JWT_AUDIENCE`). Active MCP sessions are bound to the `(orgId, sub)`
+principal tuple and evaluate each request against that request's scopes:
+
+- `apap:templates:read`: `apap://templates`, `apap://templates{?limit,offset}`,
+  `apap://templates/{templateId}`, and `getTemplate`
+- `apap:agreements:read`: `apap://agreements`, `apap://agreements{?limit,offset}`,
+  `apap://agreements/{agreementId}`, `getAgreement`, and `convert-agreement-to-format`
+- `apap:trigger:invoke`: `trigger-agreement`
+- `resources/list` requires **both** `apap:templates:read` and `apap:agreements:read`
+  (a token with only one of those scopes receives an authorization error for the list).
+
 Paged template and agreement reads use resource URIs such as
 `apap://templates?limit=100&offset=0`. When the response has
 `_meta.hasMore: true` read the next page with `_meta.nextOffset` as the new

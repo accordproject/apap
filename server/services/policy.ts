@@ -85,8 +85,8 @@ export function createPolicyContext(db: Database, principal: Principal): PolicyC
 }
 
 /**
- * Compatibility context for the pre-existing unauthenticated REST and MCP
- * surfaces. PR 2 replaces this principal with the AuthAdapter result.
+ * Compatibility context for pre-existing unauthenticated REST surfaces (and
+ * direct unit-test callers that do not pass an authenticated principal).
  */
 export function createLegacyPolicyContext(db: Database): PolicyContext {
     return createPolicyContext(db, new DevelopmentPrincipal());

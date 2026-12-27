@@ -383,12 +383,6 @@ async function listResourcesForDiscovery(context: PolicyContext, cursor: string 
     });
 }
 
-/**
- * @return A fully configured MCP server instance with the current resources,
- * tools, and transport-facing capabilities registered.
- * @details Creates a new MCP server and registers the template and agreement
- * resources, resource templates, and tool handlers currently exposed by APAP.
- */
 interface AsyncLocalStorageLike<T> {
     run<R>(store: T, callback: () => R): R;
     getStore(): T | undefined;
@@ -400,11 +394,17 @@ const { AsyncLocalStorage } = require('async_hooks') as {
 
 const mcpRequestContextStorage = new AsyncLocalStorage<PolicyContext>();
 
-export const getServer = (context: PolicyContext) => {
+/**
+ * @return A fully configured MCP server instance with the current resources,
+ * tools, and transport-facing capabilities registered.
+ * @details Creates a new MCP server and registers the template and agreement
+ * resources, resource templates, and tool handlers currently exposed by APAP.
+ */
+export const getServer = (initialContext: PolicyContext) => {
     // Prefer the per-HTTP-request PolicyContext when running inside router.all('/mcp')
     // so an existing session never reuses stale initialization scopes after token
-    // claims change; direct callers (e.g. InMemoryTransport tests) fall back to `context`.
-    const currentContext = () => mcpRequestContextStorage.getStore() ?? context;
+    // claims change; direct callers (e.g. InMemoryTransport tests) fall back to `initialContext`.
+    const currentContext = () => mcpRequestContextStorage.getStore() ?? initialContext;
     const server = new McpServer({
         name: 'apap-mcp-server',
         version: '1.0.0',
@@ -900,13 +900,13 @@ export function createMcpRouter(options: McpRouterOptions = {}): express.Router 
             return;
         }
 
-        const authenticatedPrincipal = (req as AuthenticatedA2ARequest).mcpPrincipal;
-        const context = authenticatedPrincipal
-            ? createPolicyContext(res.locals.db, authenticatedPrincipal)
-            : (res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db));
-        const currentPrincipal = context.principal;
-
         try {
+            const authenticatedPrincipal = (req as AuthenticatedA2ARequest).mcpPrincipal;
+            const context = authenticatedPrincipal
+                ? createPolicyContext(res.locals.db, authenticatedPrincipal)
+                : (res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db));
+            const currentPrincipal = context.principal;
+
             // Check for existing session ID
             const sessionId = req.headers['mcp-session-id'] as string | undefined;
             let transport: NodeStreamableHTTPServerTransport;

@@ -42,8 +42,9 @@ async function signJwt(claims: {
 function createTestDb(templateRow?: Record<string, unknown>) {
     const rows = templateRow ? [templateRow] : [];
     const limitMock = jest.fn<any>().mockResolvedValue(rows);
-    const whereMock = jest.fn<any>().mockReturnValue({ limit: limitMock });
-    const fromMock = jest.fn<any>().mockReturnValue({ where: whereMock, limit: limitMock });
+    const orderByMock = jest.fn<any>().mockReturnValue({ limit: limitMock });
+    const whereMock = jest.fn<any>().mockReturnValue({ limit: limitMock, orderBy: orderByMock });
+    const fromMock = jest.fn<any>().mockReturnValue({ where: whereMock, limit: limitMock, orderBy: orderByMock });
     const selectMock = jest.fn<any>().mockReturnValue({ from: fromMock });
     return { select: selectMock } as any;
 }
@@ -442,5 +443,56 @@ describe('MCP Auth & Session Binding', () => {
             });
         expect(reducedCall.status).toBe(200);
         expect(reducedCall.text).toContain('INSUFFICIENT_SCOPE');
+    });
+
+    test.each([
+        ['apap://templates resource', { method: 'resources/read', params: { uri: 'apap://templates' } }, []],
+        ['apap://templates{?limit,offset} resource', { method: 'resources/read', params: { uri: 'apap://templates?limit=1&offset=0' } }, []],
+        ['apap://templates/{templateId} resource', { method: 'resources/read', params: { uri: 'apap://templates/1' } }, []],
+        ['apap://agreements resource', { method: 'resources/read', params: { uri: 'apap://agreements' } }, []],
+        ['apap://agreements{?limit,offset} resource', { method: 'resources/read', params: { uri: 'apap://agreements?limit=1&offset=0' } }, []],
+        ['apap://agreements/{agreementId} resource', { method: 'resources/read', params: { uri: 'apap://agreements/1' } }, []],
+        ['resources/list (missing agreements:read)', { method: 'resources/list', params: {} }, ['apap:templates:read']],
+        ['resources/list (missing templates:read)', { method: 'resources/list', params: {} }, ['apap:agreements:read']],
+        ['getTemplate tool', { method: 'tools/call', params: { name: 'getTemplate', arguments: { templateId: '1' } } }, []],
+        ['getAgreement tool', { method: 'tools/call', params: { name: 'getAgreement', arguments: { agreementId: '1' } } }, []],
+        ['convert-agreement-to-format tool', { method: 'tools/call', params: { name: 'convert-agreement-to-format', arguments: { agreementId: '1', format: 'markdown' } } }, []],
+        ['trigger-agreement tool', { method: 'tools/call', params: { name: 'trigger-agreement', arguments: { agreementId: '1', payload: { $class: 'org.example.Req' } } } }, []],
+    ])('rejects reduced-scope request on existing session for %s', async (_label, rpcRequest, reducedScopes) => {
+        const adapter = new JwtAdapter({
+            secret: TEST_SECRET,
+            issuer: TEST_ISSUER,
+            audience: TEST_AUDIENCE,
+        });
+        const app = createTestApp({ adapter, rejectUnauthenticated: true });
+
+        const broadToken = await signJwt({
+            sub: 'all-sites-agent',
+            orgId: 'org-1',
+            scopes: ['apap:templates:read', 'apap:agreements:read', 'apap:trigger:invoke'],
+        });
+        const reducedToken = await signJwt({
+            sub: 'all-sites-agent',
+            orgId: 'org-1',
+            scopes: reducedScopes,
+        });
+
+        const initRes = await request(app)
+            .post('/mcp')
+            .set('Authorization', `Bearer ${broadToken}`)
+            .set('Accept', 'application/json, text/event-stream')
+            .send(INITIALIZE_BODY);
+        expect(initRes.status).toBe(200);
+        const sessionId = initRes.headers['mcp-session-id'];
+
+        const res = await request(app)
+            .post('/mcp')
+            .set('Authorization', `Bearer ${reducedToken}`)
+            .set('Accept', 'application/json, text/event-stream')
+            .set('mcp-session-id', sessionId)
+            .send({ jsonrpc: '2.0', id: 2, ...rpcRequest });
+
+        expect(res.status).toBe(200);
+        expect(res.text).toContain('INSUFFICIENT_SCOPE');
     });
 });
