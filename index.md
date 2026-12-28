@@ -8442,6 +8442,388 @@ Deletes an existing `template`.
 This operation does not require authentication
 </aside>
 
+## listAgreementsUsingTemplate
+
+<a id="opIdlistAgreementsUsingTemplate"></a>
+
+> Code samples
+
+```shell
+# You can also use wget
+curl -X GET /templates/{templateId}/agreements \
+  -H 'Accept: application/json'
+
+```
+
+```http
+GET /templates/{templateId}/agreements HTTP/1.1
+
+Accept: application/json
+
+```
+
+```javascript
+
+const headers = {
+  'Accept':'application/json'
+};
+
+fetch('/templates/{templateId}/agreements',
+{
+  method: 'GET',
+
+  headers: headers
+})
+.then(function(res) {
+    return res.json();
+}).then(function(body) {
+    console.log(body);
+});
+
+```
+
+```ruby
+require 'rest-client'
+require 'json'
+
+headers = {
+  'Accept' => 'application/json'
+}
+
+result = RestClient.get '/templates/{templateId}/agreements',
+  params: {
+  }, headers: headers
+
+p JSON.parse(result)
+
+```
+
+```python
+import requests
+headers = {
+  'Accept': 'application/json'
+}
+
+r = requests.get('/templates/{templateId}/agreements', headers = headers)
+
+print(r.json())
+
+```
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+$headers = array(
+    'Accept' => 'application/json',
+);
+
+$client = new \GuzzleHttp\Client();
+
+// Define array of request body.
+$request_body = array();
+
+try {
+    $response = $client->request('GET','/templates/{templateId}/agreements', array(
+        'headers' => $headers,
+        'json' => $request_body,
+       )
+    );
+    print_r($response->getBody()->getContents());
+ }
+ catch (\GuzzleHttp\Exception\BadResponseException $e) {
+    // handle exception or api errors.
+    print_r($e->getMessage());
+ }
+
+ // ...
+
+```
+
+```java
+URL obj = new URL("/templates/{templateId}/agreements");
+HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+con.setRequestMethod("GET");
+int responseCode = con.getResponseCode();
+BufferedReader in = new BufferedReader(
+    new InputStreamReader(con.getInputStream()));
+String inputLine;
+StringBuffer response = new StringBuffer();
+while ((inputLine = in.readLine()) != null) {
+    response.append(inputLine);
+}
+in.close();
+System.out.println(response.toString());
+
+```
+
+```go
+package main
+
+import (
+       "bytes"
+       "net/http"
+)
+
+func main() {
+
+    headers := map[string][]string{
+        "Accept": []string{"application/json"},
+    }
+
+    data := bytes.NewBuffer([]byte{jsonReq})
+    req, err := http.NewRequest("GET", "/templates/{templateId}/agreements", data)
+    req.Header = headers
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    // ...
+}
+
+```
+
+`GET /templates/{templateId}/agreements`
+
+*List agreements using a template*
+
+Returns agreements whose effective template binding resolves to this template. Cached hashes take precedence over URI relationships. This is a read-only inventory for upgrade planning.
+
+<h3 id="listagreementsusingtemplate-parameters">Parameters</h3>
+
+|Name|In|Type|Required|Description|
+|---|---|---|---|---|
+|templateId|path|string|true|Template row ID or percent-encoded template URI.|
+|agreementStatus|query|string|false|Restrict results to this agreement status.|
+|page|query|integer|false|none|
+|limit|query|integer|false|none|
+
+#### Enumerated Values
+
+|Parameter|Value|
+|---|---|
+|agreementStatus|DRAFT|
+|agreementStatus|SIGNING|
+|agreementStatus|COMPLETED|
+|agreementStatus|SUPERSEDED|
+
+> Example responses
+
+> 200 Response
+
+```json
+{
+  "items": [
+    {
+      "$class": "org.accordproject.protocol@1.0.0.Agreement",
+      "uri": "string",
+      "data": "string",
+      "template": "string",
+      "state": "string",
+      "agreementStatus": "DRAFT",
+      "agreementParties": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
+          "name": "string",
+          "signatory": true,
+          "role": "string",
+          "email": "string",
+          "phone": "string",
+          "company": "string",
+          "network": "string",
+          "address": {
+            "$class": "org.accordproject.protocol@1.0.0.Address",
+            "streetRoad": [
+              "string"
+            ],
+            "suburbTownCity": "string",
+            "stateTerritoryRegion": "string",
+            "postalCode": "string",
+            "country": "string"
+          },
+          "partyId": "string"
+        }
+      ],
+      "signatures": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.Signature",
+          "signatory": {
+            "$class": "org.accordproject.protocol@1.0.0.AgreementParty",
+            "name": "string",
+            "signatory": true,
+            "role": "string",
+            "email": "string",
+            "phone": "string",
+            "company": "string",
+            "network": "string",
+            "address": {
+              "$class": "org.accordproject.protocol@1.0.0.Address",
+              "streetRoad": [
+                "string"
+              ],
+              "suburbTownCity": "string",
+              "stateTerritoryRegion": "string",
+              "postalCode": "string",
+              "country": "string"
+            },
+            "partyId": "string"
+          },
+          "signedAt": "2019-08-24T14:15:22Z",
+          "metadata": {
+            "$class": "org.accordproject.protocol@1.0.0.Metadata",
+            "values": [
+              {
+                "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+                "key": "string",
+                "value": "string"
+              }
+            ]
+          },
+          "signatureImage": [
+            {
+              "$class": "org.accordproject.protocol@1.0.0.Blob",
+              "base64": "string",
+              "mimeType": "string"
+            }
+          ]
+        }
+      ],
+      "historyEntries": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.HistoryEntry",
+          "agreementStatus": "DRAFT",
+          "data": "string",
+          "metadata": {
+            "$class": "org.accordproject.protocol@1.0.0.Metadata",
+            "values": [
+              {
+                "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+                "key": "string",
+                "value": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "$class": "org.accordproject.protocol@1.0.0.Blob",
+          "base64": "string",
+          "mimeType": "string"
+        }
+      ],
+      "references": [
+        "string"
+      ],
+      "metadata": {
+        "$class": "org.accordproject.protocol@1.0.0.Metadata",
+        "values": [
+          {
+            "$class": "org.accordproject.protocol@1.0.0.KeyValue",
+            "key": "string",
+            "value": "string"
+          }
+        ]
+      }
+    }
+  ],
+  "total": 0,
+  "page": 0,
+  "limit": 0,
+  "totalPages": 0
+}
+```
+
+<h3 id="listagreementsusingtemplate-responses">Responses</h3>
+
+|Status|Meaning|Description|Schema|
+|---|---|---|---|
+|200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Paginated agreements in ascending agreement ID order. An unused template returns an empty page.|Inline|
+|400|[Bad Request](https://tools.ietf.org/html/rfc7231#section-6.5.1)|Invalid template identifier or agreement status.|None|
+|403|[Forbidden](https://tools.ietf.org/html/rfc7231#section-6.5.3)|The caller lacks access to the template or agreement collection.|None|
+|404|[Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)|The template does not exist.|None|
+
+<h3 id="listagreementsusingtemplate-responseschema">Response Schema</h3>
+
+Status Code **200**
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» items|[[org.accordproject.protocol@1.0.0.Agreement](#schemaorg.accordproject.protocol@1.0.0.agreement)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Agreement]|
+|»» Agreement|[org.accordproject.protocol@1.0.0.Agreement](#schemaorg.accordproject.protocol@1.0.0.agreement)|false|none|An instance of org.accordproject.protocol@1.0.0.Agreement|
+|»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Agreement|
+|»»» uri|string|true|none|The instance identifier for this type|
+|»»» data|string|true|none|none|
+|»»» template|string|true|none|The identifier of an instance of org.accordproject.protocol@1.0.0.Template|
+|»»» state|string|false|none|none|
+|»»» agreementStatus|any|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
+|»»» agreementParties|[[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)]|false|none|[An instance of org.accordproject.protocol@1.0.0.AgreementParty]|
+|»»»» AgreementParty|[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)|false|none|An instance of org.accordproject.protocol@1.0.0.AgreementParty|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.AgreementParty|
+|»»»»» name|string|true|none|none|
+|»»»»» signatory|boolean|true|none|none|
+|»»»»» role|string|false|none|none|
+|»»»»» email|string|false|none|none|
+|»»»»» phone|string|false|none|none|
+|»»»»» company|string|false|none|none|
+|»»»»» network|string|false|none|none|
+|»»»»» address|[org.accordproject.protocol@1.0.0.Address](#schemaorg.accordproject.protocol@1.0.0.address)|false|none|An instance of org.accordproject.protocol@1.0.0.Address|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Address|
+|»»»»»» streetRoad|[string]|true|none|none|
+|»»»»»» suburbTownCity|string|false|none|none|
+|»»»»»» stateTerritoryRegion|string|false|none|none|
+|»»»»»» postalCode|string|false|none|none|
+|»»»»»» country|string|false|none|none|
+|»»»»» partyId|string|true|none|The instance identifier for this type|
+|»»» signatures|[[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Signature]|
+|»»»» Signature|[org.accordproject.protocol@1.0.0.Signature](#schemaorg.accordproject.protocol@1.0.0.signature)|false|none|An instance of org.accordproject.protocol@1.0.0.Signature|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Signature|
+|»»»»» signatory|[org.accordproject.protocol@1.0.0.AgreementParty](#schemaorg.accordproject.protocol@1.0.0.agreementparty)|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementParty|
+|»»»»» signedAt|string(date-time)|false|none|none|
+|»»»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|true|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
+|»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Metadata|
+|»»»»»» values|[[org.accordproject.protocol@1.0.0.KeyValue](#schemaorg.accordproject.protocol@1.0.0.keyvalue)]|true|none|[An instance of org.accordproject.protocol@1.0.0.KeyValue]|
+|»»»»»»» KeyValue|[org.accordproject.protocol@1.0.0.KeyValue](#schemaorg.accordproject.protocol@1.0.0.keyvalue)|false|none|An instance of org.accordproject.protocol@1.0.0.KeyValue|
+|»»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.KeyValue|
+|»»»»»»»» key|string|true|none|none|
+|»»»»»»»» value|string|true|none|none|
+|»»»»» signatureImage|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]|true|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
+|»»»»»» Blob|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
+|»»»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.Blob|
+|»»»»»»» base64|string|true|none|none|
+|»»»»»»» mimeType|string|true|none|none|
+|»»» historyEntries|[[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)]|false|none|[An instance of org.accordproject.protocol@1.0.0.HistoryEntry]|
+|»»»» HistoryEntry|[org.accordproject.protocol@1.0.0.HistoryEntry](#schemaorg.accordproject.protocol@1.0.0.historyentry)|false|none|An instance of org.accordproject.protocol@1.0.0.HistoryEntry|
+|»»»»» $class|string|true|none|The class identifier for org.accordproject.protocol@1.0.0.HistoryEntry|
+|»»»»» agreementStatus|any|true|none|An instance of org.accordproject.protocol@1.0.0.AgreementStatusType|
+|»»»»» data|string|true|none|none|
+|»»»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|true|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
+|»»» attachments|[[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)]|false|none|[An instance of org.accordproject.protocol@1.0.0.Blob]|
+|»»»» Blob|[org.accordproject.protocol@1.0.0.Blob](#schemaorg.accordproject.protocol@1.0.0.blob)|false|none|An instance of org.accordproject.protocol@1.0.0.Blob|
+|»»» references|[string]|false|none|none|
+|»»» metadata|[org.accordproject.protocol@1.0.0.Metadata](#schemaorg.accordproject.protocol@1.0.0.metadata)|false|none|An instance of org.accordproject.protocol@1.0.0.Metadata|
+|» total|integer|true|none|none|
+|» page|integer|true|none|none|
+|» limit|integer|true|none|none|
+|» totalPages|integer|true|none|none|
+
+#### Enumerated Values
+
+|Property|Value|
+|---|---|
+|agreementStatus|DRAFT|
+|agreementStatus|SIGNING|
+|agreementStatus|COMPLETED|
+|agreementStatus|SUPERSEDED|
+|agreementStatus|DRAFT|
+|agreementStatus|SIGNING|
+|agreementStatus|COMPLETED|
+|agreementStatus|SUPERSEDED|
+
+<aside class="success">
+This operation does not require authentication
+</aside>
+
 ## postTemplateArchive
 
 <a id="opIdpostTemplateArchive"></a>

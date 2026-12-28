@@ -169,6 +169,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/templates/{templateId}/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List agreements using a template
+         * @description Returns agreements whose effective template binding resolves to this template. Cached hashes take precedence over URI relationships. This is a read-only inventory for upgrade planning.
+         */
+        get: operations["listAgreementsUsingTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agreements/{agreementId}/convert/{format}": {
         parameters: {
             query?: never;
@@ -2129,6 +2149,61 @@ export interface operations {
         responses: {
             /** @description Successful response. */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAgreementsUsingTemplate: {
+        parameters: {
+            query?: {
+                /** @description Restrict results to this agreement status. */
+                agreementStatus?: "DRAFT" | "SIGNING" | "COMPLETED" | "SUPERSEDED";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Template row ID or percent-encoded template URI. */
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated agreements in ascending agreement ID order. An unused template returns an empty page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["org.accordproject.protocol@1.0.0.Agreement"][];
+                        total: number;
+                        page: number;
+                        limit: number;
+                        totalPages: number;
+                    };
+                };
+            };
+            /** @description Invalid template identifier or agreement status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The caller lacks access to the template or agreement collection. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The template does not exist. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

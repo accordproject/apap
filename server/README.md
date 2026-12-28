@@ -1112,3 +1112,26 @@ npx drizzle-kit push
 The generator compiles to `dist/scripts/drizzle-gen.js`. If an earlier run left
 a generated `scripts/drizzle-gen.js` beside the TypeScript source, delete that
 generated file so Jest loads the current TypeScript generator.
+
+
+### Plan a template upgrade
+
+A supplier contract administrator can inventory agreements using an old SLA
+template before introducing a replacement. For template row ID 42, start with
+completed agreements, then check signing and draft agreements to plan when
+the revised template should be used:
+
+```bash
+curl -fsS 'http://localhost:9000/templates/42/agreements?agreementStatus=COMPLETED&page=1&limit=25'
+```
+
+Use the template row ID or a percent-encoded template URI in the path. Omit
+`agreementStatus` to include all statuses. The response has the same agreement
+representation and pagination envelope as `GET /agreements`. Results use
+ascending agreement ID order and contain only agreements whose effective
+binding resolves to this template. An unused template returns an empty page.
+A missing template returns 404.
+
+This inventory does not update agreements or retire the template. If data
+changes between page requests, page membership can change. The delete
+operation performs its own reference checks.

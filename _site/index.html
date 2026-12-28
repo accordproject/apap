@@ -176,6 +176,11 @@
                   </li>
                 
                   <li>
+                    <a href="#listagreementsusingtemplate" class="toc-h2 toc-link" data-title="">listAgreementsUsingTemplate</a>
+
+                  </li>
+
+                  <li>
                     <a href="#posttemplatearchive" class="toc-h2 toc-link" data-title="">postTemplateArchive</a>
                     
                   </li>
@@ -25429,6 +25434,595 @@ This operation does not require authentication
 <td><a href="https://tools.ietf.org/html/rfc7231#section-6.3.5">No Content</a></td>
 <td>Successful response.</td>
 <td>None</td>
+</tr>
+</tbody>
+</table>
+<aside class="success">
+This operation does not require authentication
+</aside>
+<h2 id="listagreementsusingtemplate">listAgreementsUsingTemplate</h2>
+<p><a id="opIdlistAgreementsUsingTemplate"></a></p>
+<blockquote>
+<p>Code samples</p>
+</blockquote>
+<pre class="language-shell"><code class="language-shell"><span class="token comment"># You can also use wget</span><br><span class="token function">curl</span> <span class="token parameter variable">-X</span> GET /templates/<span class="token punctuation">{</span>templateId<span class="token punctuation">}</span>/agreements <span class="token punctuation">\</span><br>  <span class="token parameter variable">-H</span> <span class="token string">'Accept: application/json'</span><br></code></pre>
+<pre class="language-http"><code class="language-http"><span class="token request-line"><span class="token method property">GET</span> <span class="token request-target url">/templates/{templateId}/agreements</span> <span class="token http-version property">HTTP/1.1</span></span><br><br><span class="token header"><span class="token header-name keyword">Accept</span><span class="token punctuation">:</span> <span class="token header-value">application/json</span></span><br></code></pre>
+<pre class="language-javascript"><code class="language-javascript"><br><span class="token keyword">const</span> headers <span class="token operator">=</span> <span class="token punctuation">{</span><br>  <span class="token string-property property">'Accept'</span><span class="token operator">:</span><span class="token string">'application/json'</span><br><span class="token punctuation">}</span><span class="token punctuation">;</span><br><br><span class="token function">fetch</span><span class="token punctuation">(</span><span class="token string">'/templates/{templateId}/agreements'</span><span class="token punctuation">,</span><br><span class="token punctuation">{</span><br>  <span class="token literal-property property">method</span><span class="token operator">:</span> <span class="token string">'GET'</span><span class="token punctuation">,</span><br><br>  <span class="token literal-property property">headers</span><span class="token operator">:</span> headers<br><span class="token punctuation">}</span><span class="token punctuation">)</span><br><span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token keyword">function</span><span class="token punctuation">(</span><span class="token parameter">res</span><span class="token punctuation">)</span> <span class="token punctuation">{</span><br>    <span class="token keyword">return</span> res<span class="token punctuation">.</span><span class="token function">json</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">then</span><span class="token punctuation">(</span><span class="token keyword">function</span><span class="token punctuation">(</span><span class="token parameter">body</span><span class="token punctuation">)</span> <span class="token punctuation">{</span><br>    console<span class="token punctuation">.</span><span class="token function">log</span><span class="token punctuation">(</span>body<span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br></code></pre>
+<pre class="language-ruby"><code class="language-ruby"><span class="token keyword">require</span> <span class="token string-literal"><span class="token string">'rest-client'</span></span><br><span class="token keyword">require</span> <span class="token string-literal"><span class="token string">'json'</span></span><br><br>headers <span class="token operator">=</span> <span class="token punctuation">{</span><br>  <span class="token string-literal"><span class="token string">'Accept'</span></span> <span class="token operator">=></span> <span class="token string-literal"><span class="token string">'application/json'</span></span><br><span class="token punctuation">}</span><br><br>result <span class="token operator">=</span> RestClient<span class="token punctuation">.</span>get <span class="token string-literal"><span class="token string">'/templates/{templateId}/agreements'</span></span><span class="token punctuation">,</span><br>  <span class="token symbol">params</span><span class="token operator">:</span> <span class="token punctuation">{</span><br>  <span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token symbol">headers</span><span class="token operator">:</span> headers<br><br>p <span class="token constant">JSON</span><span class="token punctuation">.</span>parse<span class="token punctuation">(</span>result<span class="token punctuation">)</span><br></code></pre>
+<pre class="language-python"><code class="language-python"><span class="token keyword">import</span> requests<br>headers <span class="token operator">=</span> <span class="token punctuation">{</span><br>  <span class="token string">'Accept'</span><span class="token punctuation">:</span> <span class="token string">'application/json'</span><br><span class="token punctuation">}</span><br><br>r <span class="token operator">=</span> requests<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">'/templates/{templateId}/agreements'</span><span class="token punctuation">,</span> headers <span class="token operator">=</span> headers<span class="token punctuation">)</span><br><br><span class="token keyword">print</span><span class="token punctuation">(</span>r<span class="token punctuation">.</span>json<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><br></code></pre>
+<pre class="language-php"><code class="language-php"><span class="token php language-php"><span class="token delimiter important">&lt;?php</span><br><br><span class="token keyword">require</span> <span class="token string single-quoted-string">'vendor/autoload.php'</span><span class="token punctuation">;</span><br><br><span class="token variable">$headers</span> <span class="token operator">=</span> <span class="token keyword">array</span><span class="token punctuation">(</span><br>    <span class="token string single-quoted-string">'Accept'</span> <span class="token operator">=></span> <span class="token string single-quoted-string">'application/json'</span><span class="token punctuation">,</span><br><span class="token punctuation">)</span><span class="token punctuation">;</span><br><br><span class="token variable">$client</span> <span class="token operator">=</span> <span class="token keyword">new</span> <span class="token class-name class-name-fully-qualified"><span class="token punctuation">\</span>GuzzleHttp<span class="token punctuation">\</span>Client</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><br><span class="token comment">// Define array of request body.</span><br><span class="token variable">$request_body</span> <span class="token operator">=</span> <span class="token keyword">array</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><br><span class="token keyword">try</span> <span class="token punctuation">{</span><br>    <span class="token variable">$response</span> <span class="token operator">=</span> <span class="token variable">$client</span><span class="token operator">-></span><span class="token function">request</span><span class="token punctuation">(</span><span class="token string single-quoted-string">'GET'</span><span class="token punctuation">,</span><span class="token string single-quoted-string">'/templates/{templateId}/agreements'</span><span class="token punctuation">,</span> <span class="token keyword">array</span><span class="token punctuation">(</span><br>        <span class="token string single-quoted-string">'headers'</span> <span class="token operator">=></span> <span class="token variable">$headers</span><span class="token punctuation">,</span><br>        <span class="token string single-quoted-string">'json'</span> <span class="token operator">=></span> <span class="token variable">$request_body</span><span class="token punctuation">,</span><br>       <span class="token punctuation">)</span><br>    <span class="token punctuation">)</span><span class="token punctuation">;</span><br>    <span class="token function">print_r</span><span class="token punctuation">(</span><span class="token variable">$response</span><span class="token operator">-></span><span class="token function">getBody</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator">-></span><span class="token function">getContents</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br> <span class="token punctuation">}</span><br> <span class="token keyword">catch</span> <span class="token punctuation">(</span><span class="token class-name class-name-fully-qualified"><span class="token punctuation">\</span>GuzzleHttp<span class="token punctuation">\</span>Exception<span class="token punctuation">\</span>BadResponseException</span> <span class="token variable">$e</span><span class="token punctuation">)</span> <span class="token punctuation">{</span><br>    <span class="token comment">// handle exception or api errors.</span><br>    <span class="token function">print_r</span><span class="token punctuation">(</span><span class="token variable">$e</span><span class="token operator">-></span><span class="token function">getMessage</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br> <span class="token punctuation">}</span><br><br> <span class="token comment">// ...</span><br></code></pre>
+<pre class="language-java"><code class="language-java"><span class="token class-name">URL</span> obj <span class="token operator">=</span> <span class="token keyword">new</span> <span class="token class-name">URL</span><span class="token punctuation">(</span><span class="token string">"/templates/{templateId}/agreements"</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token class-name">HttpURLConnection</span> con <span class="token operator">=</span> <span class="token punctuation">(</span><span class="token class-name">HttpURLConnection</span><span class="token punctuation">)</span> obj<span class="token punctuation">.</span><span class="token function">openConnection</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br>con<span class="token punctuation">.</span><span class="token function">setRequestMethod</span><span class="token punctuation">(</span><span class="token string">"GET"</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token keyword">int</span> responseCode <span class="token operator">=</span> con<span class="token punctuation">.</span><span class="token function">getResponseCode</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token class-name">BufferedReader</span> in <span class="token operator">=</span> <span class="token keyword">new</span> <span class="token class-name">BufferedReader</span><span class="token punctuation">(</span><br>    <span class="token keyword">new</span> <span class="token class-name">InputStreamReader</span><span class="token punctuation">(</span>con<span class="token punctuation">.</span><span class="token function">getInputStream</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token class-name">String</span> inputLine<span class="token punctuation">;</span><br><span class="token class-name">StringBuffer</span> response <span class="token operator">=</span> <span class="token keyword">new</span> <span class="token class-name">StringBuffer</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token keyword">while</span> <span class="token punctuation">(</span><span class="token punctuation">(</span>inputLine <span class="token operator">=</span> in<span class="token punctuation">.</span><span class="token function">readLine</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span> <span class="token operator">!=</span> <span class="token keyword">null</span><span class="token punctuation">)</span> <span class="token punctuation">{</span><br>    response<span class="token punctuation">.</span><span class="token function">append</span><span class="token punctuation">(</span>inputLine<span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token punctuation">}</span><br>in<span class="token punctuation">.</span><span class="token function">close</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br><span class="token class-name">System</span><span class="token punctuation">.</span>out<span class="token punctuation">.</span><span class="token function">println</span><span class="token punctuation">(</span>response<span class="token punctuation">.</span><span class="token function">toString</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span><br></code></pre>
+<pre class="language-go"><code class="language-go"><span class="token keyword">package</span> main<br><br><span class="token keyword">import</span> <span class="token punctuation">(</span><br>       <span class="token string">"bytes"</span><br>       <span class="token string">"net/http"</span><br><span class="token punctuation">)</span><br><br><span class="token keyword">func</span> <span class="token function">main</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">{</span><br><br>    headers <span class="token operator">:=</span> <span class="token keyword">map</span><span class="token punctuation">[</span><span class="token builtin">string</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">string</span><span class="token punctuation">{</span><br>        <span class="token string">"Accept"</span><span class="token punctuation">:</span> <span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">string</span><span class="token punctuation">{</span><span class="token string">"application/json"</span><span class="token punctuation">}</span><span class="token punctuation">,</span><br>    <span class="token punctuation">}</span><br><br>    data <span class="token operator">:=</span> bytes<span class="token punctuation">.</span><span class="token function">NewBuffer</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">{</span>jsonReq<span class="token punctuation">}</span><span class="token punctuation">)</span><br>    req<span class="token punctuation">,</span> err <span class="token operator">:=</span> http<span class="token punctuation">.</span><span class="token function">NewRequest</span><span class="token punctuation">(</span><span class="token string">"GET"</span><span class="token punctuation">,</span> <span class="token string">"/templates/{templateId}/agreements"</span><span class="token punctuation">,</span> data<span class="token punctuation">)</span><br>    req<span class="token punctuation">.</span>Header <span class="token operator">=</span> headers<br><br>    client <span class="token operator">:=</span> <span class="token operator">&amp;</span>http<span class="token punctuation">.</span>Client<span class="token punctuation">{</span><span class="token punctuation">}</span><br>    resp<span class="token punctuation">,</span> err <span class="token operator">:=</span> client<span class="token punctuation">.</span><span class="token function">Do</span><span class="token punctuation">(</span>req<span class="token punctuation">)</span><br>    <span class="token comment">// ...</span><br><span class="token punctuation">}</span><br></code></pre>
+<p><code>GET /templates/{templateId}/agreements</code></p>
+<p><em>List agreements using a template</em></p>
+<p>Returns agreements whose effective template binding resolves to this template. Cached hashes take precedence over URI relationships. This is a read-only inventory for upgrade planning.</p>
+<h3 id="listagreementsusingtemplate-parameters">Parameters</h3>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>In</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>templateId</td>
+<td>path</td>
+<td>string</td>
+<td>true</td>
+<td>Template row ID or percent-encoded template URI.</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>query</td>
+<td>string</td>
+<td>false</td>
+<td>Restrict results to this agreement status.</td>
+</tr>
+<tr>
+<td>page</td>
+<td>query</td>
+<td>integer</td>
+<td>false</td>
+<td>none</td>
+</tr>
+<tr>
+<td>limit</td>
+<td>query</td>
+<td>integer</td>
+<td>false</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<h4 id="enumerated-values-1">Enumerated Values</h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>agreementStatus</td>
+<td>DRAFT</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>SIGNING</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>COMPLETED</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>SUPERSEDED</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Example responses</p>
+</blockquote>
+<blockquote>
+<p>200 Response</p>
+</blockquote>
+<pre class="language-json"><code class="language-json"><span class="token punctuation">{</span><br>  <span class="token property">"items"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>    <span class="token punctuation">{</span><br>      <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Agreement"</span><span class="token punctuation">,</span><br>      <span class="token property">"uri"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>      <span class="token property">"data"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>      <span class="token property">"template"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>      <span class="token property">"state"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>      <span class="token property">"agreementStatus"</span><span class="token operator">:</span> <span class="token string">"DRAFT"</span><span class="token punctuation">,</span><br>      <span class="token property">"agreementParties"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>        <span class="token punctuation">{</span><br>          <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.AgreementParty"</span><span class="token punctuation">,</span><br>          <span class="token property">"name"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"signatory"</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span><br>          <span class="token property">"role"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"email"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"phone"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"company"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"network"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"address"</span><span class="token operator">:</span> <span class="token punctuation">{</span><br>            <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Address"</span><span class="token punctuation">,</span><br>            <span class="token property">"streetRoad"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>              <span class="token string">"string"</span><br>            <span class="token punctuation">]</span><span class="token punctuation">,</span><br>            <span class="token property">"suburbTownCity"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"stateTerritoryRegion"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"postalCode"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"country"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>          <span class="token punctuation">}</span><span class="token punctuation">,</span><br>          <span class="token property">"partyId"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>        <span class="token punctuation">}</span><br>      <span class="token punctuation">]</span><span class="token punctuation">,</span><br>      <span class="token property">"signatures"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>        <span class="token punctuation">{</span><br>          <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Signature"</span><span class="token punctuation">,</span><br>          <span class="token property">"signatory"</span><span class="token operator">:</span> <span class="token punctuation">{</span><br>            <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.AgreementParty"</span><span class="token punctuation">,</span><br>            <span class="token property">"name"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"signatory"</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span><br>            <span class="token property">"role"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"email"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"phone"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"company"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"network"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"address"</span><span class="token operator">:</span> <span class="token punctuation">{</span><br>              <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Address"</span><span class="token punctuation">,</span><br>              <span class="token property">"streetRoad"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>                <span class="token string">"string"</span><br>              <span class="token punctuation">]</span><span class="token punctuation">,</span><br>              <span class="token property">"suburbTownCity"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>              <span class="token property">"stateTerritoryRegion"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>              <span class="token property">"postalCode"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>              <span class="token property">"country"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>            <span class="token punctuation">}</span><span class="token punctuation">,</span><br>            <span class="token property">"partyId"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>          <span class="token punctuation">}</span><span class="token punctuation">,</span><br>          <span class="token property">"signedAt"</span><span class="token operator">:</span> <span class="token string">"2019-08-24T14:15:22Z"</span><span class="token punctuation">,</span><br>          <span class="token property">"metadata"</span><span class="token operator">:</span> <span class="token punctuation">{</span><br>            <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Metadata"</span><span class="token punctuation">,</span><br>            <span class="token property">"values"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>              <span class="token punctuation">{</span><br>                <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.KeyValue"</span><span class="token punctuation">,</span><br>                <span class="token property">"key"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>                <span class="token property">"value"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>              <span class="token punctuation">}</span><br>            <span class="token punctuation">]</span><br>          <span class="token punctuation">}</span><span class="token punctuation">,</span><br>          <span class="token property">"signatureImage"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>            <span class="token punctuation">{</span><br>              <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Blob"</span><span class="token punctuation">,</span><br>              <span class="token property">"base64"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>              <span class="token property">"mimeType"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>            <span class="token punctuation">}</span><br>          <span class="token punctuation">]</span><br>        <span class="token punctuation">}</span><br>      <span class="token punctuation">]</span><span class="token punctuation">,</span><br>      <span class="token property">"historyEntries"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>        <span class="token punctuation">{</span><br>          <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.HistoryEntry"</span><span class="token punctuation">,</span><br>          <span class="token property">"agreementStatus"</span><span class="token operator">:</span> <span class="token string">"DRAFT"</span><span class="token punctuation">,</span><br>          <span class="token property">"data"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"metadata"</span><span class="token operator">:</span> <span class="token punctuation">{</span><br>            <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Metadata"</span><span class="token punctuation">,</span><br>            <span class="token property">"values"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>              <span class="token punctuation">{</span><br>                <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.KeyValue"</span><span class="token punctuation">,</span><br>                <span class="token property">"key"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>                <span class="token property">"value"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>              <span class="token punctuation">}</span><br>            <span class="token punctuation">]</span><br>          <span class="token punctuation">}</span><br>        <span class="token punctuation">}</span><br>      <span class="token punctuation">]</span><span class="token punctuation">,</span><br>      <span class="token property">"attachments"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>        <span class="token punctuation">{</span><br>          <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Blob"</span><span class="token punctuation">,</span><br>          <span class="token property">"base64"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>          <span class="token property">"mimeType"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>        <span class="token punctuation">}</span><br>      <span class="token punctuation">]</span><span class="token punctuation">,</span><br>      <span class="token property">"references"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>        <span class="token string">"string"</span><br>      <span class="token punctuation">]</span><span class="token punctuation">,</span><br>      <span class="token property">"metadata"</span><span class="token operator">:</span> <span class="token punctuation">{</span><br>        <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.Metadata"</span><span class="token punctuation">,</span><br>        <span class="token property">"values"</span><span class="token operator">:</span> <span class="token punctuation">[</span><br>          <span class="token punctuation">{</span><br>            <span class="token property">"$class"</span><span class="token operator">:</span> <span class="token string">"org.accordproject.protocol@1.0.0.KeyValue"</span><span class="token punctuation">,</span><br>            <span class="token property">"key"</span><span class="token operator">:</span> <span class="token string">"string"</span><span class="token punctuation">,</span><br>            <span class="token property">"value"</span><span class="token operator">:</span> <span class="token string">"string"</span><br>          <span class="token punctuation">}</span><br>        <span class="token punctuation">]</span><br>      <span class="token punctuation">}</span><br>    <span class="token punctuation">}</span><br>  <span class="token punctuation">]</span><span class="token punctuation">,</span><br>  <span class="token property">"total"</span><span class="token operator">:</span> <span class="token number">0</span><span class="token punctuation">,</span><br>  <span class="token property">"page"</span><span class="token operator">:</span> <span class="token number">0</span><span class="token punctuation">,</span><br>  <span class="token property">"limit"</span><span class="token operator">:</span> <span class="token number">0</span><span class="token punctuation">,</span><br>  <span class="token property">"totalPages"</span><span class="token operator">:</span> <span class="token number">0</span><br><span class="token punctuation">}</span></code></pre>
+<h3 id="listagreementsusingtemplate-responses">Responses</h3>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+<th>Description</th>
+<th>Schema</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200</td>
+<td><a href="https://tools.ietf.org/html/rfc7231#section-6.3.1">OK</a></td>
+<td>Paginated agreements in ascending agreement ID order. An unused template returns an empty page.</td>
+<td>Inline</td>
+</tr>
+<tr>
+<td>400</td>
+<td><a href="https://tools.ietf.org/html/rfc7231#section-6.5.1">Bad Request</a></td>
+<td>Invalid template identifier or agreement status.</td>
+<td>None</td>
+</tr>
+<tr>
+<td>403</td>
+<td><a href="https://tools.ietf.org/html/rfc7231#section-6.5.3">Forbidden</a></td>
+<td>The caller lacks access to the template or agreement collection.</td>
+<td>None</td>
+</tr>
+<tr>
+<td>404</td>
+<td><a href="https://tools.ietf.org/html/rfc7231#section-6.5.4">Not Found</a></td>
+<td>The template does not exist.</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+<h3 id="listagreementsusingtemplate-responseschema">Response Schema</h3>
+<p>Status Code <strong>200</strong></p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Required</th>
+<th>Restrictions</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>» items</td>
+<td>[<a href="#schemaorg.accordproject.protocol@1.0.0.agreement">org.accordproject.protocol@1.0.0.Agreement</a>]</td>
+<td>true</td>
+<td>none</td>
+<td>[An instance of org.accordproject.protocol@1.0.0.Agreement]</td>
+</tr>
+<tr>
+<td>»» Agreement</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.agreement">org.accordproject.protocol@1.0.0.Agreement</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Agreement</td>
+</tr>
+<tr>
+<td>»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.Agreement</td>
+</tr>
+<tr>
+<td>»»» uri</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The instance identifier for this type</td>
+</tr>
+<tr>
+<td>»»» data</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»» template</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The identifier of an instance of org.accordproject.protocol@1.0.0.Template</td>
+</tr>
+<tr>
+<td>»»» state</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»» agreementStatus</td>
+<td>any</td>
+<td>true</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.AgreementStatusType</td>
+</tr>
+<tr>
+<td>»»» agreementParties</td>
+<td>[<a href="#schemaorg.accordproject.protocol@1.0.0.agreementparty">org.accordproject.protocol@1.0.0.AgreementParty</a>]</td>
+<td>false</td>
+<td>none</td>
+<td>[An instance of org.accordproject.protocol@1.0.0.AgreementParty]</td>
+</tr>
+<tr>
+<td>»»»» AgreementParty</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.agreementparty">org.accordproject.protocol@1.0.0.AgreementParty</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.AgreementParty</td>
+</tr>
+<tr>
+<td>»»»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.AgreementParty</td>
+</tr>
+<tr>
+<td>»»»»» name</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» signatory</td>
+<td>boolean</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» role</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» email</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» phone</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» company</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» network</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» address</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.address">org.accordproject.protocol@1.0.0.Address</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Address</td>
+</tr>
+<tr>
+<td>»»»»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.Address</td>
+</tr>
+<tr>
+<td>»»»»»» streetRoad</td>
+<td>[string]</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»»» suburbTownCity</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»»» stateTerritoryRegion</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»»» postalCode</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»»» country</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» partyId</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The instance identifier for this type</td>
+</tr>
+<tr>
+<td>»»» signatures</td>
+<td>[<a href="#schemaorg.accordproject.protocol@1.0.0.signature">org.accordproject.protocol@1.0.0.Signature</a>]</td>
+<td>false</td>
+<td>none</td>
+<td>[An instance of org.accordproject.protocol@1.0.0.Signature]</td>
+</tr>
+<tr>
+<td>»»»» Signature</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.signature">org.accordproject.protocol@1.0.0.Signature</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Signature</td>
+</tr>
+<tr>
+<td>»»»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.Signature</td>
+</tr>
+<tr>
+<td>»»»»» signatory</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.agreementparty">org.accordproject.protocol@1.0.0.AgreementParty</a></td>
+<td>true</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.AgreementParty</td>
+</tr>
+<tr>
+<td>»»»»» signedAt</td>
+<td>string(date-time)</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» metadata</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.metadata">org.accordproject.protocol@1.0.0.Metadata</a></td>
+<td>true</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Metadata</td>
+</tr>
+<tr>
+<td>»»»»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.Metadata</td>
+</tr>
+<tr>
+<td>»»»»»» values</td>
+<td>[<a href="#schemaorg.accordproject.protocol@1.0.0.keyvalue">org.accordproject.protocol@1.0.0.KeyValue</a>]</td>
+<td>true</td>
+<td>none</td>
+<td>[An instance of org.accordproject.protocol@1.0.0.KeyValue]</td>
+</tr>
+<tr>
+<td>»»»»»»» KeyValue</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.keyvalue">org.accordproject.protocol@1.0.0.KeyValue</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.KeyValue</td>
+</tr>
+<tr>
+<td>»»»»»»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.KeyValue</td>
+</tr>
+<tr>
+<td>»»»»»»»» key</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»»»»» value</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» signatureImage</td>
+<td>[<a href="#schemaorg.accordproject.protocol@1.0.0.blob">org.accordproject.protocol@1.0.0.Blob</a>]</td>
+<td>true</td>
+<td>none</td>
+<td>[An instance of org.accordproject.protocol@1.0.0.Blob]</td>
+</tr>
+<tr>
+<td>»»»»»» Blob</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.blob">org.accordproject.protocol@1.0.0.Blob</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Blob</td>
+</tr>
+<tr>
+<td>»»»»»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.Blob</td>
+</tr>
+<tr>
+<td>»»»»»»» base64</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»»»» mimeType</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»» historyEntries</td>
+<td>[<a href="#schemaorg.accordproject.protocol@1.0.0.historyentry">org.accordproject.protocol@1.0.0.HistoryEntry</a>]</td>
+<td>false</td>
+<td>none</td>
+<td>[An instance of org.accordproject.protocol@1.0.0.HistoryEntry]</td>
+</tr>
+<tr>
+<td>»»»» HistoryEntry</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.historyentry">org.accordproject.protocol@1.0.0.HistoryEntry</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.HistoryEntry</td>
+</tr>
+<tr>
+<td>»»»»» $class</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>The class identifier for org.accordproject.protocol@1.0.0.HistoryEntry</td>
+</tr>
+<tr>
+<td>»»»»» agreementStatus</td>
+<td>any</td>
+<td>true</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.AgreementStatusType</td>
+</tr>
+<tr>
+<td>»»»»» data</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»»»» metadata</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.metadata">org.accordproject.protocol@1.0.0.Metadata</a></td>
+<td>true</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Metadata</td>
+</tr>
+<tr>
+<td>»»» attachments</td>
+<td>[<a href="#schemaorg.accordproject.protocol@1.0.0.blob">org.accordproject.protocol@1.0.0.Blob</a>]</td>
+<td>false</td>
+<td>none</td>
+<td>[An instance of org.accordproject.protocol@1.0.0.Blob]</td>
+</tr>
+<tr>
+<td>»»»» Blob</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.blob">org.accordproject.protocol@1.0.0.Blob</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Blob</td>
+</tr>
+<tr>
+<td>»»» references</td>
+<td>[string]</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»» metadata</td>
+<td><a href="#schemaorg.accordproject.protocol@1.0.0.metadata">org.accordproject.protocol@1.0.0.Metadata</a></td>
+<td>false</td>
+<td>none</td>
+<td>An instance of org.accordproject.protocol@1.0.0.Metadata</td>
+</tr>
+<tr>
+<td>» total</td>
+<td>integer</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>» page</td>
+<td>integer</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>» limit</td>
+<td>integer</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>» totalPages</td>
+<td>integer</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<h4 id="enumerated-values-2">Enumerated Values</h4>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>agreementStatus</td>
+<td>DRAFT</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>SIGNING</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>COMPLETED</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>SUPERSEDED</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>DRAFT</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>SIGNING</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>COMPLETED</td>
+</tr>
+<tr>
+<td>agreementStatus</td>
+<td>SUPERSEDED</td>
 </tr>
 </tbody>
 </table>

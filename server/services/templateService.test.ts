@@ -147,8 +147,10 @@ function createMockDb() {
     const mock: any = {
         _returnValue: [] as any[],
         select: jest.fn().mockReturnThis(),
+        selectDistinct: jest.fn().mockReturnThis(),
         from: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
+        for: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         limit: jest.fn().mockReturnThis(),
         offset: jest.fn().mockReturnThis(),
@@ -166,6 +168,7 @@ function createMockDb() {
     mock.then = function (onFulfilled: any, onRejected: any) {
         return Promise.resolve(this._returnValue).then(onFulfilled, onRejected);
     };
+    mock.transaction = jest.fn((callback: any) => callback(mock));
     mock._setReturn = (val: any[]) => { mock._returnValue = val; };
     return mock;
 }
@@ -622,16 +625,10 @@ describe('templateService', () => {
     });
 
     describe('deleteTemplate', () => {
-        // Same rationale as updateTemplate above: deleteTemplate now
-        // enforces assertTemplateNotInUse itself. Sequences two distinct
-        // `.limit()` results -- deleteTemplate's own pre-fetch, then
-        // assertTemplateNotInUse's cross-table check -- since the shared
-        // `_returnValue` mock can't tell those two selects apart.
         it('resolves when the template exists and is not referenced by any agreement', async () => {
             const row = toTemplateRow(lateDeliveryTemplate, 1);
-            db.limit = jest.fn<any>()
-                .mockResolvedValueOnce([row])
-                .mockResolvedValueOnce([]);
+            db.limit = jest.fn<any>().mockResolvedValueOnce([row]);
+            db._setReturn([]);
             db.returning = jest.fn<any>().mockResolvedValueOnce([row]);
 
             await expect(deleteTemplate(context(db), lateDeliveryTemplate.uri)).resolves.toBeUndefined();
@@ -641,7 +638,8 @@ describe('templateService', () => {
             const row = toTemplateRow(lateDeliveryTemplate, 1);
             db.limit = jest.fn<any>()
                 .mockResolvedValueOnce([row])
-                .mockResolvedValueOnce([{ id: 42 }]);
+                .mockResolvedValueOnce([row]);
+            db._setReturn([{ reference: row.uri, hash: null }]);
 
             await expect(deleteTemplate(context(db), lateDeliveryTemplate.uri)).rejects.toThrow(TemplateInUseError);
         });
@@ -790,12 +788,13 @@ describe('templateService', () => {
         });
 
         it('rejects when an agreement references the template by uri', async () => {
-            db._setReturn([{ id: 42 }]);
+            db._setReturn([{ reference: row.uri, hash: null }]);
+            db.limit.mockResolvedValueOnce([row]);
             await expect(assertTemplateNotInUse(row, db)).rejects.toThrow(TemplateInUseError);
         });
 
         it('rejects when an agreement references the template by cached templateHash', async () => {
-            db._setReturn([{ id: 42 }]);
+            db._setReturn([{ reference: row.uri, hash: rowWithHash.hash }]);
             await expect(assertTemplateNotInUse(rowWithHash, db)).rejects.toThrow(TemplateInUseError);
         });
 
@@ -808,13 +807,13 @@ describe('templateService', () => {
             await assertTemplateNotInUse(escapedRow, db);
 
             const compiled = dialect.sqlToQuery(db.where.mock.calls[0][0]);
-            expect(compiled.sql).toContain('"template" in ($1, $2, $3, $4)');
-            expect(compiled.params).toEqual([
+            expect(compiled.sql).toContain('"template" in ($1, $2, $3)');
+            expect(compiled.params.slice(0, 3)).toEqual([
                 escapedRow.uri,
-                `resource:org.accordproject.protocol@1.0.0.Template#${escapedRow.uri}`,
                 `resource:org.accordproject.protocol@1.0.0.Template#${encodeURIComponent(escapedRow.uri)}`,
                 `resource:org.accordproject.protocol@1.0.0.Template#${encodeURI(escapedRow.uri)}`,
             ]);
+            expect(compiled.sql).toContain('collate "C" ~ $4');
         });
 
         it('matches resource-prefixed Template URIs against exact, bare, and PUT-encoded Agreement references', async () => {
@@ -830,7 +829,7 @@ describe('templateService', () => {
             await assertTemplateNotInUse(prefixedRow, db);
 
             const compiled = dialect.sqlToQuery(db.where.mock.calls[0][0]);
-            expect(compiled.params).toEqual([
+            expect(compiled.params.slice(0, 3)).toEqual([
                 'resource:org.accordproject.protocol@1.0.0.Template#dan 2',
                 'dan 2',
                 'resource:org.accordproject.protocol@1.0.0.Template#dan%202',
@@ -843,7 +842,8 @@ describe('templateService', () => {
         });
 
         it('the thrown error carries the template id and a 409 status', async () => {
-            db._setReturn([{ id: 42 }]);
+            db._setReturn([{ reference: row.uri, hash: null }]);
+            db.limit.mockResolvedValueOnce([row]);
             try {
                 await assertTemplateNotInUse(row, db);
                 throw new Error('expected assertTemplateNotInUse to throw');

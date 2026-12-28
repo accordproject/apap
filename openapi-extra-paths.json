@@ -1,5 +1,107 @@
 {
   "paths": {
+    "/templates/{templateId}/agreements": {
+      "get": {
+        "operationId": "listAgreementsUsingTemplate",
+        "summary": "List agreements using a template",
+        "description": "Returns agreements whose effective template binding resolves to this template. Cached hashes take precedence over URI relationships. This is a read-only inventory for upgrade planning.",
+        "tags": [
+          "templates"
+        ],
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "Template row ID or percent-encoded template URI.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agreementStatus",
+            "in": "query",
+            "description": "Restrict results to this agreement status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "SIGNING",
+                "COMPLETED",
+                "SUPERSEDED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated agreements in ascending agreement ID order. An unused template returns an empty page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Agreement"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "totalPages": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "limit",
+                    "totalPages"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template identifier or agreement status."
+          },
+          "403": {
+            "description": "The caller lacks access to the template or agreement collection."
+          },
+          "404": {
+            "description": "The template does not exist."
+          }
+        }
+      }
+    },
     "/agreements/{agreementId}/convert/{format}": {
       "summary": "Path used to convert an agreement to a specific format.",
       "description": "The REST endpoint/path used to convert or render an `agreement` draft into an output format (HTML or Markdown).",

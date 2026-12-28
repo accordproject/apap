@@ -1,7 +1,7 @@
 import express from 'express'
 import type { DbExecutor } from '../db/client';
-import { Template, TemplateInsertSchema, } from '../db/schema';
-import { buildCrudRouter, ValidationResult } from './crud';
+import { AgreementStatusType, Template, TemplateInsertSchema } from '../db/schema';
+import { buildCrudRouter, parseIntegerId, parseQueryParams, ValidationResult } from './crud';
 import { concertoValidation } from './concertovalidation';
 import { templateFromDatabase } from './templatebuilder';
 import {
@@ -10,11 +10,12 @@ import {
     createTemplateFromArchive,
     listTemplatesPaged,
 } from '../services/templateService';
-import { InvalidPayloadError, ServiceError } from '../services/errors';
+import { InvalidPayloadError, InvalidQueryParameterError, ServiceError } from '../services/errors';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
-import { templateToConcerto } from './concertoSerialization';
+import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
 import { templateNeedsSharedModel } from '../services/templateUri';
+import { listAgreementsUsingTemplate } from '../services/agreementService';
 
 const router = express.Router();
 
@@ -82,6 +83,22 @@ const crudRouter = buildCrudRouter({
     listService: (context, opts) => listTemplatesPaged(context, opts),
     transformResponse: templateToConcerto,
 });
+
+crudRouter.get('/:id/agreements', asyncHandler(async (req, res) => {
+    const { page, limit } = parseQueryParams(req);
+    const value = req.query.agreementStatus;
+    const status = AgreementStatusType.enumValues.find(candidate => candidate === value);
+    if (value !== undefined && !status) {
+        throw new InvalidQueryParameterError('agreementStatus', 'one of: ' + AgreementStatusType.enumValues.join(', '));
+    }
+    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+    const identifier = String(req.params.id);
+    const { items, total } = await listAgreementsUsingTemplate(
+        context, parseIntegerId(identifier) ?? identifier, res.locals.identifierCondition,
+        { limit, offset: (page - 1) * limit, status },
+    );
+    res.json({ items: items.map(agreementToConcerto), total, page, limit, totalPages: Math.ceil(total / limit) });
+}));
 
 /**
  * @param req The Express request carrying a raw `.cta` archive as the body.
