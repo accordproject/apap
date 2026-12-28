@@ -294,6 +294,18 @@ export class AgreementConversionError extends ServiceError {
     }
 }
 
+export class AgreementTriggerSchemaError extends ServiceError {
+    constructor(agreementId: string | number, reason?: string) {
+        super(
+            'AGREEMENT_TRIGGER_SCHEMA_FAILED',
+            500,
+            `Failed to build the trigger schema for agreement ${agreementId}${reason ? ': ' + reason : ''}`,
+            { agreementId, reason },
+        );
+        this.name = 'AgreementTriggerSchemaError';
+    }
+}
+
 // -- Generic input + validation errors --
 
 export class InvalidPayloadError extends ServiceError {

@@ -21,6 +21,7 @@ import {
     assertSupportedConversionFormat,
     type ConversionFormat,
     convertAgreement,
+    getAgreementTriggerSchema,
     listAgreementsPaged,
     triggerAgreement,
     templateUriFromReference,
@@ -208,6 +209,20 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
     const draftResult = await convertAgreement(context, id, format);
     res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
     res.send(draftResult);
+}));
+
+/**
+ * @param req The Express request containing the agreement id.
+ * @param res The Express response used to return the trigger request schemas.
+ * @return Resolves after the schemas or an error response have been written.
+ * @details Lists the request types to send to `POST /:id/trigger` for this agreement,
+ * with one JSON Schema document, derived from the bound template's Concerto model,
+ * describing them. The `:id` segment is the agreement's integer id or its URI.
+ */
+crudRouter.get('/:id/trigger-schema', asyncHandler(async function (req, res) {
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
+    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+    res.json(await getAgreementTriggerSchema(context, id));
 }));
 
 /**
