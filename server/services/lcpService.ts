@@ -108,7 +108,7 @@ export function sha256AtrHash(value: string): string {
 
 export function assertAtrHash(value: string): string {
     if (!/^0x[0-9a-f]{64}$/.test(value)) {
-        throw new Error('LCP atrHash must be a lowercase 0x-prefixed SHA-256 digest');
+        throw new InvalidConfigurationError('LCP atrHash must be a lowercase 0x-prefixed SHA-256 digest');
     }
     return value;
 }
@@ -118,10 +118,10 @@ export function assertAbsoluteHttpsUrl(value: string, label: string): string {
     try {
         url = new URL(value);
     } catch {
-        throw new Error(`${label} must be an absolute URL`);
+        throw new InvalidConfigurationError(`${label} must be an absolute URL`);
     }
     if (url.protocol !== 'https:') {
-        throw new Error(`${label} must use https`);
+        throw new InvalidConfigurationError(`${label} must use https`);
     }
     return url.toString();
 }
@@ -144,7 +144,7 @@ export function assertAbsoluteHttpsUrl(value: string, label: string): string {
 export function resolvePublicBaseUrl(): string {
     const configured = process.env.APAP_PUBLIC_BASE_URL;
     if (!configured) {
-        throw new Error(
+        throw new InvalidConfigurationError(
             'APAP_PUBLIC_BASE_URL must be set to serve Legal Context Protocol documents. ' +
             'Deriving the base URL from the incoming request is not safe: the Host header ' +
             'is client-controlled, so it could point a served document at an attacker-chosen origin.',
@@ -153,7 +153,7 @@ export function resolvePublicBaseUrl(): string {
     const baseUrl = assertAbsoluteHttpsUrl(configured, 'APAP_PUBLIC_BASE_URL');
     // Inspect raw delimiters so empty queries and fragments are rejected too.
     if (configured.includes('?') || configured.includes('#')) {
-        throw new Error('APAP_PUBLIC_BASE_URL must not contain query strings or fragments');
+        throw new InvalidConfigurationError('APAP_PUBLIC_BASE_URL must not contain query strings or fragments');
     }
     return baseUrl;
 }
