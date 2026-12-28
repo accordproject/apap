@@ -1,5 +1,6 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
 import { CommonMarkTransformer } from '@accordproject/markdown-common';
+import { TemplateMarkTransformer } from '@accordproject/template-engine';
 import AdmZip from "adm-zip";
 import path from 'path';
 import type { DbExecutor } from '../db/client';
@@ -292,6 +293,33 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
 
     const buffer = zip.toBuffer();
     return loadRebuiltTemplate(buffer);
+}
+
+/**
+ * Checks that the template text parses against the template's own model, so a
+ * field the model does not have is rejected when the template is created
+ * rather than on every later conversion. Formula code inside `{{% %}}` is not
+ * compiled here.
+ *
+ * Kept out of `templateFromDatabase` because convert and trigger also call it,
+ * and stored templates must keep loading.
+ *
+ * @throws InvalidPayloadError if the text does not match the model
+ */
+export function assertTemplateTextMatchesModel(apTemplate: ApTemplate): void {
+    // Same kind mapping as template-engine's TemplateArchiveProcessor.draft().
+    const templateKind = apTemplate.getMetadata().getTemplateType() !== 0 ? 'clause' : 'contract';
+    try {
+        new TemplateMarkTransformer().fromMarkdownTemplate(
+            { content: apTemplate.getTemplate() },
+            apTemplate.getModelManager(),
+            templateKind,
+        );
+    } catch (err: any) {
+        throw new InvalidPayloadError('Template text does not match the template model', {
+            reason: err?.message ?? String(err),
+        });
+    }
 }
 
 /**
