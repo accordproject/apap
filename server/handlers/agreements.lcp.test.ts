@@ -3,7 +3,7 @@ import express from 'express';
 import { jest } from '@jest/globals';
 import agreementsRouter from './agreements';
 import { globalErrorHandler } from '../middleware/errorHandler';
-import { AgreementNotFoundError, AgreementConversionError } from '../services/errors';
+import { AgreementNotFoundError, AgreementConversionError, InvalidConfigurationError } from '../services/errors';
 
 // This file covers the LCP-related additions to the agreements router
 // (/:id/terms, /:id/legal-context, and the Link header on GET /:id) at the
@@ -30,10 +30,11 @@ jest.mock('../db/schema', () => ({
     Template: {},
 }));
 
-import { getAgreementTerms, buildAgreementLegalContext } from '../services/lcpService';
+import { getAgreementTerms, buildAgreementLegalContext, resolvePublicBaseUrl } from '../services/lcpService';
 import { convertAgreement, triggerAgreement } from '../services/agreementService';
 const mockedConvertAgreement = convertAgreement as jest.MockedFunction<typeof convertAgreement>;
 const mockedGetAgreementTerms = getAgreementTerms as jest.MockedFunction<typeof getAgreementTerms>;
+const mockedResolvePublicBaseUrl = resolvePublicBaseUrl as jest.MockedFunction<typeof resolvePublicBaseUrl>;
 const mockedBuildAgreementLegalContext = buildAgreementLegalContext as jest.MockedFunction<
     typeof buildAgreementLegalContext
 >;
@@ -287,6 +288,37 @@ describe('GET /agreements/:id Link headers', () => {
         expect(res.status).toBe(200);
         expect(res.headers['link']).toBe(
             '</v1/agreements/1/legal-context>; rel="legal-context", </v1/agreements/1/terms>; rel="terms-of-service"',
+        );
+    });
+
+    it.each([
+        'https://apap.example/api/v1',
+        'https://apap.example/api/v1/',
+        'https://apap.example/api/v1///',
+    ])('keeps the subpath of the public base URL in the Link targets (%s)', async (baseUrl) => {
+        mockedResolvePublicBaseUrl.mockReturnValueOnce(baseUrl);
+        const app = buildApp(crudMockDb([{ id: 1, uri: 'apap://agreements/1' }]));
+
+        const res = await request(app).get('/agreements/1');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['link']).toBe(
+            '</api/v1/agreements/1/legal-context>; rel="legal-context", ' +
+                '</api/v1/agreements/1/terms>; rel="terms-of-service"',
+        );
+    });
+
+    it('still serves the agreement and its links when no public base URL is configured', async () => {
+        mockedResolvePublicBaseUrl.mockImplementationOnce(() => {
+            throw new InvalidConfigurationError('APAP_PUBLIC_BASE_URL must be set');
+        });
+        const app = buildApp(crudMockDb([{ id: 1, uri: 'apap://agreements/1' }]));
+
+        const res = await request(app).get('/agreements/1');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['link']).toBe(
+            '</agreements/1/legal-context>; rel="legal-context", </agreements/1/terms>; rel="terms-of-service"',
         );
     });
 
