@@ -14,6 +14,10 @@ const baseJson = JSON.parse(base);
 const extra = fs.readFileSync('./openapi-extra-paths.json', 'utf8');
 const extraJson = JSON.parse(extra);
 
+// Correct the generated responses first, so that the operations in the fragment
+// still replace them.
+applyWriteResponses(baseJson);
+
 const mergedPaths = {};
 
 Object.keys(baseJson.paths).forEach(pathKey => {
@@ -37,7 +41,6 @@ merged.info.title = 'Accord Protocol';
 merged.info.description = 'API for document generation and agreement automation';
 
 applyCollectionSchemas(merged);
-applyWriteResponses(merged);
 
 if (merged.components?.schemas) {
     orderSchemas(merged, fs.readFileSync('./model/protocol.cto', 'utf8'));

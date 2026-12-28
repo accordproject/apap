@@ -31,8 +31,8 @@ const descriptions = {
 /**
  * Concerto generates 201, 202 and 204 responses without a body for write
  * operations. The server answers them with 200 and a JSON body, so describe
- * that instead. Operations that are missing, or that openapi-extra-paths.json
- * defines itself, are left alone.
+ * that instead. Operations that are missing are left alone. Call this before
+ * merging openapi-extra-paths.json, so that its operations are kept as written.
  */
 function applyWriteResponses(openapi) {
     for (const [path, method, generatedStatus, schema] of writeOperations) {

@@ -134,6 +134,36 @@ test('writes the same openapi.json whatever order the generator emitted the sche
     ]);
 });
 
+test('keeps an explicit write response, even one without a body', (t) => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'apap-openapi-'));
+    t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(cwd, 'output'));
+
+    const collection = { responses: { '200': { content: { 'application/json': { schema: { type: 'array' } } } } } };
+    const generated = { responses: { '204': { description: 'Successful response.' } } };
+    const explicit = { responses: { '204': { description: 'Deleted.', headers: { 'X-Request-Id': { schema: { type: 'string' } } } } } };
+
+    fs.writeFileSync(path.join(cwd, 'output', 'openapi.json'), JSON.stringify({
+        info: {},
+        paths: {
+            '/templates': { get: collection },
+            '/agreements': { get: collection },
+            '/sharedmodels': { get: collection },
+            '/templates/{uri}': { delete: generated },
+            '/agreements/{uri}': { delete: generated }
+        }
+    }));
+    fs.writeFileSync(path.join(cwd, 'openapi-extra-paths.json'), JSON.stringify({
+        paths: { '/templates/{uri}': { delete: explicit } }
+    }));
+
+    execFileSync(process.execPath, [path.join(__dirname, 'merge.js')], { cwd });
+
+    const { paths } = JSON.parse(fs.readFileSync(path.join(cwd, 'openapi.json'), 'utf8'));
+    assert.deepEqual(paths['/templates/{uri}'].delete, explicit);
+    assert.deepEqual(Object.keys(paths['/agreements/{uri}'].delete.responses), ['200']);
+});
+
 test('the checked-in openapi.json describes the write responses the server sends', () => {
     const { paths } = JSON.parse(fs.readFileSync(path.join(__dirname, 'openapi.json'), 'utf8'));
     const types = { '/templates': 'Template', '/sharedmodels': 'SharedModel', '/agreements': 'Agreement' };
