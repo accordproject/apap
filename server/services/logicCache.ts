@@ -33,6 +33,11 @@ function compilationKey(template: ApTemplate): string {
  * CPU time, and the engine does it on every `init` and `trigger`. Its own cache
  * lives on the processor, which this server creates anew for each request.
  *
+ * Simultaneous requests share a compilation only while its entry is in the cache.
+ * If enough other templates arrive to evict it first, the requests already
+ * waiting still get its result, but the next one compiles the template again.
+ * The cache doesn't limit how many different templates compile at once.
+ *
  * Only the compiled source is shared. The logic still gets a new instance, and
  * its data, request and state are passed in, on every call.
  */

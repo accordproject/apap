@@ -85,6 +85,22 @@ describe('CachingTemplateProcessor', () => {
         });
     });
 
+    it('compiles again when a pending compilation was evicted, and still answers the first request', async () => {
+        let finishFirst!: (value: any) => void;
+        engineCompile
+            .mockImplementation(async () => compiled('other'))
+            .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
+        const first = compile({ logic: 'slow' });
+        for (let i = 0; i < MAX_CACHED_TEMPLATES; i++) await compile({ logic: `fill ${i}` });
+
+        engineCompile.mockClear();
+        await expect(compile({ logic: 'slow' })).resolves.toEqual(compiled('other'));
+        expect(engineCompile).toHaveBeenCalledTimes(1);
+
+        finishFirst(compiled('slow'));
+        await expect(first).resolves.toEqual(compiled('slow'));
+    });
+
     describe('with a real template', () => {
         const NS = 'io.clause.latedeliveryandpenalty@0.1.0';
         const duration = (amount: number, unit: string) => ({ $class: 'org.accordproject.time@0.3.0.Duration', amount, unit });
@@ -104,14 +120,15 @@ describe('CachingTemplateProcessor', () => {
                 path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript'), { offline: true } as any);
         });
 
-        it('compiles once across init and triggers, and keeps their results separate', async () => {
+        it('compiles once across init and triggers, and carries only the state it is given', async () => {
             const state: any = (await new CachingTemplateProcessor(template).init(data)).state;
             const first: any = await new CachingTemplateProcessor(template).trigger(data, request(200), state);
-            const second: any = await new CachingTemplateProcessor(template).trigger(data, request(1000), state);
+            const second: any = await new CachingTemplateProcessor(template).trigger(data, request(1000), first.state);
+            const fromStart: any = await new CachingTemplateProcessor(template).trigger(data, request(200), state);
 
             expect(engineCompile).toHaveBeenCalledTimes(1);
             expect([first.result.penalty, second.result.penalty]).toEqual([4, 20]);
-            expect([first.state.count, second.state.count]).toEqual([1, 1]);
+            expect([first.state.count, second.state.count, fromStart.state.count]).toEqual([1, 2, 1]);
         });
     });
 });
