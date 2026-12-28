@@ -115,14 +115,14 @@ async function main() {
       version: packageJson.version || '1.0.0',
       description: packageJson.description,
       license: packageJson.license || 'Apache-2.0',
-      // keywords: packageJson.keywords || [],
+      keywords: packageJson.keywords || [],
       metadata: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
         runtime: accordproject.runtime || 'typescript',
         template: accordproject.template || 'contract',
         cicero: accordproject.cicero || '^0.25.0'
       },
-      logo: null,
+      logo: packageJson.logo || null,
       templateModel: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
         typeName: fullyQualifiedTypeName,
