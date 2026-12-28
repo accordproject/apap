@@ -12,6 +12,9 @@ const fs = require('fs');
 const path = require('path');
 const { Template } = require('@accordproject/cicero-core');
 
+// The namespace cicero-core looks State types up in.
+const RUNTIME_NAMESPACE = 'org.accordproject.runtime@0.2.0';
+
 async function main() {
   const [,, templateDir, outputFile] = process.argv;
   if (!templateDir || !outputFile) {
@@ -75,10 +78,10 @@ async function main() {
         codes: codes
       };
       
-      // Get state type if defined
-      const stateTypes = template.getStateTypes();
-      if (stateTypes) {
-        logic.stateType = stateTypes[0];
+      // Get state type if defined. getStateTypes() throws when the template
+      // does not import the runtime model, so check for it first.
+      if (modelManager.getNamespaces().includes(RUNTIME_NAMESPACE)) {
+        logic.stateType = template.getStateTypes()[0];
       }
     }
     
