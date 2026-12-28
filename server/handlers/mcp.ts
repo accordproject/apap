@@ -38,6 +38,7 @@ import {
 } from '../services/agreementService';
 import type { PolicyContext } from '../services/policy';
 import { authorize, createLegacyPolicyContext } from '../services/policy';
+import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
 import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
 
 const HOST = process.env.HOST || 'localhost';
@@ -472,6 +473,58 @@ export const getServer = (context: PolicyContext) => {
         async (uri: URL, variables: Record<string, string | string[]>) => {
             const agreementId = String(variables.agreementId);
             return await getAgreement(context, uri.toString(), { agreementId });
+        }
+    );
+
+    // register resource template for agreement Legal Context Protocol (LCP) discovery
+    server.registerResource(
+        "agreement-legal-context",
+        new ResourceTemplate("apap://agreements/{agreementId}/legal-context", { list: undefined }),
+        DISCOVERY_METADATA,
+        async (uri: URL, variables: Record<string, string | string[]>) => {
+            const agreementId = String(variables.agreementId);
+            const id = parseIntegerId(agreementId);
+            if (id === undefined) {
+                throw serviceErrorToResourceError(new InvalidIdentifierError('Agreement', agreementId));
+            }
+            return withResourceError(async () => {
+                await authorize(context, 'agreements:read', { type: 'agreement', id });
+                const legalContext = await buildAgreementLegalContext(context.db, id, resolvePublicBaseUrl());
+                return {
+                    contents: [{
+                        uri: uri.toString(),
+                        mimeType: "application/json",
+                        text: JSON.stringify(legalContext),
+                        ...CACHE_HINTS.agreementItem,
+                    }]
+                };
+            });
+        }
+    );
+
+    // register resource template for agreement LCP terms document
+    server.registerResource(
+        "agreement-terms",
+        new ResourceTemplate("apap://agreements/{agreementId}/terms", { list: undefined }),
+        { mimeType: 'text/markdown' },
+        async (uri: URL, variables: Record<string, string | string[]>) => {
+            const agreementId = String(variables.agreementId);
+            const id = parseIntegerId(agreementId);
+            if (id === undefined) {
+                throw serviceErrorToResourceError(new InvalidIdentifierError('Agreement', agreementId));
+            }
+            return withResourceError(async () => {
+                await authorize(context, 'agreements:read', { type: 'agreement', id });
+                const terms = await getAgreementTerms(context.db, id);
+                return {
+                    contents: [{
+                        uri: uri.toString(),
+                        mimeType: "text/markdown",
+                        text: terms.body,
+                        ...CACHE_HINTS.agreementItem,
+                    }]
+                };
+            });
         }
     );
 
