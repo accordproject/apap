@@ -273,14 +273,16 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
 }
 
 /**
- * Maps a template script identifier to the protocol model's `CodeType`.
- * Scripts are shipped as either TypeScript or ES2015 sources; `.wasm` binaries
- * are not produced by cicero-core today but are part of the same enum.
+ * Maps a template script identifier to the protocol model's `CodeType`, or
+ * returns `undefined` for non-script files (such as `logic/README.md`) that
+ * cicero-core loads because its `logic/` glob matches every file in the folder.
  */
-function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_BYTES' {
-    if (identifier.endsWith('.ts')) return 'TYPESCRIPT';
-    if (identifier.endsWith('.wasm')) return 'WASM_BYTES';
-    return 'ES2015';
+function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_BYTES' | undefined {
+    const lower = identifier.toLowerCase();
+    if (lower.endsWith('.ts')) return 'TYPESCRIPT';
+    if (lower.endsWith('.wasm')) return 'WASM_BYTES';
+    if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) return 'ES2015';
+    return undefined;
 }
 
 // The namespace cicero-core looks State types up in.
@@ -335,17 +337,19 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         return { filename, contents };
     });
 
-    const logicCodes = apTemplate.getScriptManager().getScripts().map((file: ApScript) => {
+    const logicCodes = apTemplate.getScriptManager().getScripts().flatMap((file: ApScript) => {
         const id = file.getIdentifier();
-        return {
+        const type = codeTypeForScript(id);
+        if (!type) return [];
+        return [{
             id,
             // protocol.cto's Code concept requires both fields; the archive
             // paths never set them, which made the stored row fail Concerto
             // validation. Script contents arrive as source text.
-            type: codeTypeForScript(id),
-            encoding: id.endsWith('.wasm') ? 'BASE64' : 'PLAIN_TEXT',
+            type,
+            encoding: type === 'WASM_BYTES' ? 'BASE64' : 'PLAIN_TEXT',
             value: file.contents || ''
-        };
+        }];
     });
     const stateType = stateTypeOf(apTemplate);
     

@@ -111,7 +111,11 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             getScriptManager: () => ({
                 getScripts: () => [
                     { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
+                    { getIdentifier: () => 'logic/helper.mjs', contents: 'export const x = 1;' },
+                    { getIdentifier: () => 'logic/common.cjs', contents: 'module.exports = 1;' },
                     { getIdentifier: () => 'logic/main.wasm', contents: 'AGFzbQ==' },
+                    { getIdentifier: () => 'logic/README.md', contents: '# Not executable' },
+                    { getIdentifier: () => 'logic/notes.txt', contents: 'plain text' },
                 ]
             }),
             getStateTypes: () => [] as string[]
@@ -123,6 +127,8 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.logic).not.toHaveProperty('stateType');
         expect(result.logic.codes).toEqual([
             expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/helper.mjs', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/common.cjs', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
             expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
         ]);
     });

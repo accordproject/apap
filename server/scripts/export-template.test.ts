@@ -30,6 +30,7 @@ describe('export-template CLI', () => {
                 value: source,
             }));
             expect(codes.some((code: { id: string }) => code.id.startsWith('logic/generated/'))).toBe(false);
+            expect(codes.some((code: { id: string }) => code.id === 'logic/README.md')).toBe(false);
         } finally {
             rmSync(directory, { recursive: true, force: true });
         }
