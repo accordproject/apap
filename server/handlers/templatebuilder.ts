@@ -197,6 +197,9 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
         author: db.author || 'Unknown',
         license: db.license || 'Unknown',
         description: db.description || '',
+        ...(db.displayName != null ? { displayName: db.displayName } : {}),
+        ...(db.keywords != null ? { keywords: db.keywords } : {}),
+        ...(db.logo != null ? { logo: db.logo } : {}),
         accordproject: db.metadata || {}
     };
     

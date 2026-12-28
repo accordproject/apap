@@ -252,6 +252,16 @@ describe('Template Builder - templateFromDatabase code encoding', () => {
         const template = await templateFromDatabase({ ...templateRow([]), sampleRequest: 'legacy text' });
         expect(template.getMetadata().getRequest()).toBeNull();
     });
+
+    it('preserves display name, keywords and logo when reconstructing a template', async () => {
+        const metadata = {
+            displayName: 'Readable Template Name',
+            keywords: ['agreement', 'example'],
+            logo: 'data:image/png;base64,aGVsbG8=',
+        };
+        const template = await templateFromDatabase({ ...templateRow([]), ...metadata });
+        expect(template.getMetadata().getPackageJson()).toMatchObject(metadata);
+    });
 });
 
 describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
