@@ -49,7 +49,20 @@ if (templateLookup) {
             'application/json': {
                 schema: {
                     type: 'object',
-                    properties: { error: { type: 'string' } },
+                    properties: {
+                        error: {
+                            type: 'object',
+                            properties: {
+                                code: { type: 'string', enum: ['TEMPLATE_NOT_FOUND'] },
+                                message: { type: 'string' },
+                                details: {
+                                    type: 'object',
+                                    properties: { identifier: { type: 'string' } }
+                                }
+                            },
+                            required: ['code', 'message']
+                        }
+                    },
                     required: ['error']
                 }
             }

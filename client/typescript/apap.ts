@@ -1975,7 +1975,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        error: string;
+                        error: {
+                            /** @enum {string} */
+                            code: "TEMPLATE_NOT_FOUND";
+                            message: string;
+                            details?: {
+                                identifier?: string;
+                            };
+                        };
                     };
                 };
             };

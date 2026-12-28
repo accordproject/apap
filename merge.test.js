@@ -84,7 +84,20 @@ test('merges methods on shared paths and lets explicit operations override gener
     assert.deepEqual(lookup.responses['200'], jsonResponse['200']);
     assert.deepEqual(lookup.responses['404'].content['application/json'].schema, {
         type: 'object',
-        properties: { error: { type: 'string' } },
+        properties: {
+            error: {
+                type: 'object',
+                properties: {
+                    code: { type: 'string', enum: ['TEMPLATE_NOT_FOUND'] },
+                    message: { type: 'string' },
+                    details: {
+                        type: 'object',
+                        properties: { identifier: { type: 'string' } }
+                    }
+                },
+                required: ['code', 'message']
+            }
+        },
         required: ['error']
     });
 

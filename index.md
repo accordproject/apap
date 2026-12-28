@@ -7991,7 +7991,17 @@ Status Code **404**
 
 |Name|Type|Required|Restrictions|Description|
 |---|---|---|---|---|
-|» error|string|true|none|none|
+|» error|object|true|none|none|
+|»» code|string|true|none|none|
+|»» message|string|true|none|none|
+|»» details|object|false|none|none|
+|»»» identifier|string|false|none|none|
+
+#### Enumerated Values
+
+|Property|Value|
+|---|---|
+|code|TEMPLATE_NOT_FOUND|
 
 <aside class="success">
 This operation does not require authentication
