@@ -1375,6 +1375,101 @@ describe('MCP Handler', () => {
                 closeSpy.mockRestore();
             }
         });
+
+        it('rejects id-less initialize notifications with 400 without creating a session', async () => {
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect');
+            try {
+                const res = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send({
+                        jsonrpc: '2.0',
+                        method: 'initialize',
+                        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'notif', version: '1.0' } },
+                    });
+
+                expect(res.status).toBe(400);
+                expect(res.headers['mcp-session-id']).toBeUndefined();
+                expect(res.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Bad Request: No valid session ID provided and not an initialize request',
+                    },
+                    id: null,
+                });
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+                expect(connectSpy).not.toHaveBeenCalled();
+            } finally {
+                connectSpy.mockRestore();
+            }
+        });
+
+        it.each([
+            ['id: null', {
+                jsonrpc: '2.0',
+                id: null,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'null-id', version: '1.0' } },
+            }, null],
+            ['missing jsonrpc: "2.0"', {
+                id: 11,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'no-ver', version: '1.0' } },
+            }, 11],
+            ['wrong jsonrpc version', {
+                jsonrpc: '1.0',
+                id: 12,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'wrong-ver', version: '1.0' } },
+            }, 12],
+            ['batch array payload', [{
+                jsonrpc: '2.0',
+                id: 13,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'batch', version: '1.0' } },
+            }], null],
+        ])('rejects malformed initialize payload (%s) with 400 without connecting a server', async (_label, payload, expectedId) => {
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect');
+            try {
+                const res = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(payload);
+
+                expect(res.status).toBe(400);
+                expect(res.headers['mcp-session-id']).toBeUndefined();
+                expect(res.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Bad Request: No valid session ID provided and not an initialize request',
+                    },
+                    id: expectedId,
+                });
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(connectSpy).not.toHaveBeenCalled();
+            } finally {
+                connectSpy.mockRestore();
+            }
+        });
+
+        it.each([0, 'init-str-1'])('accepts valid initialize requests with id %p', async (requestId) => {
+            const res = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: requestId,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'valid', version: '1.0' } },
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.headers['mcp-session-id']).toBe('test-session-123');
+            expect(Object.keys(transports)).toEqual(['test-session-123']);
+        });
     });
 
     // =========================================================================
@@ -1630,39 +1725,36 @@ describe('MCP Handler', () => {
         });
 
         it('POST /mcp returns id: null on 500 when request body has no id', async () => {
-            const errApp = express();
-            errApp.use(express.json());
-            errApp.use((req, res, next) => {
-                Object.defineProperty(res.locals, 'policyContext', {
-                    get() {
-                        throw new Error('Simulated internal handler exception');
-                    }
-                });
-                next();
-            });
-            errApp.use('/', mcpRouter);
+            const sid = 'err-session-no-id';
+            transports[sid] = {
+                handleRequest: jest.fn(async () => {
+                    throw new Error('Simulated internal handler exception');
+                }),
+            } as any;
+            sessionLastActivity[sid] = Date.now();
 
-            const response = await request(errApp)
-                .post('/mcp')
-                .send({
+            try {
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sid)
+                    .send({
+                        jsonrpc: '2.0',
+                        method: 'notifications/initialized',
+                    })
+                    .expect(500);
+
+                expect(response.body).toEqual({
                     jsonrpc: '2.0',
-                    method: 'initialize',
-                    params: {
-                        protocolVersion: '2025-03-26',
-                        capabilities: {},
-                        clientInfo: { name: 'test', version: '1.0' }
-                    }
-                })
-                .expect(500);
-
-            expect(response.body).toEqual({
-                jsonrpc: '2.0',
-                error: {
-                    code: -32603,
-                    message: 'Internal server error',
-                },
-                id: null,
-            });
+                    error: {
+                        code: -32603,
+                        message: 'Internal server error',
+                    },
+                    id: null,
+                });
+            } finally {
+                delete transports[sid];
+                delete sessionLastActivity[sid];
+            }
         });
 
         it('completes initialize handshake and reads schema and template resources with valid mcp-session-id', async () => {

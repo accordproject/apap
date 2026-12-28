@@ -4,6 +4,7 @@ import {
     McpServer,
     ResourceTemplate,
     isInitializeRequest,
+    isJSONRPCRequest,
     ProtocolError,
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -927,7 +928,7 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 });
                 return;
             }
-        } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
+        } else if (!sessionId && req.method === 'POST' && isJSONRPCRequest(req.body) && isInitializeRequest(req.body)) {
             evictExpiredSessions();
             const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
             const activeAndPendingSessions = Object.keys(transports).length + pendingSessionInitializations;
