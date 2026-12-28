@@ -44,9 +44,12 @@ A2A development runner, so they must be updated manually.
 
 ## Follow-up requirements
 
-The current REST and MCP surfaces preserve their existing unauthenticated
+`/mcp` now shares `AUTH_ADAPTER` with `/a2a` and requires a Bearer token unless
+`AUTH_ADAPTER=none` is configured (development/test only).
+
+The current REST CRUD surfaces still preserve their existing unauthenticated
 behavior through `DevelopmentPrincipal`. Before enabling shared authentication
-in PR 2, the remaining generic REST CRUD get/create/update/delete paths must be
+for REST, the remaining generic REST CRUD get/create/update/delete paths must be
 moved behind shared services and the central authorization policy. Enabling an
 auth guard alone would leave those direct database paths outside the policy.
 The optional root LCP builder also reads the database directly; move it behind

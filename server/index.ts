@@ -17,7 +17,7 @@ import templatesRouter from './handlers/templates';
 import agreementsRouter from './handlers/agreements';
 import sharedModelsRouter from './handlers/sharedmodels';
 import capabilitiesRouter from './handlers/capabilities';
-import mcpRouter, { startSessionCleanup } from './handlers/mcp';
+import { createMcpRouter, startSessionCleanup } from './handlers/mcp';
 import authRouter from './handlers/auth';
 import lcpRouter from './handlers/lcp';
 import { createA2AComponents } from './handlers/a2a';
@@ -46,8 +46,8 @@ const a2aConfig = loadA2AConfig();
 // every caller would share the proxy's address and one bucket. Defaults to
 // false, i.e. direct connections, which is the pre-existing behaviour.
 app.set('trust proxy', a2aConfig.trustProxy);
-// One adapter instance is shared by every protocol entry point. PR 2 reuses
-// this instance when it enables the REST and MCP authentication guards.
+// One adapter instance is shared by every protocol entry point (/a2a and /mcp);
+// REST routes will reuse it once CRUD handlers migrate behind shared services.
 const authAdapter = createAuthAdapter(a2aConfig);
 const a2a = createA2AComponents(db, a2aConfig, authAdapter);
 // The SDK handler is itself a router and constrains this mount to GET /.
@@ -70,7 +70,7 @@ app.use('/templates', templatesRouter);
 app.use('/agreements', agreementsRouter);
 app.use('/sharedmodels', sharedModelsRouter);
 app.use('/capabilities', capabilitiesRouter);
-app.use('/', mcpRouter);
+app.use('/', createMcpRouter({ authAdapter, rejectUnauthenticated: a2aConfig.isProduction }));
 app.use('/', authRouter);
 app.use('/', lcpRouter);
 
