@@ -2,7 +2,12 @@ import { Role, TaskState, type Message } from '@a2a-js/sdk';
 import { RequestContext, ServerCallContext } from '@a2a-js/sdk/server';
 import { AuthenticatedPrincipal } from '../auth/types';
 import type { Database } from '../db/client';
-import { AgreementTriggerError, ValidationError } from '../services/errors';
+import {
+    AgreementTriggerError,
+    InvalidIdentifierError,
+    SharedModelNotFoundError,
+    ValidationError,
+} from '../services/errors';
 import { ApapA2AService } from '../services/a2aService';
 import { ApapAgentExecutor, parseSkillInvocation } from './executor';
 
@@ -254,4 +259,40 @@ describe('Explicit null skill input', () => {
             expect(operation).not.toHaveBeenCalled();
         },
     );
+
+    test('preserves SharedModelNotFoundError code and message as TASK_STATE_FAILED', async () => {
+        const publish = jest.fn();
+        const getTemplateById = jest.fn().mockRejectedValue(
+            new SharedModelNotFoundError('ap://shared/missing@1.0.0'),
+        );
+
+        await executorWith({ getTemplateById }).execute(
+            context(userMessage({ skillId: 'get-template', input: { id: 1 } }), ['apap:templates:read']),
+            { publish } as any,
+        );
+
+        expect(lastEvent(publish).data.status.state).toBe(TaskState.TASK_STATE_FAILED);
+        expect(errorOf(lastEvent(publish))).toEqual({
+            code: 'SHARED_MODEL_NOT_FOUND',
+            message: 'SharedModel not found: ap://shared/missing@1.0.0',
+        });
+    });
+
+    test('maps InvalidIdentifierError to TASK_STATE_REJECTED with code and message', async () => {
+        const publish = jest.fn();
+        const getTemplateById = jest.fn().mockRejectedValue(
+            new InvalidIdentifierError('Template', 'bad-id'),
+        );
+
+        await executorWith({ getTemplateById }).execute(
+            context(userMessage({ skillId: 'get-template', input: { id: 1 } }), ['apap:templates:read']),
+            { publish } as any,
+        );
+
+        expect(lastEvent(publish).data.status.state).toBe(TaskState.TASK_STATE_REJECTED);
+        expect(errorOf(lastEvent(publish))).toEqual({
+            code: 'INVALID_IDENTIFIER',
+            message: 'Invalid Template identifier: expected an integer from 1 to 2147483647',
+        });
+    });
 });

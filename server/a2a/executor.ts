@@ -167,6 +167,8 @@ const PUBLIC_ERRORS: Readonly<Record<string, (error: ServiceError) => PublicErro
     }),
     TEMPLATE_NOT_FOUND: (error) => ({ code: error.code, message: error.message }),
     AGREEMENT_NOT_FOUND: (error) => ({ code: error.code, message: error.message }),
+    SHARED_MODEL_NOT_FOUND: (error) => ({ code: error.code, message: error.message }),
+    INVALID_IDENTIFIER: (error) => ({ code: error.code, message: error.message }),
 };
 
 const CODE_ONLY_MESSAGES: Readonly<Record<string, string>> = {
@@ -194,6 +196,7 @@ function safeError(error: unknown): PublicError {
 function terminalState(error: unknown): TaskState {
     if (error instanceof ServiceError && [
         'INVALID_PAYLOAD',
+        'INVALID_IDENTIFIER',
         'VALIDATION_ERROR',
         'INSUFFICIENT_SCOPE',
     ].includes(error.code)) {
