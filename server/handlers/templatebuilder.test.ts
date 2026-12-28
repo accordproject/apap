@@ -262,6 +262,16 @@ describe('Template Builder - templateFromDatabase code encoding', () => {
         const template = await templateFromDatabase({ ...templateRow([]), ...metadata });
         expect(template.getMetadata().getPackageJson()).toMatchObject(metadata);
     });
+
+    it('reconstructs older rows without optional display metadata', async () => {
+        const template = await templateFromDatabase({
+            ...templateRow([]), displayName: null, keywords: null, logo: null,
+        });
+        const metadata = template.getMetadata().getPackageJson();
+        expect(metadata.displayName).toBeUndefined();
+        expect(metadata.logo).toBeUndefined();
+        expect(metadata.keywords).toEqual([]);
+    });
 });
 
 describe('Template Builder - SSRF Prevention in templateFromDatabase', () => {
