@@ -894,7 +894,8 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-    jest.mocked(globalThis.fetch).mockRestore();
+    // Not mockRestore: jest.restoreAllMocks() in a test may have removed the mock already.
+    globalThis.fetch = fetchModel;
 });
 
 describe('MCP Handler', () => {
@@ -2754,6 +2755,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
         return {
             getRequestTypes: () => ['test@1.0.0.Request'],
             getModelManager: () => mm,
+            isStateful: () => true,
         } as any;
     }
 
