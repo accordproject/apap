@@ -23,6 +23,9 @@ import {
 } from '../services/errors';
 import type { PolicyContext } from '../services/policy';
 import { createLegacyPolicyContext } from '../services/policy';
+import { MAX_INTEGER_ID, parseIntegerId, isUriIdentifier } from '../services/identifiers';
+
+export { MAX_INTEGER_ID, parseIntegerId, isUriIdentifier };
 
 /**
  * The typed 404 for a `/:id` route that matched no row, so single-resource reads, updates
@@ -398,22 +401,6 @@ interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
     listService?: ListService<any>;
 }
 
-/** Largest value of a Postgres `integer` (`serial`) column. */
-export const MAX_INTEGER_ID = 2147483647;
-
-/**
- * Parses a path identifier for an integer-keyed table: a decimal integer from 1 to
- * MAX_INTEGER_ID, or `undefined` for anything else. `parseInt` would read `1abc` as 1,
- * and a larger value reaches Postgres, which rejects it as out of range.
- */
-export function parseIntegerId(raw: string): number | undefined {
-    if (!/^\d+$/.test(raw)) {
-        return undefined;
-    }
-    const id = Number(raw);
-    return id >= 1 && id <= MAX_INTEGER_ID ? id : undefined;
-}
-
 /**
  * Builds the row lookup for a single-resource route from its `:id` path segment.
  * The RI keys rows by integer `id`, but `openapi.json` and the generated client
@@ -434,7 +421,7 @@ export function pathIdentifierCondition<T extends PgTable<any> & TableWithId>(
     if (id !== undefined) {
         return eq(table.id, id);
     }
-    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    if (table.uri && isUriIdentifier(raw)) {
         return eq(table.uri, raw);
     }
     return undefined;
