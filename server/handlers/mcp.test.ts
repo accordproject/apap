@@ -879,7 +879,7 @@ const modelFixtures = new Map([
 
 const fetchModel = globalThis.fetch;
 beforeAll(() => {
-    jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+    globalThis.fetch = async (input, options) => {
         const url = input instanceof Request ? input.url : String(input);
         const fixture = modelFixtures.get(url);
         if (!fixture) {
@@ -890,11 +890,11 @@ beforeAll(() => {
         }
         const modelPath = path.join(__dirname, '../test/mcp-models', fixture);
         return new Response(fs.readFileSync(modelPath, 'utf8'));
-    });
+    };
 });
 
 afterAll(() => {
-    jest.mocked(globalThis.fetch).mockRestore();
+    globalThis.fetch = fetchModel;
 });
 
 describe('MCP Handler', () => {
@@ -2754,6 +2754,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
         return {
             getRequestTypes: () => ['test@1.0.0.Request'],
             getModelManager: () => mm,
+            isStateful: () => true,
         } as any;
     }
 
