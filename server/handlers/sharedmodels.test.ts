@@ -1,9 +1,15 @@
 import { describe, it, expect, beforeEach, afterAll, jest } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
-import sharedModelsRouter from './sharedmodels';
+import sharedModelsRouter, { SecureFileLoader } from './sharedmodels';
 import { concertoValidation } from './concertovalidation';
 import { globalErrorHandler } from '../middleware/errorHandler';
+import { ModelManager } from '@accordproject/concerto-core';
+import {
+    ExternalModelBudget,
+    MAX_EXTERNAL_MODEL_FILES,
+    MAX_EXTERNAL_MODEL_TOTAL_BYTES,
+} from './retrievers/allowlist';
 
 jest.mock('./crud', () => ({
     buildCrudRouter: jest.fn(() => {
@@ -338,6 +344,169 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
             expect(response.status).toBe(500);
             expect(db.select).toHaveBeenCalledTimes(1);
             expect(fetchMock).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('external model fan-out and cumulative byte budgets', () => {
+        it('aborts POST /sharedmodels when transitive imports exceed the per-operation file cap', async () => {
+            const totalImports = MAX_EXTERNAL_MODEL_FILES + 5;
+            const importLines = Array.from({ length: totalImports }, (_, i) =>
+                `import org.accordproject.dep${i}@1.0.0.Dep${i} from https://models.accordproject.org/dep-${i}.cto`
+            ).join('\n');
+            const rootCto = `
+                namespace org.accordproject.fanout@1.0.0
+                ${importLines}
+                concept RootConcept { o String name }
+            `;
+
+            const fetchMock = jest.fn().mockImplementation(async (url: any): Promise<any> => {
+                if (url === 'https://models.accordproject.org/fanout.cto') {
+                    return createMockResponse(rootCto);
+                }
+                const match = /dep-(\d+)\.cto$/.exec(String(url));
+                if (match) {
+                    const idx = match[1];
+                    return createMockResponse(`
+                        namespace org.accordproject.dep${idx}@1.0.0
+                        concept Dep${idx} { o String id }
+                    `);
+                }
+                throw new Error(`Unexpected URL: ${url}`);
+            });
+            (global as any).fetch = fetchMock;
+
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/fanout.cto' });
+
+            expect(response.status).toBe(400);
+            expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
+            expect(response.body.details).toContain(
+                `External model fetch limit exceeded: maximum of ${MAX_EXTERNAL_MODEL_FILES} files per operation.`
+            );
+            // Root fetch + transitive fetches must never exceed MAX_EXTERNAL_MODEL_FILES
+            expect(fetchMock).toHaveBeenCalledTimes(MAX_EXTERNAL_MODEL_FILES);
+        });
+
+        it('aborts POST /sharedmodels when cumulative downloaded bytes exceed the operation ceiling', async () => {
+            // Each model is ~950 KB (under the 1 MB per-file cap), so 12 files exceed the 10 MB cumulative cap.
+            const depCount = 12;
+            const padding = 'a'.repeat(950 * 1024);
+            const importLines = Array.from({ length: depCount }, (_, i) =>
+                `import org.accordproject.big${i}@1.0.0.Big${i} from https://models.accordproject.org/big-${i}.cto`
+            ).join('\n');
+            const rootCto = `
+                namespace org.accordproject.bigroot@1.0.0
+                ${importLines}
+                concept BigRoot { o String name }
+            `;
+
+            const fetchMock = jest.fn().mockImplementation(async (url: any): Promise<any> => {
+                if (url === 'https://models.accordproject.org/bigroot.cto') {
+                    return createMockResponse(rootCto);
+                }
+                const match = /big-(\d+)\.cto$/.exec(String(url));
+                if (match) {
+                    const idx = match[1];
+                    const body = `/* ${padding} */\nnamespace org.accordproject.big${idx}@1.0.0\nconcept Big${idx} { o String id }`;
+                    return {
+                        ok: true,
+                        text: async () => body,
+                        headers: { get: (name: string): string | null => name === 'content-length' ? String(Buffer.byteLength(body, 'utf8')) : null },
+                        body: {
+                            getReader: () => {
+                                let readCount = 0;
+                                return {
+                                    read: async () => {
+                                        if (readCount++ === 0) {
+                                            return { done: false, value: new TextEncoder().encode(body) };
+                                        }
+                                        return { done: true };
+                                    },
+                                    cancel: async () => {},
+                                };
+                            },
+                        },
+                    };
+                }
+                throw new Error(`Unexpected URL: ${url}`);
+            });
+            (global as any).fetch = fetchMock;
+
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/bigroot.cto' });
+
+            expect(response.status).toBe(400);
+            expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
+            expect(response.body.details).toContain(
+                `External model cumulative size limit exceeded: maximum of ${MAX_EXTERNAL_MODEL_TOTAL_BYTES} bytes per operation.`
+            );
+        });
+
+        it('keeps budgets isolated across concurrent POST /sharedmodels requests', async () => {
+            // Each request fetches 1 root + 30 transitive models = 31 files; two concurrent requests = 62 > 50.
+            const depCount = 30;
+            const makeRoot = (tag: string) => {
+                const imports = Array.from({ length: depCount }, (_, i) =>
+                    `import org.accordproject.${tag}dep${i}@1.0.0.Dep${i} from https://models.accordproject.org/${tag}-dep-${i}.cto`
+                ).join('\n');
+                return `
+                    namespace org.accordproject.${tag}root@1.0.0
+                    ${imports}
+                    concept Root { o String name }
+                `;
+            };
+
+            (global as any).fetch = jest.fn().mockImplementation(async (url: any): Promise<any> => {
+                await new Promise((resolve) => setTimeout(resolve, 2));
+                const urlStr = String(url);
+                if (urlStr === 'https://models.accordproject.org/reqa-root.cto') {
+                    return createMockResponse(makeRoot('reqa'));
+                }
+                if (urlStr === 'https://models.accordproject.org/reqb-root.cto') {
+                    return createMockResponse(makeRoot('reqb'));
+                }
+                const match = /\/(reqa|reqb)-dep-(\d+)\.cto$/.exec(urlStr);
+                if (match) {
+                    const [, tag, idx] = match;
+                    return createMockResponse(`
+                        namespace org.accordproject.${tag}dep${idx}@1.0.0
+                        concept Dep${idx} { o String id }
+                    `);
+                }
+                throw new Error(`Unexpected URL: ${urlStr}`);
+            });
+
+            const [resA, resB] = await Promise.all([
+                request(app).post('/sharedmodels').send({ uri: 'https://models.accordproject.org/reqa-root.cto' }),
+                request(app).post('/sharedmodels').send({ uri: 'https://models.accordproject.org/reqb-root.cto' }),
+            ]);
+
+            expect(resA.status).toBe(200);
+            expect(resB.status).toBe(200);
+        });
+
+        it('enforces custom budget limits when SecureFileLoader is used directly', async () => {
+            const fetchMock = jest.fn().mockImplementation(async (url: any): Promise<any> => {
+                const match = /direct-(\d+)\.cto$/.exec(String(url));
+                const idx = match ? match[1] : '0';
+                return createMockResponse(`
+                    namespace org.accordproject.direct${idx}@1.0.0
+                    concept Direct${idx} { o String id }
+                `);
+            });
+            (global as any).fetch = fetchMock;
+
+            const mm = new ModelManager({ addMetamodel: true });
+            const budget = new ExternalModelBudget({ maxFiles: 2, maxTotalBytes: MAX_EXTERNAL_MODEL_TOTAL_BYTES });
+            const loader = new SecureFileLoader(mm, budget);
+
+            await loader.load('https://models.accordproject.org/direct-1.cto', {});
+            await loader.load('https://models.accordproject.org/direct-2.cto', {});
+            await expect(loader.load('https://models.accordproject.org/direct-3.cto', {}))
+                .rejects.toThrow('External model fetch limit exceeded: maximum of 2 files per operation.');
+            expect(fetchMock).toHaveBeenCalledTimes(2);
         });
     });
 });
