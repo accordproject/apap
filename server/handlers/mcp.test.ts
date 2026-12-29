@@ -2747,6 +2747,13 @@ describe('URI identifier resolution in MCP tools and resources', () => {
 
     let client: Client;
     let mockDb: any;
+    let activeSpies: Array<{ mockRestore: () => void }> = [];
+
+    function spyOnTemplateMethod<K extends 'draft' | 'trigger'>(method: K) {
+        const spy = jest.spyOn(TemplateArchiveProcessor.prototype, method);
+        activeSpies.push(spy);
+        return spy;
+    }
 
     function createTriggerModelTemplate() {
         const mm = new ModelManager();
@@ -2754,6 +2761,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
         return {
             getRequestTypes: () => ['test@1.0.0.Request'],
             getModelManager: () => mm,
+            isStateful: () => true,
         } as any;
     }
 
@@ -2767,7 +2775,9 @@ describe('URI identifier resolution in MCP tools and resources', () => {
     });
 
     afterEach(async () => {
-        jest.restoreAllMocks();
+        for (const spy of activeSpies.splice(0)) {
+            spy.mockRestore();
+        }
         if (client) {
             await client.close();
         }
@@ -2903,7 +2913,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
             .mockResolvedValueOnce([validAgreementRow])
             .mockResolvedValueOnce([validTemplateRow]);
         mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({} as any);
-        jest.spyOn(TemplateArchiveProcessor.prototype, 'draft').mockResolvedValue('Rendered markdown');
+        spyOnTemplateMethod('draft').mockResolvedValue('Rendered markdown');
 
         const result = await client.callTool({
             name: 'convert-agreement-to-format',
@@ -2922,8 +2932,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
             .mockResolvedValueOnce([validTemplateRow])
             .mockResolvedValueOnce([validAgreementRow]);
         mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(createTriggerModelTemplate());
-        const triggerSpy = jest
-            .spyOn(TemplateArchiveProcessor.prototype, 'trigger')
+        const triggerSpy = spyOnTemplateMethod('trigger')
             .mockResolvedValue({ result: { ok: true }, state: { count: 1 } } as any);
 
         const result = await client.callTool({
@@ -2964,7 +2973,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
                     .mockResolvedValueOnce([validAgreementRow])
                     .mockResolvedValueOnce([validTemplateRow]);
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({} as any);
-                jest.spyOn(TemplateArchiveProcessor.prototype, 'draft').mockResolvedValue('Rendered markdown');
+                spyOnTemplateMethod('draft').mockResolvedValue('Rendered markdown');
 
                 const result = await client.callTool({
                     name: 'convert-agreement-to-format',
@@ -2987,8 +2996,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
                     .mockResolvedValueOnce([validTemplateRow])
                     .mockResolvedValueOnce([validAgreementRow]);
                 mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(createTriggerModelTemplate());
-                jest
-                    .spyOn(TemplateArchiveProcessor.prototype, 'trigger')
+                spyOnTemplateMethod('trigger')
                     .mockResolvedValue({ result: { ok: true }, state: { count: 1 } } as any);
 
                 const result = await client.callTool({
