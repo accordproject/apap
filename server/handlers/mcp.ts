@@ -860,6 +860,33 @@ const router = express.Router();
  */
 router.all('/mcp', async (req: Request, res: Response) => {
     let releaseSessionReservation: (() => void) | undefined;
+    let createdTransport: NodeStreamableHTTPServerTransport | undefined;
+    let initializedSessionId: string | undefined;
+    const cleanupFailedInitialization = async () => {
+        if (!createdTransport) {
+            return;
+        }
+        const transportToClose = createdTransport;
+        const sid = initializedSessionId ?? transportToClose.sessionId;
+        createdTransport = undefined;
+        // Clear the registry before calling close() so a throwing close() cannot strand capacity.
+        if (sid) {
+            delete transports[sid];
+            delete sessionLastActivity[sid];
+        }
+        if (!res.headersSent) {
+            res.removeHeader('mcp-session-id');
+        }
+        try {
+            await transportToClose.close?.();
+        } catch (closeErr) {
+            console.error({
+                type: 'transport_close_error',
+                sessionId: sid,
+                error: closeErr instanceof Error ? closeErr.message : String(closeErr),
+            });
+        }
+    };
     // Structured log without PII
     console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
 
@@ -935,12 +962,14 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 onsessioninitialized: (sessionId) => {
                     // Store the transport by session ID when session is initialized
                     releaseSessionReservation?.();
+                    initializedSessionId = sessionId;
                     console.log({ type: 'streamable_http_session_initialized', sessionId });
                     transports[sessionId] = transport;
                     sessionLastActivity[sessionId] = Date.now();
                     res.setHeader('mcp-session-id', sessionId);
                 }
             });
+            createdTransport = transport;
 
             // Set up onclose handler to clean up transport when closed
             transport.onclose = () => {
@@ -978,8 +1007,12 @@ router.all('/mcp', async (req: Request, res: Response) => {
 
         // Handle the request with the transport
         await transport.handleRequest(req, res, req.body);
+        if (createdTransport && initializedSessionId && res.statusCode >= 400) {
+            await cleanupFailedInitialization();
+        }
         console.log({ type: 'transport_handled_request' });
     } catch (error) {
+        await cleanupFailedInitialization();
         console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
         if (!res.headersSent) {
             res.status(500).json({

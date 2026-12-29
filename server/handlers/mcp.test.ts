@@ -61,6 +61,8 @@ import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { ProtocolError, ProtocolErrorCode, InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { InMemoryEventStore } from './inmemoryeventstore';
 import { validateAgreementBody } from '../services/agreementService';
 import {
     AgreementConversionError,
@@ -1160,6 +1162,218 @@ describe('MCP Handler', () => {
             expect(transports['stale-session']).toBeUndefined();
             expect(res.status).toBe(200);
             expect(res.headers['mcp-session-id']).toBe('test-session-123');
+        });
+
+        it('closes transport, deletes session, and strips header when handleRequest rejects after onsessioninitialized', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 201,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'post-init-throw', version: '1.0' } },
+            };
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            const handleRequestSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest')
+                .mockImplementationOnce(async function (this: any) {
+                    await this._webStandardTransport._onsessioninitialized('test-session-123');
+                    throw new Error('post-init handleRequest failure');
+                });
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(500);
+                expect(failedRes.headers['mcp-session-id']).toBeUndefined();
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(retryRes.headers['mcp-session-id']).toBe('test-session-123');
+                expect(Object.keys(transports)).toEqual(['test-session-123']);
+            } finally {
+                handleRequestSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('cleans up failed session when real SDK handlePostRequest fails during priming event storage', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 202,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'priming-fail', version: '1.0' } },
+            };
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            (InMemoryEventStore as unknown as jest.Mock).mockImplementationOnce(() => ({
+                storeEvent: jest.fn<any>().mockRejectedValueOnce(new Error('priming storeEvent failure')),
+                replayEventsAfter: jest.fn<any>().mockResolvedValue(undefined),
+            }));
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(400);
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+
+                const followUpRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .set('mcp-session-id', 'test-session-123')
+                    .send({ jsonrpc: '2.0', id: 203, method: 'ping' });
+
+                expect(followUpRes.status).toBe(404);
+
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(retryRes.headers['mcp-session-id']).toBe('test-session-123');
+                expect(Object.keys(transports)).toEqual(['test-session-123']);
+            } finally {
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('closes newly created transport when server.connect fails before initialization', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect')
+                .mockRejectedValueOnce(new Error('connect failed before init'));
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 204,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'connect-fail', version: '1.0' } },
+            };
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(500);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+
+                connectSpy.mockRestore();
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(Object.keys(transports)).toHaveLength(1);
+            } finally {
+                connectSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('still clears session registry when transport.close throws during failed initialization cleanup', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 205,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'close-throw', version: '1.0' } },
+            };
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close')
+                .mockImplementationOnce(async () => {
+                    throw new Error('close failed');
+                });
+            const handleRequestSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest')
+                .mockImplementationOnce(async function (this: any) {
+                    await this._webStandardTransport._onsessioninitialized('test-session-123');
+                    throw new Error('post-init failure with throwing close');
+                });
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(500);
+                expect(failedRes.headers['mcp-session-id']).toBeUndefined();
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(Object.keys(transports)).toEqual(['test-session-123']);
+            } finally {
+                handleRequestSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('does not close or remove an existing reused session when its handleRequest rejects', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initRes = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 206,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'reused', version: '1.0' } },
+                });
+
+            expect(initRes.status).toBe(200);
+            const sessionId = initRes.headers['mcp-session-id'];
+            expect(sessionId).toBe('test-session-123');
+
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            const handleRequestSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest')
+                .mockRejectedValueOnce(new Error('transient follow-up error'));
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', id: 207, method: 'ping' });
+
+                expect(failedRes.status).toBe(500);
+                expect(closeSpy).not.toHaveBeenCalled();
+                expect(transports[sessionId]).toBeDefined();
+                expect(sessionLastActivity[sessionId]).toBeDefined();
+
+                const pingRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', id: 208, method: 'ping' });
+
+                expect(pingRes.status).toBe(200);
+            } finally {
+                handleRequestSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
         });
     });
 
