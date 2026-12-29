@@ -304,7 +304,7 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
  * Kept out of `templateFromDatabase` because convert and trigger also call it,
  * and stored templates must keep loading.
  *
- * @throws InvalidPayloadError if the text does not match the model
+ * @throws InvalidPayloadError if the text cannot be parsed against the model
  */
 export function assertTemplateTextMatchesModel(apTemplate: ApTemplate): void {
     // Same kind mapping as template-engine's TemplateArchiveProcessor.draft().
@@ -316,7 +316,7 @@ export function assertTemplateTextMatchesModel(apTemplate: ApTemplate): void {
             templateKind,
         );
     } catch (err: any) {
-        throw new InvalidPayloadError('Template text does not match the template model', {
+        throw new InvalidPayloadError('Template text could not be parsed against the template model', {
             reason: err?.message ?? String(err),
         });
     }
