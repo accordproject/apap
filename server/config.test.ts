@@ -66,6 +66,16 @@ describe('loadA2AConfig', () => {
         })).toThrow(/PUBLIC_BASE_URL must not contain a fragment/);
     });
 
+    test.each([
+        'https://user:pass@apap.example.com',
+        'https://token@apap.example.com',
+        'https://:secret@apap.example.com',
+        'http://user:pass@localhost:9000',
+    ])('rejects PUBLIC_BASE_URL containing embedded credentials: %s', (PUBLIC_BASE_URL) => {
+        expect(() => loadA2AConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'none', PUBLIC_BASE_URL }))
+            .toThrow(/PUBLIC_BASE_URL must not contain credentials/);
+    });
+
     test.each(['ftp://apap.example.com', 'file:///tmp/apap', 'mailto:apap@example.com'])(
         'rejects an unusable A2A HTTP endpoint in PUBLIC_BASE_URL: %s',
         (PUBLIC_BASE_URL) => {

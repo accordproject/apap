@@ -67,4 +67,20 @@ describe('GET /.well-known/legal-context.json', () => {
 
         expect(res.status).toBe(500);
     });
+
+    it.each([
+        ['APAP_PUBLIC_BASE_URL', 'https://user:secret@apap.example', { LCP_ROOT_AGREEMENT_ID: '1' }],
+        ['LCP_TERMS_URL', 'https://user:secret@terms.example/agreement.md', {}],
+        ['LCP_API_URL', 'https://user:secret@api.example/', { LCP_TERMS_URL: 'https://terms.example/agreement.md' }],
+    ])('returns INVALID_CONFIGURATION when %s contains embedded credentials', async (envVar, value, extraEnv) => {
+        Object.assign(process.env, extraEnv, { [envVar]: value });
+
+        const res = await request(buildApp()).get('/.well-known/legal-context.json');
+
+        expect(res.status).toBe(500);
+        expect(res.body.error).toMatchObject({
+            code: 'INVALID_CONFIGURATION',
+            message: expect.stringContaining(`${envVar} must not contain credentials`),
+        });
+    });
 });

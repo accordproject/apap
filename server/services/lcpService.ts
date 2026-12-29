@@ -123,6 +123,9 @@ export function assertAbsoluteHttpsUrl(value: string, label: string): string {
     if (url.protocol !== 'https:') {
         throw new InvalidConfigurationError(`${label} must use https`);
     }
+    if (url.username || url.password) {
+        throw new InvalidConfigurationError(`${label} must not contain credentials`);
+    }
     return url.toString();
 }
 

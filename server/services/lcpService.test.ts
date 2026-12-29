@@ -120,6 +120,15 @@ describe('lcpService', () => {
             expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
             expect(() => assertAbsoluteHttpsUrl('http://apap.example', 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
         });
+
+        it.each([
+            'https://user:pass@apap.example/terms',
+            'https://token@apap.example/terms',
+            'https://:secret@apap.example/terms',
+        ])('rejects URLs containing embedded credentials: %s', (url) => {
+            expect(() => assertAbsoluteHttpsUrl(url, 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
+            expect(() => assertAbsoluteHttpsUrl(url, 'LCP_TERMS_URL')).toThrow(/LCP_TERMS_URL must not contain credentials/);
+        });
     });
 
     describe('resolvePublicBaseUrl', () => {
@@ -168,6 +177,12 @@ describe('lcpService', () => {
             expect(() => resolvePublicBaseUrl()).toThrow(InvalidConfigurationError);
             process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example?foo=bar';
             expect(() => resolvePublicBaseUrl()).toThrow(InvalidConfigurationError);
+        });
+
+        it('rejects APAP_PUBLIC_BASE_URL containing embedded credentials', () => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://user:secret@apap.example';
+            expect(() => resolvePublicBaseUrl()).toThrow(InvalidConfigurationError);
+            expect(() => resolvePublicBaseUrl()).toThrow(/APAP_PUBLIC_BASE_URL must not contain credentials/);
         });
     });
 
