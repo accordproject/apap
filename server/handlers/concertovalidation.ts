@@ -9,7 +9,7 @@ import { Factory, ModelManager, Serializer } from '@accordproject/concerto-core'
  * Kept as a promise so that concurrent callers share a single load and so that
  * a manager is never published before its external models have been loaded.
  */
-let defaultModelManagerPromise: Promise<ModelManager> = undefined;
+let defaultModelManagerPromise: Promise<ModelManager> | undefined = undefined;
 
 function createDefaultModelManager(): ModelManager {
     // `strict` was removed in concerto-core 4.x; versioned namespaces are mandatory now.
@@ -74,20 +74,24 @@ function normalizeAgreementJsonField(value: unknown, fieldName: string): string 
  * ModelContextProtocol schema. Stringifies the Agreement model's JSON-valued
  * `data` and `state` fields, and the Template model's JSON-valued
  * `sampleRequest` field, before validation.
- * 
+ *
  * @param typeName - The name of the Concerto type to validate against
  * @param body - The object containing the payload to validate
  * @param modelManager - Optional custom ModelManager to use for validation. When omitted, the shared default ModelManager is loaded.
  * @returns A ValidationResult indicating success or failure with error details
- * 
+ *
  * The model manager is resolved before validation so that a failure to load the
  * default models surfaces as a server error rather than as an invalid request body.
- * 
+ *
  * @example
  * const result = await concertoValidation('Agreement', req.body);
  * if (!result.success) return res.status(400).json(result.error);
  */
-export async function concertoValidation(typeName: string, body: any, modelManager?: ModelManager): Promise<ValidationResult> {
+export async function concertoValidation(
+    typeName: string,
+    body: any,
+    modelManager?: ModelManager
+): Promise<ValidationResult> {
     const activeModelManager = modelManager ?? (await getDefaultModelManager());
 
     try {
@@ -113,15 +117,20 @@ export async function concertoValidation(typeName: string, body: any, modelManag
 
         const factory = new Factory(activeModelManager);
         const serializer = new Serializer(factory, activeModelManager);
-        const instance = serializer.fromJSON({ $class: `org.accordproject.protocol@1.0.0.${typeName}`, ...body }, 
-            { acceptResourcesForRelationships: false, validate: true, strictQualifiedDateTimes: true });
-        
+        const instance = serializer.fromJSON(
+            { $class: `org.accordproject.protocol@1.0.0.${typeName}`, ...body },
+            {
+                acceptResourcesForRelationships: false,
+                validate: true,
+                strictQualifiedDateTimes: true,
+            }
+        );
+
         return {
             success: true,
-            data: serializer.toJSON(instance)
-        }
-    }
-    catch (err) {
+            data: serializer.toJSON(instance),
+        };
+    } catch (err) {
         console.log(err);
         return {
             success: false,
@@ -129,10 +138,42 @@ export async function concertoValidation(typeName: string, body: any, modelManag
                 errors: [
                     {
                         message: err instanceof Error ? err.message : String(err),
-                    }
-                ]
-            }
+                    },
+                ],
+            },
+        };
+    }
+}
 
-        }
+/**
+ * Validates a Concerto resource using its own fully qualified $class.
+ * Unlike concertoValidation(), this does not assume the protocol namespace.
+ */
+export async function concertoResourceValidation(resource: any, modelManager: ModelManager): Promise<ValidationResult> {
+    try {
+        const factory = new Factory(modelManager);
+        const serializer = new Serializer(factory, modelManager);
+
+        const instance = serializer.fromJSON(resource, {
+            acceptResourcesForRelationships: false,
+            validate: true,
+            strictQualifiedDateTimes: true,
+        });
+
+        return {
+            success: true,
+            data: serializer.toJSON(instance),
+        };
+    } catch (err) {
+        return {
+            success: false,
+            error: {
+                errors: [
+                    {
+                        message: err instanceof Error ? err.message : String(err),
+                    },
+                ],
+            },
+        };
     }
 }
