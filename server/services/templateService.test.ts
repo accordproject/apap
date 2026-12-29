@@ -1,3 +1,4 @@
+import { useLocalConcertoModels } from '../test/localConcertoModels';
 import { jest } from '@jest/globals';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import fs from 'fs';
@@ -174,6 +175,8 @@ function createMockDb() {
 function context(db: ReturnType<typeof createMockDb>) {
     return createPolicyContext(db, new DevelopmentPrincipal());
 }
+
+useLocalConcertoModels();
 
 describe('templateService', () => {
     let db: ReturnType<typeof createMockDb>;
