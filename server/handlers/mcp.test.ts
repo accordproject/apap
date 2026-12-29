@@ -59,7 +59,10 @@ import {
 } from './concertoSerialization';
 import { Agreement, Template } from '../db/schema';
 import { ModelManager, Factory, Serializer } from '@accordproject/concerto-core';
+import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { ProtocolError, ProtocolErrorCode, InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { InMemoryEventStore } from './inmemoryeventstore';
 import { validateAgreementBody } from '../services/agreementService';
 import {
     AgreementConversionError,
@@ -865,6 +868,35 @@ describe('isAllowedMcpOrigin (DNS rebinding guard)', () => {
     });
 });
 
+const modelFixtures = new Map([
+    ['https://models.accordproject.org/concerto/metamodel@0.4.0.cto', 'metamodel@0.4.0.cto'],
+    ['https://models.accordproject.org/markdown/commonmark@0.5.0.cto', 'commonmark@0.5.0.cto'],
+    ['https://models.accordproject.org/accordproject/party@0.2.0.cto', 'party@0.2.0.cto'],
+    ['https://models.accordproject.org/accordproject/contract@0.2.0.cto', '../archives/latedeliveryandpenalty-typescript/model/@models.accordproject.org.accordproject.contract@0.2.0.cto'],
+    ['https://models.accordproject.org/accordproject/runtime@0.2.0.cto', '../archives/latedeliveryandpenalty-typescript/model/@models.accordproject.org.accordproject.runtime@0.2.0.cto'],
+    ['https://models.accordproject.org/time@0.3.0.cto', '../archives/latedeliveryandpenalty-typescript/model/@models.accordproject.org.time@0.3.0.cto'],
+]);
+
+const fetchModel = globalThis.fetch;
+beforeAll(() => {
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+        const url = input instanceof Request ? input.url : String(input);
+        const fixture = modelFixtures.get(url);
+        if (!fixture) {
+            if (url.startsWith('https://models.accordproject.org/')) {
+                throw new Error(`Missing local Concerto model fixture for ${url}`);
+            }
+            return fetchModel(input, options);
+        }
+        const modelPath = path.join(__dirname, '../test/mcp-models', fixture);
+        return new Response(fs.readFileSync(modelPath, 'utf8'));
+    });
+});
+
+afterAll(() => {
+    jest.mocked(globalThis.fetch).mockRestore();
+});
+
 describe('MCP Handler', () => {
     let app: express.Application;
     let mockDb: ReturnType<typeof createMockDb>;
@@ -1130,6 +1162,218 @@ describe('MCP Handler', () => {
             expect(transports['stale-session']).toBeUndefined();
             expect(res.status).toBe(200);
             expect(res.headers['mcp-session-id']).toBe('test-session-123');
+        });
+
+        it('closes transport, deletes session, and strips header when handleRequest rejects after onsessioninitialized', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 201,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'post-init-throw', version: '1.0' } },
+            };
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            const handleRequestSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest')
+                .mockImplementationOnce(async function (this: any) {
+                    await this._webStandardTransport._onsessioninitialized('test-session-123');
+                    throw new Error('post-init handleRequest failure');
+                });
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(500);
+                expect(failedRes.headers['mcp-session-id']).toBeUndefined();
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(retryRes.headers['mcp-session-id']).toBe('test-session-123');
+                expect(Object.keys(transports)).toEqual(['test-session-123']);
+            } finally {
+                handleRequestSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('cleans up failed session when real SDK handlePostRequest fails during priming event storage', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 202,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'priming-fail', version: '1.0' } },
+            };
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            (InMemoryEventStore as unknown as jest.Mock).mockImplementationOnce(() => ({
+                storeEvent: jest.fn<any>().mockRejectedValueOnce(new Error('priming storeEvent failure')),
+                replayEventsAfter: jest.fn<any>().mockResolvedValue(undefined),
+            }));
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(400);
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+
+                const followUpRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .set('mcp-session-id', 'test-session-123')
+                    .send({ jsonrpc: '2.0', id: 203, method: 'ping' });
+
+                expect(followUpRes.status).toBe(404);
+
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(retryRes.headers['mcp-session-id']).toBe('test-session-123');
+                expect(Object.keys(transports)).toEqual(['test-session-123']);
+            } finally {
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('closes newly created transport when server.connect fails before initialization', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect')
+                .mockRejectedValueOnce(new Error('connect failed before init'));
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 204,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'connect-fail', version: '1.0' } },
+            };
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(500);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+
+                connectSpy.mockRestore();
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(Object.keys(transports)).toHaveLength(1);
+            } finally {
+                connectSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('still clears session registry when transport.close throws during failed initialization cleanup', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 205,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'close-throw', version: '1.0' } },
+            };
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close')
+                .mockImplementationOnce(async () => {
+                    throw new Error('close failed');
+                });
+            const handleRequestSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest')
+                .mockImplementationOnce(async function (this: any) {
+                    await this._webStandardTransport._onsessioninitialized('test-session-123');
+                    throw new Error('post-init failure with throwing close');
+                });
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(failedRes.status).toBe(500);
+                expect(failedRes.headers['mcp-session-id']).toBeUndefined();
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(Object.keys(transports)).toEqual(['test-session-123']);
+            } finally {
+                handleRequestSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
+        });
+
+        it('does not close or remove an existing reused session when its handleRequest rejects', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const initRes = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: 206,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'reused', version: '1.0' } },
+                });
+
+            expect(initRes.status).toBe(200);
+            const sessionId = initRes.headers['mcp-session-id'];
+            expect(sessionId).toBe('test-session-123');
+
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            const handleRequestSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'handleRequest')
+                .mockRejectedValueOnce(new Error('transient follow-up error'));
+
+            try {
+                const failedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', id: 207, method: 'ping' });
+
+                expect(failedRes.status).toBe(500);
+                expect(closeSpy).not.toHaveBeenCalled();
+                expect(transports[sessionId]).toBeDefined();
+                expect(sessionLastActivity[sessionId]).toBeDefined();
+
+                const pingRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', id: 208, method: 'ping' });
+
+                expect(pingRes.status).toBe(200);
+            } finally {
+                handleRequestSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
         });
     });
 
@@ -2459,6 +2703,383 @@ describe('Concerto MCP resource serialization (#258)', () => {
                 validate: true,
             });
             expect(instance).toBeDefined();
+        });
+    });
+});
+
+describe('URI identifier resolution in MCP tools and resources', () => {
+    const validAgreementRow: Record<string, any> = {
+        id: 42,
+        uri: 'test://agreement/42',
+        template: 'resource:org.accordproject.protocol@1.0.0.Template#test://template/10',
+        templateHash: 'abcdef0123456789',
+        agreementStatus: 'DRAFT',
+        data: { price: 100, currency: 'USD' },
+        state: { currentStep: 'drafting' },
+        signatures: null,
+        attachments: null,
+    };
+
+    const validTemplateRow: Record<string, any> = {
+        id: 10,
+        uri: 'test://template/10',
+        hash: 'fedcba9876543210',
+        author: 'Test Author',
+        version: '1.0.0',
+        license: 'Apache-2.0',
+        metadata: {
+            $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
+            runtime: 'node',
+            template: 'test',
+            cicero: '0.22.0',
+        },
+        templateModel: {
+            $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+            typeName: 'org.accordproject.test.TestModel',
+        },
+        text: {
+            $class: 'org.accordproject.protocol@1.0.0.Text',
+            templateText: 'Contract text',
+        },
+        logo: null,
+        sampleRequest: { sample: 'value' },
+    };
+
+    let client: Client;
+    let mockDb: any;
+
+    function createTriggerModelTemplate() {
+        const mm = new ModelManager();
+        mm.addCTOModel('namespace test@1.0.0\ntransaction Request { o String msg }', 'test.cto');
+        return {
+            getRequestTypes: () => ['test@1.0.0.Request'],
+            getModelManager: () => mm,
+        } as any;
+    }
+
+    beforeEach(async () => {
+        mockDb = createMockDb();
+        const transports = InMemoryTransport.createLinkedPair();
+        const server = getServer(createLegacyPolicyContext(mockDb));
+        await server.connect(transports[1]);
+        client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+        await client.connect(transports[0]);
+    });
+
+    afterEach(async () => {
+        jest.restoreAllMocks();
+        if (client) {
+            await client.close();
+        }
+    });
+
+    it('getAgreement tool resolves an agreement by URI', async () => {
+        mockDb._setReturn([validAgreementRow]);
+        const result = await client.callTool({
+            name: 'getAgreement',
+            arguments: { agreementId: validAgreementRow.uri },
+        });
+
+        expect(result.isError).toBeFalsy();
+        const parsed = JSON.parse((result.content as any[])[0].text);
+        expect(parsed.$identifier).toBe(validAgreementRow.uri);
+    });
+
+    it('getTemplate tool resolves a template by URI', async () => {
+        mockDb._setReturn([validTemplateRow]);
+        const result = await client.callTool({
+            name: 'getTemplate',
+            arguments: { templateId: validTemplateRow.uri },
+        });
+
+        expect(result.isError).toBeFalsy();
+        const parsed = JSON.parse((result.content as any[])[0].text);
+        expect(parsed.$identifier).toBe(validTemplateRow.uri);
+    });
+
+    it('getAgreement tool returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'getAgreement',
+            arguments: { agreementId: 'test://agreement/missing' },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+    });
+
+    it('getTemplate tool returns TEMPLATE_NOT_FOUND when template URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'getTemplate',
+            arguments: { templateId: 'test://template/missing' },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('TEMPLATE_NOT_FOUND');
+    });
+
+    it('apap://agreements/{agreementId} resource resolves an agreement URI', async () => {
+        mockDb._setReturn([validAgreementRow]);
+        const resourceUri = `apap://agreements/${encodeURIComponent(validAgreementRow.uri)}`;
+        const result = await client.readResource({ uri: resourceUri });
+
+        expect(result.contents[0].uri).toBe(resourceUri);
+        const parsed = JSON.parse((result.contents[0] as any).text);
+        expect(parsed.$identifier).toBe(validAgreementRow.uri);
+    });
+
+    it('apap://templates/{templateId} resource resolves a template URI', async () => {
+        mockDb._setReturn([validTemplateRow]);
+        const resourceUri = `apap://templates/${encodeURIComponent(validTemplateRow.uri)}`;
+        const result = await client.readResource({ uri: resourceUri });
+
+        expect(result.contents[0].uri).toBe(resourceUri);
+        const parsed = JSON.parse((result.contents[0] as any).text);
+        expect(parsed.$identifier).toBe(validTemplateRow.uri);
+    });
+
+    it('apap://agreements/{agreementId} resource returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const resourceUri = `apap://agreements/${encodeURIComponent('test://agreement/missing')}`;
+        await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'AGREEMENT_NOT_FOUND' } },
+        });
+    });
+
+    it('apap://templates/{templateId} resource returns TEMPLATE_NOT_FOUND when template URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const resourceUri = `apap://templates/${encodeURIComponent('test://template/missing')}`;
+        await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'TEMPLATE_NOT_FOUND' } },
+        });
+    });
+
+    it('apap://agreements/{agreementId} rejects malformed percent-encoding (%ZZ)', async () => {
+        await expect(client.readResource({ uri: 'apap://agreements/%ZZ' })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'INVALID_IDENTIFIER' } },
+        });
+    });
+
+    it('apap://templates/{templateId} rejects malformed percent-encoding (%E0%A4%A)', async () => {
+        await expect(client.readResource({ uri: 'apap://templates/%E0%A4%A' })).rejects.toMatchObject({
+            code: ProtocolErrorCode.InvalidParams,
+            data: { error: { code: 'INVALID_IDENTIFIER' } },
+        });
+    });
+
+    it('convert-agreement-to-format returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'convert-agreement-to-format',
+            arguments: { agreementId: 'test://agreement/missing', format: 'markdown' },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+    });
+
+    it('trigger-agreement returns AGREEMENT_NOT_FOUND when agreement URI does not exist', async () => {
+        mockDb._setReturn([]);
+        const result = await client.callTool({
+            name: 'trigger-agreement',
+            arguments: { agreementId: 'test://agreement/missing', payload: { $class: 'test.Request' } },
+        });
+
+        expect(result.isError).toBe(true);
+        const payload = JSON.parse((result.content as any[])[0].text);
+        expect(payload.error.code).toBe('AGREEMENT_NOT_FOUND');
+    });
+
+    it('convert-agreement-to-format resolves an agreement URI via id-only projection', async () => {
+        mockDb.limit
+            .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+            .mockResolvedValueOnce([validAgreementRow])
+            .mockResolvedValueOnce([validTemplateRow]);
+        mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+        jest.spyOn(TemplateArchiveProcessor.prototype, 'draft').mockResolvedValue('Rendered markdown');
+
+        const result = await client.callTool({
+            name: 'convert-agreement-to-format',
+            arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
+        });
+
+        expect(result.isError).toBeFalsy();
+        expect((result.content as any[])[0].text).toBe('Rendered markdown');
+        expect(mockDb.select).toHaveBeenNthCalledWith(1, { id: Agreement.id });
+    });
+
+    it('trigger-agreement succeeds with an agreement URI via id-only projection', async () => {
+        mockDb.limit
+            .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+            .mockResolvedValueOnce([validAgreementRow])
+            .mockResolvedValueOnce([validTemplateRow])
+            .mockResolvedValueOnce([validAgreementRow]);
+        mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(createTriggerModelTemplate());
+        const triggerSpy = jest
+            .spyOn(TemplateArchiveProcessor.prototype, 'trigger')
+            .mockResolvedValue({ result: { ok: true }, state: { count: 1 } } as any);
+
+        const result = await client.callTool({
+            name: 'trigger-agreement',
+            arguments: {
+                agreementId: validAgreementRow.uri,
+                payload: { $class: 'test@1.0.0.Request', msg: 'hello' },
+            },
+        });
+
+        expect(result.isError).toBeFalsy();
+        const parsed = JSON.parse((result.content as any[])[0].text);
+        expect(parsed).toEqual({ result: { ok: true }, state: { count: 1 } });
+        expect(triggerSpy).toHaveBeenCalledTimes(1);
+        expect(mockDb.select).toHaveBeenNthCalledWith(1, { id: Agreement.id });
+    });
+
+    describe('scope authorization parity for URI identifiers', () => {
+        const denyActions = (...denied: string[]) =>
+            registerAuthorizationPolicy({
+                authorize(_context, action) {
+                    if (denied.includes(action)) {
+                        throw new ServiceError(
+                            'INSUFFICIENT_SCOPE',
+                            403,
+                            'The authenticated principal is not authorized for this operation.',
+                            { action },
+                        );
+                    }
+                },
+            });
+
+        it('convert-agreement-to-format with URI succeeds without agreements:read', async () => {
+            const restore = denyActions('agreements:read');
+            try {
+                mockDb.limit
+                    .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+                    .mockResolvedValueOnce([validAgreementRow])
+                    .mockResolvedValueOnce([validTemplateRow]);
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({} as any);
+                jest.spyOn(TemplateArchiveProcessor.prototype, 'draft').mockResolvedValue('Rendered markdown');
+
+                const result = await client.callTool({
+                    name: 'convert-agreement-to-format',
+                    arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
+                });
+
+                expect(result.isError).toBeFalsy();
+                expect((result.content as any[])[0].text).toBe('Rendered markdown');
+            } finally {
+                restore();
+            }
+        });
+
+        it('trigger-agreement with URI succeeds without agreements:read', async () => {
+            const restore = denyActions('agreements:read');
+            try {
+                mockDb.limit
+                    .mockResolvedValueOnce([{ id: validAgreementRow.id }])
+                    .mockResolvedValueOnce([validAgreementRow])
+                    .mockResolvedValueOnce([validTemplateRow])
+                    .mockResolvedValueOnce([validAgreementRow]);
+                mockedTemplateBuilder.templateFromDatabase.mockResolvedValue(createTriggerModelTemplate());
+                jest
+                    .spyOn(TemplateArchiveProcessor.prototype, 'trigger')
+                    .mockResolvedValue({ result: { ok: true }, state: { count: 1 } } as any);
+
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: {
+                        agreementId: validAgreementRow.uri,
+                        payload: { $class: 'test@1.0.0.Request', msg: 'hello' },
+                    },
+                });
+
+                expect(result.isError).toBeFalsy();
+            } finally {
+                restore();
+            }
+        });
+
+        it('convert-agreement-to-format with URI returns INSUFFICIENT_SCOPE when agreements:convert is denied', async () => {
+            const restore = denyActions('agreements:convert');
+            try {
+                const result = await client.callTool({
+                    name: 'convert-agreement-to-format',
+                    arguments: { agreementId: validAgreementRow.uri, format: 'markdown' },
+                });
+
+                expect(result.isError).toBe(true);
+                const payload = JSON.parse((result.content as any[])[0].text);
+                expect(mockDb.select).not.toHaveBeenCalled();
+                expect(payload.error.code).toBe('INSUFFICIENT_SCOPE');
+            } finally {
+                restore();
+            }
+        });
+
+        it('trigger-agreement with URI returns INSUFFICIENT_SCOPE when agreements:trigger is denied', async () => {
+            const restore = denyActions('agreements:trigger');
+            try {
+                const result = await client.callTool({
+                    name: 'trigger-agreement',
+                    arguments: {
+                        agreementId: validAgreementRow.uri,
+                        payload: { $class: 'test.Request', msg: 'hello' },
+                    },
+                });
+
+                expect(result.isError).toBe(true);
+                const payload = JSON.parse((result.content as any[])[0].text);
+                expect(mockDb.select).not.toHaveBeenCalled();
+                expect(payload.error.code).toBe('INSUFFICIENT_SCOPE');
+            } finally {
+                restore();
+            }
+        });
+
+        it('getAgreement tool and resource with URI require agreements:read', async () => {
+            const restore = denyActions('agreements:read');
+            try {
+                const toolRes = await client.callTool({
+                    name: 'getAgreement',
+                    arguments: { agreementId: validAgreementRow.uri },
+                });
+                expect(toolRes.isError).toBe(true);
+                expect(JSON.parse((toolRes.content as any[])[0].text).error.code).toBe('INSUFFICIENT_SCOPE');
+
+                const resourceUri = `apap://agreements/${encodeURIComponent(validAgreementRow.uri)}`;
+                await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+                    code: ProtocolErrorCode.InvalidRequest,
+                    data: { error: { code: 'INSUFFICIENT_SCOPE' } },
+                });
+            } finally {
+                restore();
+            }
+        });
+
+        it('getTemplate tool and resource with URI require templates:read', async () => {
+            const restore = denyActions('templates:read');
+            try {
+                const toolRes = await client.callTool({
+                    name: 'getTemplate',
+                    arguments: { templateId: validTemplateRow.uri },
+                });
+                expect(toolRes.isError).toBe(true);
+                expect(JSON.parse((toolRes.content as any[])[0].text).error.code).toBe('INSUFFICIENT_SCOPE');
+
+                const resourceUri = `apap://templates/${encodeURIComponent(validTemplateRow.uri)}`;
+                await expect(client.readResource({ uri: resourceUri })).rejects.toMatchObject({
+                    code: ProtocolErrorCode.InvalidRequest,
+                    data: { error: { code: 'INSUFFICIENT_SCOPE' } },
+                });
+            } finally {
+                restore();
+            }
         });
     });
 });

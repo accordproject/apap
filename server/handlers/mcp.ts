@@ -27,12 +27,14 @@ import {
     InvalidIdentifierError,
     InvalidPayloadError,
 } from '../services/errors';
-import { parseIntegerId } from './crud';
-import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById } from '../services/templateService';
+import { isUriIdentifier, parseIntegerId } from '../services/identifiers';
+import { listTemplatesWithHasMore, listTemplatesForDiscovery, getTemplateById, getTemplateByUri } from '../services/templateService';
 import {
     listAgreementsWithHasMore,
     listAgreementsForDiscovery,
     getAgreementById,
+    getAgreementByUri,
+    resolveAgreementId,
     convertAgreement,
     triggerAgreement as triggerAgreementService,
 } from '../services/agreementService';
@@ -207,22 +209,60 @@ async function withResourceError<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Resolves an agreement by integer ID or resource URI, throwing `InvalidIdentifierError`
+ * when the identifier is neither.
+ */
+async function fetchAgreementByIdentifier(context: PolicyContext, rawId: string) {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return getAgreementById(context, id);
+    }
+    if (isUriIdentifier(rawId)) {
+        return getAgreementByUri(context, rawId);
+    }
+    throw new InvalidIdentifierError('Agreement', rawId);
+}
+
+/**
+ * Resolves a template by integer ID or resource URI, throwing `InvalidIdentifierError`
+ * when the identifier is neither.
+ */
+async function fetchTemplateByIdentifier(context: PolicyContext, rawId: string) {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return getTemplateById(context, id);
+    }
+    if (isUriIdentifier(rawId)) {
+        return getTemplateByUri(context, rawId);
+    }
+    throw new InvalidIdentifierError('Template', rawId);
+}
+
+/**
+ * Decodes a percent-encoded `ResourceTemplate` variable (e.g. `test%3A%2F%2F...`),
+ * throwing `InvalidIdentifierError` on malformed percent-encoding.
+ */
+function decodeResourceIdentifier(typeName: string, raw: string): string {
+    try {
+        return decodeURIComponent(raw);
+    } catch {
+        throw new InvalidIdentifierError(typeName, raw);
+    }
+}
+
+/**
  * @param uri The MCP resource URI being resolved.
  * @param variables Object containing the agreementId extracted from the resource template variables.
  * @return A MCP resource payload containing the requested agreement as JSON content.
- * @details Resolves a single agreement by calling the local REST API and converts
- * the REST response into the `contents` structure expected by the MCP SDK.
+ * @details Resolves a single agreement by integer ID or URI via the agreement service.
  */
 async function getAgreement(context: PolicyContext, uri: string, variables: { agreementId: string }) {
     const { agreementId } = variables;
     console.log({ type: 'fetching_agreement', agreementId });
     const url = new URL(uri);
-    const id = parseIntegerId(agreementId);
-    if (id === undefined) {
-        throw serviceErrorToResourceError(new InvalidIdentifierError('Agreement', agreementId));
-    }
     return withResourceError(async () => {
-        const agreement = await getAgreementById(context, id);
+        const decodedId = decodeResourceIdentifier('Agreement', agreementId);
+        const agreement = await fetchAgreementByIdentifier(context, decodedId);
         console.log({ type: 'fetched_agreement_success', agreementId });
         return {
             contents: [{
@@ -482,12 +522,9 @@ export const getServer = (context: PolicyContext) => {
         DISCOVERY_METADATA,
         async (uri: URL, variables: Record<string, string | string[]>) => {
             const templateId = String(variables.templateId);
-            const id = parseIntegerId(templateId);
-            if (id === undefined) {
-                throw serviceErrorToResourceError(new InvalidIdentifierError('Template', templateId));
-            }
             return withResourceError(async () => {
-                const template = await getTemplateById(context, id);
+                const decodedId = decodeResourceIdentifier('Template', templateId);
+                const template = await fetchTemplateByIdentifier(context, decodedId);
                 return {
                     contents: [{
                         uri: uri.toString(),
@@ -521,11 +558,8 @@ export const getServer = (context: PolicyContext) => {
             },
         },
         async ({ agreementId, format }: { agreementId: string; format: 'html' | 'markdown' }): Promise<CallToolResult> => {
-            const id = parseIntegerId(agreementId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
-            }
             try {
+                const id = await resolveAgreementId(context, agreementId, 'agreements:convert');
                 const text = await convertAgreement(context, id, format);
                 return {
                     content: [{ type: "text", text }]
@@ -558,10 +592,6 @@ Refer to the agreement's template model to determine which fields are required o
             },
         },
         async ({ agreementId, payload }: { agreementId: string; payload: Record<string, unknown> | string }): Promise<CallToolResult> => {
-            const id = parseIntegerId(agreementId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
-            }
             let parsedPayload: unknown = payload;
             if (typeof payload === 'string') {
                 try {
@@ -578,6 +608,7 @@ Refer to the agreement's template model to determine which fields are required o
                 );
             }
             try {
+                const id = await resolveAgreementId(context, agreementId, 'agreements:trigger');
                 const result = await triggerAgreementService(context, id, parsedPayload);
                 return {
                     content: [{ type: "text", text: JSON.stringify(result) }]
@@ -595,7 +626,7 @@ Refer to the agreement's template model to determine which fields are required o
     server.registerTool(
         'getTemplate',
         {
-            description: 'Retrieve a template by ID',
+            description: 'Retrieve a template by ID or URI',
             inputSchema: { templateId: z.string() } as any,
             annotations: {
                 readOnlyHint: true,
@@ -605,12 +636,8 @@ Refer to the agreement's template model to determine which fields are required o
             },
         },
         async ({ templateId }: { templateId: string }): Promise<CallToolResult> => {
-            const id = parseIntegerId(templateId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Template', templateId));
-            }
             try {
-                const template = await getTemplateById(context, id);
+                const template = await fetchTemplateByIdentifier(context, templateId);
                 return {
                     content: [{
                         type: "text",
@@ -630,7 +657,7 @@ Refer to the agreement's template model to determine which fields are required o
     server.registerTool(
         'getAgreement',
         {
-            description: 'Retrieve an agreement by ID',
+            description: 'Retrieve an agreement by ID or URI',
             inputSchema: { agreementId: z.string() } as any,
             annotations: {
                 readOnlyHint: true,
@@ -640,12 +667,8 @@ Refer to the agreement's template model to determine which fields are required o
             },
         },
         async ({ agreementId }: { agreementId: string }): Promise<CallToolResult> => {
-            const id = parseIntegerId(agreementId);
-            if (id === undefined) {
-                return serviceErrorToCallToolResult(new InvalidIdentifierError('Agreement', agreementId));
-            }
             try {
-                const agreement = await getAgreementById(context, id);
+                const agreement = await fetchAgreementByIdentifier(context, agreementId);
                 return {
                     content: [{
                         type: "text",
@@ -837,6 +860,33 @@ const router = express.Router();
  */
 router.all('/mcp', async (req: Request, res: Response) => {
     let releaseSessionReservation: (() => void) | undefined;
+    let createdTransport: NodeStreamableHTTPServerTransport | undefined;
+    let initializedSessionId: string | undefined;
+    const cleanupFailedInitialization = async () => {
+        if (!createdTransport) {
+            return;
+        }
+        const transportToClose = createdTransport;
+        const sid = initializedSessionId ?? transportToClose.sessionId;
+        createdTransport = undefined;
+        // Clear the registry before calling close() so a throwing close() cannot strand capacity.
+        if (sid) {
+            delete transports[sid];
+            delete sessionLastActivity[sid];
+        }
+        if (!res.headersSent) {
+            res.removeHeader('mcp-session-id');
+        }
+        try {
+            await transportToClose.close?.();
+        } catch (closeErr) {
+            console.error({
+                type: 'transport_close_error',
+                sessionId: sid,
+                error: closeErr instanceof Error ? closeErr.message : String(closeErr),
+            });
+        }
+    };
     // Structured log without PII
     console.log({ type: 'mcp_request', method: req.method, path: '/mcp' });
 
@@ -912,12 +962,14 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 onsessioninitialized: (sessionId) => {
                     // Store the transport by session ID when session is initialized
                     releaseSessionReservation?.();
+                    initializedSessionId = sessionId;
                     console.log({ type: 'streamable_http_session_initialized', sessionId });
                     transports[sessionId] = transport;
                     sessionLastActivity[sessionId] = Date.now();
                     res.setHeader('mcp-session-id', sessionId);
                 }
             });
+            createdTransport = transport;
 
             // Set up onclose handler to clean up transport when closed
             transport.onclose = () => {
@@ -955,8 +1007,12 @@ router.all('/mcp', async (req: Request, res: Response) => {
 
         // Handle the request with the transport
         await transport.handleRequest(req, res, req.body);
+        if (createdTransport && initializedSessionId && res.statusCode >= 400) {
+            await cleanupFailedInitialization();
+        }
         console.log({ type: 'transport_handled_request' });
     } catch (error) {
+        await cleanupFailedInitialization();
         console.error({ type: 'mcp_request_failed', error: error instanceof Error ? error.message : String(error) });
         if (!res.headersSent) {
             res.status(500).json({
