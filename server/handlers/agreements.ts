@@ -311,19 +311,6 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
     res.json(legalContext);
 }));
 
-/**
- * Returns the path part of APAP_PUBLIC_BASE_URL without a trailing slash, or an empty
- * string when the server is published at the root of its origin. The variable is only
- * required for the LCP documents, so GET /:id must keep working without a valid one.
- */
-function publicBasePath(): string {
-    try {
-        return new URL(resolvePublicBaseUrl()).pathname.replace(/\/+$/, '');
-    } catch {
-        return '';
-    }
-}
-
 // Advertises per-agreement LCP discovery via Link headers on the CRUD GET /:id
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
 // can't have a header added there without threading LCP concerns into a
@@ -336,19 +323,19 @@ function publicBasePath(): string {
 // header pointing at documents that don't exist either.
 // The segment is either the integer id or the percent-encoded agreement uri
 // (#410). The sub-routes accept both (#446), so the links reuse the segment
-// exactly as the client sent it. A reverse proxy can publish the server under a
-// subpath that req.baseUrl does not include, so the links start with the path of
-// the public base URL, like the URLs in the legal-context document.
+// exactly as the client sent it. The targets are relative to the request URL
+// (RFC 8288 section 3.1), so they stay correct when a reverse proxy publishes the
+// server under a subpath. The leading `./` keeps a `:` in an agreement uri from
+// being read as a URL scheme.
 router.use((req, res, next) => {
     if (req.method === 'GET' && /^\/[^/]+$/.test(req.path)) {
         const id = req.path.slice(1);
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
-                const agreementPath = `${publicBasePath()}${req.baseUrl}/${id}`;
                 res.setHeader('Link', [
-                    `<${agreementPath}/legal-context>; rel="legal-context"`,
-                    `<${agreementPath}/terms>; rel="terms-of-service"`,
+                    `<./${id}/legal-context>; rel="legal-context"`,
+                    `<./${id}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);
