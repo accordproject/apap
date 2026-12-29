@@ -1,3 +1,4 @@
+import { TaskState } from '@a2a-js/sdk';
 import express from 'express';
 import request from 'supertest';
 import { SignJWT } from 'jose';
@@ -8,6 +9,7 @@ import type { A2AConfig } from '../config';
 import type { Database } from '../db/client';
 import { ApapA2AService } from '../services/a2aService';
 import { createA2AComponents } from './a2a';
+import { PostgresTaskStore } from '../a2a/postgresTaskStore';
 
 const jwt = {
     secret: 'a-demo-secret-that-is-at-least-32-characters',
@@ -71,6 +73,142 @@ const sendMessage = {
 };
 
 describe('A2A Express integration', () => {
+
+    test('wires the configured PostgreSQL store into task admission', async () => {
+        const failure = new Error('Test admission failure');
+        const save = jest.spyOn(PostgresTaskStore.prototype, 'save')
+            .mockRejectedValue(failure);
+        const load = jest.spyOn(PostgresTaskStore.prototype, 'load')
+            .mockResolvedValue(undefined);
+        const listTemplates = jest.fn().mockResolvedValue([]);
+        const service = new ApapA2AService({ listTemplates } as any);
+        const run = jest.spyOn(service, 'run');
+
+        try {
+            const app = buildApp(new JwtAdapter(jwt), service, {
+                taskStore: 'postgres',
+            });
+
+            await request(app)
+                .post('/a2a')
+                .set('Authorization', await bearer())
+                .set('A2A-Version', '1.0')
+                .send(sendMessage);
+
+            expect(save).toHaveBeenCalled();
+            expect(save.mock.calls[0][0]).toEqual(
+                expect.objectContaining({
+                    id: expect.any(String),
+                    contextId: expect.any(String),
+                    status: expect.objectContaining({
+                        state: TaskState.TASK_STATE_SUBMITTED,
+                    }),
+                }),
+            );
+            expect(run).not.toHaveBeenCalled();
+            expect(listTemplates).not.toHaveBeenCalled();
+        } finally {
+            save.mockRestore();
+            load.mockRestore();
+            run.mockRestore();
+        }
+    });
+
+    test('isolates concurrent HTTP requests when one fails initial PostgreSQL admission', async () => {
+        const {
+            getExecutionPhase,
+            requiresOutcomeUncertaintyWarning,
+        } = await import('../a2a/executionLifecycle');
+        const { ServiceError } = await import('../services/errors');
+
+        const realSave = PostgresTaskStore.prototype.save;
+        const db = {
+            transaction: jest.fn().mockRejectedValue(
+                new ServiceError(
+                    'TASKSTORE_CAPACITY_EXCEEDED',
+                    503,
+                    'Task storage capacity has been reached.',
+                ),
+            ),
+        } as unknown as Database;
+
+        let capturedAdmissionError: unknown;
+        const storedTasks = new Map<string, any>();
+        const save = jest.spyOn(PostgresTaskStore.prototype, 'save')
+            .mockImplementation(async function (this: PostgresTaskStore, task, callContext) {
+                const messageId = task.history?.[0]?.messageId;
+                if (messageId === 'fail-msg') {
+                    const failingStore = new PostgresTaskStore(db, () => 'owner');
+                    try {
+                        await realSave.call(failingStore, task, callContext);
+                    } catch (err) {
+                        capturedAdmissionError = err;
+                        expect(getExecutionPhase()).toBe('PERSISTENCE_FAILED_BEFORE_EXECUTION');
+                        expect(requiresOutcomeUncertaintyWarning()).toBe(false);
+                        throw err;
+                    }
+                }
+                storedTasks.set(task.id, structuredClone(task));
+                return undefined;
+            });
+        const load = jest.spyOn(PostgresTaskStore.prototype, 'load')
+            .mockImplementation(async (taskId) => storedTasks.get(taskId));
+        const listTemplates = jest.fn().mockResolvedValue([{ id: 1 }]);
+        const service = new ApapA2AService({ listTemplates } as any);
+
+        try {
+            const app = buildApp(new JwtAdapter(jwt), service, {
+                taskStore: 'postgres',
+            });
+            const token = await bearer();
+
+            const failingReq = request(app)
+                .post('/a2a')
+                .set('Authorization', token)
+                .set('A2A-Version', '1.0')
+                .send({
+                    ...sendMessage,
+                    id: 'req-fail',
+                    params: {
+                        message: {
+                            ...sendMessage.params.message,
+                            messageId: 'fail-msg',
+                        },
+                    },
+                });
+
+            const succeedingReq = request(app)
+                .post('/a2a')
+                .set('Authorization', token)
+                .set('A2A-Version', '1.0')
+                .send({
+                    ...sendMessage,
+                    id: 'req-ok',
+                    params: {
+                        message: {
+                            ...sendMessage.params.message,
+                            messageId: 'ok-msg',
+                        },
+                    },
+                });
+
+            const [, okResponse] = await Promise.all([failingReq, succeedingReq]);
+
+            expect(capturedAdmissionError).toMatchObject({
+                code: 'TASKSTORE_CAPACITY_EXCEEDED',
+                statusCode: 503,
+            });
+            expect((capturedAdmissionError as Error).message)
+                .not.toContain('may be uncertain');
+            expect(okResponse.status).toBe(200);
+            expect(okResponse.body.result.task.status.state).toBe('TASK_STATE_COMPLETED');
+            expect(listTemplates).toHaveBeenCalledTimes(1);
+        } finally {
+            save.mockRestore();
+            load.mockRestore();
+        }
+    });
+
     test('serves a public card from PUBLIC_BASE_URL without reflecting forwarded host', async () => {
         const response = await request(buildApp())
             .get('/.well-known/agent-card.json')
