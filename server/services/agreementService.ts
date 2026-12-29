@@ -14,6 +14,8 @@ import {
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
+// Must stay above template-engine, which crashes on load on Node 25 without it.
+import './localStorageGuard';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
