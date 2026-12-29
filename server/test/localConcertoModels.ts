@@ -1,4 +1,3 @@
-import { jest } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 
@@ -14,7 +13,7 @@ const modelFixtures = new Map([
 export function useLocalConcertoModels(): void {
     const fetchModel = globalThis.fetch;
     beforeAll(() => {
-        jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+        globalThis.fetch = async (input, options) => {
             const url = input instanceof Request ? input.url : String(input);
             const fixture = modelFixtures.get(url);
             if (!fixture) {
@@ -25,10 +24,10 @@ export function useLocalConcertoModels(): void {
             }
             const modelPath = path.join(__dirname, 'mcp-models', fixture);
             return new Response(fs.readFileSync(modelPath, 'utf8'));
-        });
+        };
     });
 
     afterAll(() => {
-        jest.mocked(globalThis.fetch).mockRestore();
+        globalThis.fetch = fetchModel;
     });
 }
