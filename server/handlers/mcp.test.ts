@@ -1288,6 +1288,42 @@ describe('MCP Handler', () => {
             }
         });
 
+        it('closes newly created transport when the SDK rejects initialize before a session exists', async () => {
+            process.env.MCP_MAX_SESSIONS = '1';
+            const closeSpy = jest.spyOn(NodeStreamableHTTPServerTransport.prototype, 'close');
+            const initPayload = {
+                jsonrpc: '2.0',
+                id: 209,
+                method: 'initialize',
+                params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'missing-accept', version: '1.0' } },
+            };
+
+            try {
+                const rejectedRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json')
+                    .send(initPayload);
+
+                expect(rejectedRes.status).toBe(406);
+                expect(rejectedRes.body.error.message).toContain('Not Acceptable');
+                expect(rejectedRes.headers['mcp-session-id']).toBeUndefined();
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+
+                const retryRes = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(initPayload);
+
+                expect(retryRes.status).toBe(200);
+                expect(Object.keys(transports)).toEqual(['test-session-123']);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+            } finally {
+                closeSpy.mockRestore();
+            }
+        });
+
         it('still clears session registry when transport.close throws during failed initialization cleanup', async () => {
             process.env.MCP_MAX_SESSIONS = '1';
             const initPayload = {

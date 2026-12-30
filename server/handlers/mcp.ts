@@ -977,7 +977,9 @@ router.all('/mcp', async (req: Request, res: Response) => {
 
         // Handle the request with the transport
         await transport.handleRequest(req, res, req.body);
-        if (createdTransport && initializedSessionId && res.statusCode >= 400) {
+        // The SDK can reject an initialize before onsessioninitialized runs, such as a 406
+        // for a missing Accept type, so don't wait for a session ID to clean up (#709).
+        if (createdTransport && res.statusCode >= 400) {
             await cleanupFailedInitialization();
         }
         console.log({ type: 'transport_handled_request' });
