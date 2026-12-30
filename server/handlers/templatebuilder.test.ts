@@ -68,7 +68,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         });
         
         expect(result.sampleRequest).toEqual({ $class: 'org.test.Request', value: 100 });
-        expect(result.metadata).toEqual({ runtime: 'typescript', cicero: '^0.25.0' });
+        expect(result.metadata).toEqual({ runtime: 'typescript', template: 'contract', cicero: '^0.25.0' });
         
         expect(result.text.templateText).toBe('The agreed amount is {{amount}}.');
         
