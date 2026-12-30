@@ -158,6 +158,21 @@ When Drizzle studio has launched you can connect using: https://local.drizzle.st
 
 # API Routes
 
+### Health and Readiness
+
+The server exposes two public endpoints for health monitoring:
+
+- `GET /health` — Liveness check. Returns HTTP `200` with
+  `{"status":"ok"}` when the server process is running. This endpoint
+  does not check database connectivity.
+- `GET /ready` — Readiness check. Executes a lightweight query against
+  PostgreSQL. Returns HTTP `200` with `{"status":"ready"}` when the
+  database is available, or HTTP `503` with `{"status":"not_ready"}`
+  when the database check fails.
+
+Both endpoints are unauthenticated.
+
+
 The API is mounted at the `/` root path and can be accessed via cURL (or Postman/Insomnia or similar).
 
 REST JSON request bodies are limited to 10 MB, matching the raw `.cta` upload
