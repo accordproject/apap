@@ -25,6 +25,8 @@ function createMockTemplate(sampleRequest: unknown) {
             getFullyQualifiedName: () => 'io.clause.sample@0.1.0.TemplateModel'
         }),
         getModelManager: () => ({
+            // No runtime namespace: this template has no logic, so
+            // templatebuilder's stateTypeOf() skips getStateTypes().
             getNamespaces: () => ['io.clause.sample@0.1.0'],
             getModels: () => [{
                 getNamespace: () => 'io.clause.sample@0.1.0',
