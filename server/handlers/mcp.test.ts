@@ -894,7 +894,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-    jest.mocked(globalThis.fetch).mockRestore();
+    jest.restoreAllMocks();
 });
 
 describe('MCP Handler', () => {
@@ -2754,6 +2754,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
         return {
             getRequestTypes: () => ['test@1.0.0.Request'],
             getModelManager: () => mm,
+            isStateful: () => true,
         } as any;
     }
 
