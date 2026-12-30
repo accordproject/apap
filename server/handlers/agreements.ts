@@ -26,7 +26,7 @@ import {
     templateUriFromReference,
     validateAgreementBody,
 } from '../services/agreementService';
-import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
+import { matchAnyUri, templateUriCandidates, uriStartsWithScheme } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
 import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -68,7 +68,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
         if (templateUri) {
             const matchingRetriever = availableRetrievers.find(r => 
-                r.getURISchemes().some(scheme => templateUri.startsWith(`${scheme}:`))
+                r.getURISchemes().some(scheme => uriStartsWithScheme(templateUri, scheme))
             );
 
             if (matchingRetriever) {

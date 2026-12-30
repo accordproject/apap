@@ -100,6 +100,19 @@ describe('normalizeAgreementTemplateReference', () => {
         expect(templateUriFromReference(stored)).toBe(bare);
     });
 
+    it('wraps uppercase and mixed-case scheme URIs exactly like lowercase ones (RFC 3986 §3.1)', () => {
+        const uppercase = 'HTTPS://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta';
+        const stored = normalizeAgreementTemplateReference(uppercase);
+        expect(stored).toBe(prefix + encodeURIComponent(uppercase));
+        expect(templateUriFromReference(stored)).toBe(uppercase);
+
+        const mixed = 'HtTpS://example.com/a.cta';
+        expect(normalizeAgreementTemplateReference(mixed)).toBe(prefix + encodeURIComponent(mixed));
+
+        const ap = 'AP://latedeliveryandpenalty@1.0.0#abc123';
+        expect(normalizeAgreementTemplateReference(ap)).toBe(prefix + encodeURIComponent(ap));
+    });
+
     it('leaves a resource relationship unchanged, encoded or not', () => {
         const unencoded = prefix + 'ap://latedeliveryandpenalty@1.0.0#abc123';
         const encoded = prefix + encodeURIComponent('https://example.com/a.cta');
@@ -107,9 +120,12 @@ describe('normalizeAgreementTemplateReference', () => {
         expect(normalizeAgreementTemplateReference(encoded)).toBe(encoded);
     });
 
-    it('does not wrap an unrelated scheme', () => {
+    it('does not wrap an unrelated scheme, in any case spelling', () => {
         const ftp = 'ftp://example.com/archive.cta';
         expect(normalizeAgreementTemplateReference(ftp)).toBe(ftp);
+
+        const ftpUpper = 'FTP://example.com/archive.cta';
+        expect(normalizeAgreementTemplateReference(ftpUpper)).toBe(ftpUpper);
     });
 });
 
