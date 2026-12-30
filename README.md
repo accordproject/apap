@@ -49,6 +49,8 @@ A reference implementation of the protocol is available in the [server](./server
 
 ### Run locally with Docker
 
+Install Docker with Compose and Node.js 22.12 or newer with npm.
+
 ```bash
 git clone https://github.com/accordproject/apap.git
 cd apap/server
@@ -56,10 +58,13 @@ cp .env_example .env
 docker compose up
 ```
 
-The server starts at `http://localhost:9000`. On first run, bootstrap the database schema in a separate terminal:
+The server starts at `http://localhost:9000`. Once PostgreSQL is ready, open a
+second terminal in `apap/server`. Drizzle Kit runs on your host, so install
+the server dependencies there before initializing the database schema.
 
 ```bash
-cd apap/server && npx drizzle-kit push
+npm ci
+npx drizzle-kit push
 ```
 
 ### Deploy on Railway

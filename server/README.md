@@ -27,8 +27,12 @@ The services can be run on the background with command:
 docker compose up -d
 ```
 
-After starting for the first time, you'll need to initialize the database schema. Run the following command from your host terminal.
+Once PostgreSQL is ready, initialize the schema from the `server/` directory
+on your host. Use Node.js 22.12 or newer with npm. Run `npm ci` to install
+Drizzle Kit and the dependencies that `drizzle.config.ts` imports.
+
 ```bash
+npm ci
 npx drizzle-kit push
 ```
 
