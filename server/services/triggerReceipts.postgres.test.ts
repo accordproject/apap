@@ -437,7 +437,13 @@ describePostgres('trigger execution receipts in PostgreSQL', () => {
         const first = await triggerAgreement(context(), id, request, key);
         const [receipt] = await receiptsFor(id);
         expect(receipt.expiresAt.getTime() - receipt.recordedAt.getTime()).toBe(86400000);
-        expect(await triggerAgreement(context(), id, request, key)).toEqual(first);
+        const loading = jest.spyOn(templateBuilder, 'templateFromDatabase');
+        try {
+            expect(await triggerAgreement(context(), id, request, key)).toEqual(first);
+            expect(loading).not.toHaveBeenCalled();
+        } finally {
+            loading.mockRestore();
+        }
         expect(await receiptsFor(id)).toEqual([receipt]);
         await triggerAgreement(context(), other, request, key);
         await expire(id);
