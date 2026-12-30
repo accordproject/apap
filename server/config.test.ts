@@ -1,4 +1,4 @@
-import { loadA2AConfig } from './config';
+import { loadA2AConfig, localHttpOrigin } from './config';
 
 describe('loadA2AConfig', () => {
     test.each(['9000junk', '65536', '0', '9000.5'])('rejects invalid HTTP port %s', (PORT) => {
@@ -173,7 +173,10 @@ describe('loadA2AConfig', () => {
 describe('derived A2A public URL', () => {
     it.each([
         ['::1', '9100', 'http://[::1]:9100'],
+        [' ::1 ', '9100', 'http://[::1]:9100'],
         ['127.0.0.1', '9100', 'http://127.0.0.1:9100'],
+        [' 127.0.0.1 ', '9100', 'http://127.0.0.1:9100'],
+        ['   ', '9000', 'http://localhost:9000'],
         ['', '', 'http://localhost:9000'],
     ])('builds a valid URL from HOST=%s and PORT=%s', (host, port, expected) => {
         const config = loadA2AConfig({
@@ -183,5 +186,6 @@ describe('derived A2A public URL', () => {
             PORT: port,
         });
         expect(config.publicBaseUrl).toBe(expected);
+        expect(localHttpOrigin(host, port)).toBe(expected);
     });
 });
