@@ -173,6 +173,26 @@ async function resolveSharedModelDomainModel(
 }
 
 /**
+ * Loads a template archive that was rebuilt from a stored row.
+ *
+ * Rows from an archive already hold every model the template imports, so load those
+ * first. Loading online downloads each imported model again, twice, and cicero-core
+ * doesn't await the second download: if it fails, the unhandled rejection stops the
+ * process (accordproject/template-archive#978).
+ *
+ * A row created through POST /templates may leave out the models it imports from a URL.
+ * Those still have to be downloaded, through the allowlist.
+ */
+async function loadRebuiltTemplate(archive: Buffer): Promise<ApTemplate> {
+    try {
+        return await ApTemplate.fromArchive(archive, { offline: true });
+    } catch {
+        // Also reached for an invalid template, which then fails with the same error as before.
+        return ApTemplate.fromArchive(archive);
+    }
+}
+
+/**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
  * 
@@ -268,8 +288,7 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
     }
 
     const buffer = zip.toBuffer();
-    const template = await ApTemplate.fromArchive(buffer);
-    return template;
+    return loadRebuiltTemplate(buffer);
 }
 
 /**
@@ -313,6 +332,7 @@ function stateTypeOf(apTemplate: ApTemplateInstance): string | undefined {
 export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
     const metadata = apTemplate.getMetadata();
     const packageJson = metadata.getPackageJson();
+    const accordproject = packageJson.accordproject || {};
     const author = typeof packageJson.author === 'string'
         ? packageJson.author
         : packageJson.author?.name;
@@ -364,7 +384,13 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         sampleRequest: request == null
             ? (packageJson.sampleRequest || null)
             : JSON.stringify(request),
-        metadata: packageJson.accordproject || {},
+        // Cicero supplies these defaults when loading the template. APAP's
+        // TemplateMetadata requires both values in the stored representation.
+        metadata: {
+            ...accordproject,
+            runtime: accordproject.runtime || 'typescript',
+            template: accordproject.template || 'contract',
+        },
         templateModel: { 
             // TemplateModel.typeName is required by the protocol model. It was
             // previously omitted, so archive- and externally-fetched rows
