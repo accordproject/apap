@@ -80,7 +80,10 @@ describe('official templates', () => {
 
         const { result, events } = await trigger();
         expect(result.totalAmount).toMatchObject({ doubleValue: 11.98, currencyCode: 'USD' });
-        expect(events).toHaveLength(1);
+        expect(events).toEqual([expect.objectContaining({
+            $class: 'org.accordproject.paymentupondelivery@0.2.0.PaymentObligationEvent',
+            amount: expect.objectContaining({ doubleValue: 11.98, currencyCode: 'USD' }),
+        })]);
         expect(agreement.state).toBeNull();
     });
 
@@ -106,6 +109,9 @@ describe('official templates', () => {
 
         const { result, events } = await trigger();
         expect(result.balance).toMatchObject({ doubleValue: 1550, currencyCode: 'USD' });
-        expect(events).toHaveLength(1);
+        expect(events).toEqual([expect.objectContaining({
+            $class: 'org.accordproject.rentaldepositwith@0.2.0.RentalDepositPaymentEvent',
+            amount: expect.objectContaining({ doubleValue: 1550, currencyCode: 'USD' }),
+        })]);
     });
 });
