@@ -97,6 +97,51 @@ describe('InMemoryEventStore', () => {
         expect(s1b).toBeDefined();
     });
 
+    it('finishes replay in order when another stream evicts the entire batch during send', async () => {
+        const store = new InMemoryEventStore({ maxEvents: 3 });
+        const anchor = await store.storeEvent('A', makeNotification('a/1'));
+        const second = await store.storeEvent('A', makeNotification('a/2'));
+        const third = await store.storeEvent('A', makeNotification('a/3'));
+
+        const send = jest.fn(async (id: string, _message: JSONRPCMessage) => {
+            if (id === second) {
+                for (const method of ['b/1', 'b/2', 'b/3']) {
+                    await store.storeEvent('B', makeNotification(method));
+                }
+            }
+        });
+
+        await expect(store.replayEventsAfter(anchor, { send })).resolves.toBe('A');
+        expect(send.mock.calls).toEqual([
+            [second, makeNotification('a/2')],
+            [third, makeNotification('a/3')],
+        ]);
+        await expect(store.getStreamIdForEventId(third)).resolves.toBeUndefined();
+        await expect(store.replayEventsAfter(anchor, { send })).resolves.toBe('');
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('delivers same-stream arrivals once before handing off to live delivery', async () => {
+        const store = new InMemoryEventStore({ maxEvents: 3, now: () => 1000 });
+        const anchor = await store.storeEvent('A', makeNotification('a/1'));
+        const second = await store.storeEvent('A', makeNotification('a/2'));
+        const third = await store.storeEvent('A', makeNotification('a/3'));
+        const seen: string[] = [];
+        let fourth: string;
+
+        await store.replayEventsAfter(anchor, {
+            send: async id => {
+                seen.push(id);
+                if (id === second) {
+                    await store.storeEvent('B', makeNotification('b/1'));
+                    fourth = await store.storeEvent('A', makeNotification('a/4'));
+                }
+            },
+        });
+
+        expect(seen).toEqual([second, third, fourth]);
+    });
+
     it('evicts oldest events once maxEvents is reached', async () => {
         let clock = 1000;
         const store = new InMemoryEventStore({ maxEvents: 3, now: () => clock++ });
