@@ -253,7 +253,14 @@ async function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): Promi
             });
         }
 
-        const compressed = entry.getCompressedData();
+        let compressed: Buffer;
+        try {
+            compressed = entry.getCompressedData();
+        } catch (err: any) {
+            throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+                reason: err?.message ?? 'Unknown error',
+            });
+        }
         if (entry.isDirectory && compressed.length === 0) continue;
 
         const remaining = MAX_ARCHIVE_UNCOMPRESSED_BYTES - totalInflated;
