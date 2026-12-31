@@ -4,62 +4,127 @@
 // public exports of `@modelcontextprotocol/server`.
 import type { EventStore, JSONRPCMessage } from "@modelcontextprotocol/server";
 
+export const DEFAULT_MAX_EVENTS = 1000;
+export const DEFAULT_EVENT_TTL_MS = 30 * 60 * 1000; // 30 minutes, matching MCP session idle timeout
+
+export interface InMemoryEventStoreOptions {
+  /** Maximum number of events retained across streams before oldest entries are evicted. */
+  maxEvents?: number;
+  /** Time-to-live for stored events in milliseconds. */
+  ttlMs?: number;
+  /** Clock function used for timestamps and TTL checks (defaults to `Date.now`). */
+  now?: () => number;
+}
+
+interface StoredEvent {
+  streamId: string;
+  message: JSONRPCMessage;
+  createdAt: number;
+}
+
 /**
- * Simple in-memory implementation of the EventStore interface for resumability
- * This is primarily intended for examples and testing, not for production use
- * where a persistent storage solution would be more appropriate.
+ * Bounded in-memory implementation of the MCP `EventStore` interface for
+ * Streamable HTTP resumability. Retains events in insertion order up to
+ * `maxEvents` and `ttlMs`, and resolves stream IDs from stored metadata so
+ * streams with underscores (such as `_GET_stream`) resume reliably.
  */
 export class InMemoryEventStore implements EventStore {
-  private events: Map<string, { streamId: string, message: JSONRPCMessage }> = new Map();
+  private events: Map<string, StoredEvent> = new Map();
+  private readonly maxEvents: number;
+  private readonly ttlMs: number;
+  private readonly now: () => number;
+  private nextSequence = 0;
 
-  /**
-   * Generates a unique event ID for a given stream ID
-   */
-  private generateEventId(streamId: string): string {
-    return `${streamId}_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+  constructor(options: InMemoryEventStoreOptions = {}) {
+    const maxEvents = options.maxEvents ?? DEFAULT_MAX_EVENTS;
+    const ttlMs = options.ttlMs ?? DEFAULT_EVENT_TTL_MS;
+
+    if (!Number.isSafeInteger(maxEvents) || maxEvents <= 0) {
+      throw new Error('InMemoryEventStore maxEvents must be a positive safe integer.');
+    }
+    if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
+      throw new Error('InMemoryEventStore ttlMs must be a positive safe integer.');
+    }
+
+    this.maxEvents = maxEvents;
+    this.ttlMs = ttlMs;
+    this.now = options.now ?? (() => Date.now());
   }
 
   /**
-   * Extracts the stream ID from an event ID
+   * Generates a unique event ID for a given stream ID.
    */
-  private getStreamIdFromEventId(eventId: string): string {
-    const parts = eventId.split('_');
-    return parts.length > 0 ? parts[0] : '';
+  private generateEventId(streamId: string, timestamp: number): string {
+    return `${streamId}_${timestamp}_${this.nextSequence++}_${Math.random().toString(36).substring(2, 10)}`;
   }
 
   /**
-   * Stores an event with a generated event ID
-   * Implements EventStore.storeEvent
+   * Evicts all stored events whose age exceeds `ttlMs`.
+   */
+  private pruneExpired(currentTime: number): void {
+    for (const [eventId, entry] of this.events.entries()) {
+      if (currentTime - entry.createdAt > this.ttlMs) {
+        this.events.delete(eventId);
+      }
+    }
+  }
+
+  /**
+   * Stores an event with a generated event ID, pruning expired entries and
+   * evicting the oldest entries if `maxEvents` has been reached.
+   * Implements `EventStore.storeEvent`.
    */
   async storeEvent(streamId: string, message: JSONRPCMessage): Promise<string> {
-    const eventId = this.generateEventId(streamId);
-    this.events.set(eventId, { streamId, message });
+    const currentTime = this.now();
+    this.pruneExpired(currentTime);
+
+    while (this.events.size >= this.maxEvents) {
+      const oldestKey = this.events.keys().next().value;
+      if (oldestKey === undefined) {
+        break;
+      }
+      this.events.delete(oldestKey);
+    }
+
+    const eventId = this.generateEventId(streamId, currentTime);
+    this.events.set(eventId, { streamId, message, createdAt: currentTime });
     return eventId;
   }
 
   /**
-   * Replays events that occurred after a specific event ID
-   * Implements EventStore.replayEventsAfter
+   * Looks up the stream ID associated with a stored, non-expired event ID.
+   * Implements `EventStore.getStreamIdForEventId`.
+   */
+  async getStreamIdForEventId(eventId: string): Promise<string | undefined> {
+    if (!eventId) {
+      return undefined;
+    }
+    this.pruneExpired(this.now());
+    return this.events.get(eventId)?.streamId;
+  }
+
+  /**
+   * Replays events that occurred after a specific event ID in insertion order.
+   * Implements `EventStore.replayEventsAfter`.
    */
   async replayEventsAfter(lastEventId: string,
     { send }: { send: (eventId: string, message: JSONRPCMessage) => Promise<void> }
   ): Promise<string> {
-    if (!lastEventId || !this.events.has(lastEventId)) {
+    this.pruneExpired(this.now());
+
+    if (!lastEventId) {
       return '';
     }
 
-    // Extract the stream ID from the event ID
-    const streamId = this.getStreamIdFromEventId(lastEventId);
-    if (!streamId) {
+    const anchor = this.events.get(lastEventId);
+    if (!anchor || !anchor.streamId) {
       return '';
     }
 
+    const streamId = anchor.streamId;
     let foundLastEvent = false;
 
-    // Sort events by eventId for chronological ordering
-    const sortedEvents = [...this.events.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-
-    for (const [eventId, { streamId: eventStreamId, message }] of sortedEvents) {
+    for (const [eventId, { streamId: eventStreamId, message }] of this.events.entries()) {
       // Only include events from the same stream
       if (eventStreamId !== streamId) {
         continue;

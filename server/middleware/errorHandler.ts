@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { ServiceError } from '../services/errors';
+import { InvalidPayloadError, ServiceError } from '../services/errors';
+import { isCharacterNotInRepertoire, isUniqueViolation } from '../db/errors';
 
 /**
  * Normalizes an unknown caught value into a safe, 
@@ -32,15 +33,21 @@ export function globalErrorHandler(
     res: Response,
     next: NextFunction
 ): void {
+    // Domain errors keep their own status/body, even when they carry a DB cause.
+    const uniqueViolation = !(err instanceof ServiceError) && isUniqueViolation(err);
+    // Postgres text cannot hold NUL (U+0000), so a value with one fails the query
+    // with SQLSTATE 22021. Only client input can carry one, so it is a 400.
+    const nulCharacter = !(err instanceof ServiceError) && isCharacterNotInRepertoire(err);
     // Log structured error internally — never expose 
     // stack traces to client
     console.error({
         type: 'unhandled_error',
         method: req.method,
         path: req.path,
-        message: toSafeMessage(err),
+        message: uniqueViolation ? 'Unique constraint violation'
+            : nulCharacter ? 'NUL character in a text value' : toSafeMessage(err),
         // Only log stack in development
-        ...(process.env.NODE_ENV === 'development' && {
+        ...(process.env.NODE_ENV === 'development' && !uniqueViolation && !nulCharacter && {
             stack: err instanceof Error ? err.stack : undefined
         })
     });
@@ -50,11 +57,17 @@ export function globalErrorHandler(
     }
 
     // Handle Postgres unique constraint violation
-    if (typeof err === 'object' && err !== null && 'code' in err && (err as any).code === '23505') {
+    if (uniqueViolation) {
         res.status(409).json({
             error: 'Conflict',
-            details: `A resource with this unique identifier already exists${(err as any).typeName ? ` for ${(err as any).typeName}` : ''}.`
+            details: 'A resource with this unique identifier already exists.'
         });
+        return;
+    }
+
+    if (nulCharacter) {
+        const error = new InvalidPayloadError('Text values must not contain NUL (U+0000) characters');
+        res.status(error.statusCode).json(error.toJSON());
         return;
     }
 
@@ -92,6 +105,9 @@ export function asyncHandler(
         => Promise<unknown>
 ) {
     return (req: Request, res: Response, next: NextFunction) => {
-        Promise.resolve(fn(req, res, next)).catch(next);
+        Promise.resolve().then(() => fn(req, res, next)).catch((error) => {
+            // Express treats falsy values and special strings as routing control flow.
+            next(!error || error === 'route' || error === 'router' ? new Error('Unexpected error') : error);
+        });
     };
 }

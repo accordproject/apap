@@ -1,31 +1,81 @@
 import { ITemplateRetriever } from './ITemplateRetriever';
+import { buildValidatedUrl } from './allowlist';
+import { InvalidPayloadError } from '../../services/errors';
+
+export const MAX_TEMPLATE_FILE_SIZE = 10 * 1024 * 1024; // 10MB limit (matches POST /templates/archive)
 
 export class HttpTemplateRetriever implements ITemplateRetriever {
     public getURISchemes(): string[] {
-        return ['http', 'https'];
+        return ['https'];
     }
 
     async fetch(uri: string): Promise<Buffer> {
-        if (!uri.startsWith('http://') && !uri.startsWith('https://')) {
-            throw new Error(`Invalid URI scheme. HttpTemplateRetriever only supports http and https. Received: ${uri}`);
-        }
+        const { host, url: finalUrl } = buildValidatedUrl(uri);
 
-        console.log(`[HttpTemplateRetriever] Fetching template from: ${uri}`);
+        console.log(`[HttpTemplateRetriever] Fetching template from: ${finalUrl}`);
         
         const headers: Record<string, string> = {};
 
-        if (process.env.EXTERNAL_TEMPLATE_TOKEN) {
+        // Only attach auth token to raw.githubusercontent.com under official accordproject org
+        if (host === 'raw.githubusercontent.com' && process.env.EXTERNAL_TEMPLATE_TOKEN) {
             console.log(`[HttpTemplateRetriever] Attaching Authorization header for secure fetch.`);
             headers['Authorization'] = `Bearer ${process.env.EXTERNAL_TEMPLATE_TOKEN}`;
         }
 
-        const response = await fetch(uri, { headers });
-        
-        if (!response.ok) {
-            throw new Error(`Failed to fetch template from ${uri}: ${response.statusText} (${response.status})`);
-        }
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-        const arrayBuffer = await response.arrayBuffer();
-        return Buffer.from(arrayBuffer);
+        try {
+            // SSRF guard: assertAllowedUrl validates scheme (https-only), port (443-only),
+            // host (explicit allowlist), and userinfo (rejected) before this fetch.
+            // Do not remove assertAllowedUrl, add redirect following, or expand the
+            // allowlist without re-reviewing the security posture.
+            // codeql[js/request-forgery]
+            const response = await fetch(finalUrl, {
+                headers,
+                signal: controller.signal,
+                redirect: 'error'
+            });
+            
+            if (!response.ok) {
+                throw new Error(`Failed to fetch template from ${finalUrl}: ${response.statusText} (${response.status})`);
+            }
+
+            const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
+            if (contentLength && parseInt(contentLength, 10) > MAX_TEMPLATE_FILE_SIZE) {
+                throw templateTooLarge();
+            }
+
+            if (!response.body) {
+                return Buffer.alloc(0);
+            }
+
+            // Count bytes as they arrive so an oversized body (e.g. chunked, with no
+            // Content-Length) is cut off at the limit instead of being buffered in full.
+            const reader = response.body.getReader();
+            const chunks: Uint8Array[] = [];
+            let received = 0;
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (!value) continue;
+                received += value.byteLength;
+                if (received > MAX_TEMPLATE_FILE_SIZE) {
+                    await reader.cancel();
+                    throw templateTooLarge();
+                }
+                chunks.push(value);
+            }
+
+            return Buffer.concat(chunks);
+        } finally {
+            clearTimeout(timeoutId);
+        }
     }
+}
+
+function templateTooLarge(): InvalidPayloadError {
+    return new InvalidPayloadError('Template file exceeds the 10MB size limit.', {
+        maxBytes: MAX_TEMPLATE_FILE_SIZE
+    });
 }
