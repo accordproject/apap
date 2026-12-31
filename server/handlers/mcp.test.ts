@@ -1375,6 +1375,101 @@ describe('MCP Handler', () => {
                 closeSpy.mockRestore();
             }
         });
+
+        it('rejects id-less initialize notifications with 400 without creating a session', async () => {
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect');
+            try {
+                const res = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send({
+                        jsonrpc: '2.0',
+                        method: 'initialize',
+                        params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'notif', version: '1.0' } },
+                    });
+
+                expect(res.status).toBe(400);
+                expect(res.headers['mcp-session-id']).toBeUndefined();
+                expect(res.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Bad Request: No valid session ID provided and not an initialize request',
+                    },
+                    id: null,
+                });
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(Object.keys(sessionLastActivity)).toHaveLength(0);
+                expect(connectSpy).not.toHaveBeenCalled();
+            } finally {
+                connectSpy.mockRestore();
+            }
+        });
+
+        it.each([
+            ['id: null', {
+                jsonrpc: '2.0',
+                id: null,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'null-id', version: '1.0' } },
+            }, null],
+            ['missing jsonrpc: "2.0"', {
+                id: 11,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'no-ver', version: '1.0' } },
+            }, 11],
+            ['wrong jsonrpc version', {
+                jsonrpc: '1.0',
+                id: 12,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'wrong-ver', version: '1.0' } },
+            }, 12],
+            ['batch array payload', [{
+                jsonrpc: '2.0',
+                id: 13,
+                method: 'initialize',
+                params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'batch', version: '1.0' } },
+            }], null],
+        ])('rejects malformed initialize payload (%s) with 400 without connecting a server', async (_label, payload, expectedId) => {
+            const connectSpy = jest.spyOn(McpServer.prototype as any, 'connect');
+            try {
+                const res = await request(app)
+                    .post('/mcp')
+                    .set('Accept', 'application/json, text/event-stream')
+                    .send(payload);
+
+                expect(res.status).toBe(400);
+                expect(res.headers['mcp-session-id']).toBeUndefined();
+                expect(res.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Bad Request: No valid session ID provided and not an initialize request',
+                    },
+                    id: expectedId,
+                });
+                expect(Object.keys(transports)).toHaveLength(0);
+                expect(connectSpy).not.toHaveBeenCalled();
+            } finally {
+                connectSpy.mockRestore();
+            }
+        });
+
+        it.each([0, 'init-str-1'])('accepts valid initialize requests with id %p', async (requestId) => {
+            const res = await request(app)
+                .post('/mcp')
+                .set('Accept', 'application/json, text/event-stream')
+                .send({
+                    jsonrpc: '2.0',
+                    id: requestId,
+                    method: 'initialize',
+                    params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'valid', version: '1.0' } },
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.headers['mcp-session-id']).toBe('test-session-123');
+            expect(Object.keys(transports)).toEqual(['test-session-123']);
+        });
     });
 
     // =========================================================================
@@ -1511,6 +1606,139 @@ describe('MCP Handler', () => {
             });
         });
 
+        describe('expired idle session enforcement', () => {
+            let dateNowSpy: { mockRestore: () => void } | undefined;
+            let consoleErrorSpy: { mockRestore: () => void } | undefined;
+
+            afterEach(() => {
+                dateNowSpy?.mockRestore();
+                dateNowSpy = undefined;
+                consoleErrorSpy?.mockRestore();
+                consoleErrorSpy = undefined;
+                for (const key of Object.keys(transports)) {
+                    delete transports[key];
+                }
+                for (const key of Object.keys(sessionLastActivity)) {
+                    delete sessionLastActivity[key];
+                }
+            });
+
+            it('POST /mcp evicts an expired idle session and returns 404 without refreshing it', async () => {
+                const now = 1_700_000_000_000;
+                dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+
+                const sessionId = 'expired-post-session';
+                const closeMock = jest.fn();
+                const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                    res.status(200).json({ reused: true });
+                });
+                transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                sessionLastActivity[sessionId] = now - (30 * 60 * 1000 + 1);
+
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 99 })
+                    .expect(404);
+
+                expect(response.body).toEqual({
+                    jsonrpc: '2.0',
+                    error: {
+                        code: -32000,
+                        message: 'Session not found or expired',
+                    },
+                    id: 99,
+                });
+                expect(closeMock).toHaveBeenCalledTimes(1);
+                expect(handleRequestMock).not.toHaveBeenCalled();
+                expect(transports[sessionId]).toBeUndefined();
+                expect(sessionLastActivity[sessionId]).toBeUndefined();
+            });
+
+            it.each(['get', 'delete'] as const)(
+                '%s /mcp evicts an expired idle session and returns 404',
+                async (method) => {
+                    const now = 1_700_000_000_000;
+                    dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+
+                    const sessionId = `expired-${method}-session`;
+                    const closeMock = jest.fn();
+                    const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                        res.status(200).json({ reused: true });
+                    });
+                    transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                    sessionLastActivity[sessionId] = now - (30 * 60 * 1000 + 1);
+
+                    const response = await request(app)[method]('/mcp')
+                        .set('mcp-session-id', sessionId)
+                        .expect(404);
+
+                    expect(response.body).toEqual({
+                        jsonrpc: '2.0',
+                        error: {
+                            code: -32000,
+                            message: 'Session not found or expired',
+                        },
+                        id: null,
+                    });
+                    expect(closeMock).toHaveBeenCalledTimes(1);
+                    expect(handleRequestMock).not.toHaveBeenCalled();
+                    expect(transports[sessionId]).toBeUndefined();
+                    expect(sessionLastActivity[sessionId]).toBeUndefined();
+                },
+            );
+
+            it('still returns 404 and clears maps when closing an expired session throws', async () => {
+                const now = 1_700_000_000_000;
+                dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+                consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+                const sessionId = 'expired-throwing-session';
+                const closeMock = jest.fn(() => { throw new Error('close boom'); });
+                const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                    res.status(200).json({ reused: true });
+                });
+                transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                sessionLastActivity[sessionId] = now - (30 * 60 * 1000 + 1);
+
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 101 })
+                    .expect(404);
+
+                expect(response.body.id).toBe(101);
+                expect(closeMock).toHaveBeenCalledTimes(1);
+                expect(handleRequestMock).not.toHaveBeenCalled();
+                expect(transports[sessionId]).toBeUndefined();
+                expect(sessionLastActivity[sessionId]).toBeUndefined();
+            });
+
+            it('allows a session at the exact SESSION_TIMEOUT_MS boundary and refreshes activity', async () => {
+                const now = 1_700_000_000_000;
+                dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+
+                const sessionId = 'boundary-session';
+                const closeMock = jest.fn();
+                const handleRequestMock = jest.fn(async (_req: any, res: any) => {
+                    res.status(200).json({ ok: true });
+                });
+                transports[sessionId] = { close: closeMock, handleRequest: handleRequestMock } as any;
+                sessionLastActivity[sessionId] = now - 30 * 60 * 1000;
+
+                await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sessionId)
+                    .send({ jsonrpc: '2.0', method: 'tools/list', id: 100 })
+                    .expect(200);
+
+                expect(closeMock).not.toHaveBeenCalled();
+                expect(handleRequestMock).toHaveBeenCalledTimes(1);
+                expect(transports[sessionId]).toBeDefined();
+                expect(sessionLastActivity[sessionId]).toBe(now);
+            });
+        });
+
         it('POST /mcp returns 400 when no session ID and preserves numeric ID', async () => {
             const response = await request(app)
                 .post('/mcp')
@@ -1630,39 +1858,36 @@ describe('MCP Handler', () => {
         });
 
         it('POST /mcp returns id: null on 500 when request body has no id', async () => {
-            const errApp = express();
-            errApp.use(express.json());
-            errApp.use((req, res, next) => {
-                Object.defineProperty(res.locals, 'policyContext', {
-                    get() {
-                        throw new Error('Simulated internal handler exception');
-                    }
-                });
-                next();
-            });
-            errApp.use('/', mcpRouter);
+            const sid = 'err-session-no-id';
+            transports[sid] = {
+                handleRequest: jest.fn(async () => {
+                    throw new Error('Simulated internal handler exception');
+                }),
+            } as any;
+            sessionLastActivity[sid] = Date.now();
 
-            const response = await request(errApp)
-                .post('/mcp')
-                .send({
+            try {
+                const response = await request(app)
+                    .post('/mcp')
+                    .set('mcp-session-id', sid)
+                    .send({
+                        jsonrpc: '2.0',
+                        method: 'notifications/initialized',
+                    })
+                    .expect(500);
+
+                expect(response.body).toEqual({
                     jsonrpc: '2.0',
-                    method: 'initialize',
-                    params: {
-                        protocolVersion: '2025-03-26',
-                        capabilities: {},
-                        clientInfo: { name: 'test', version: '1.0' }
-                    }
-                })
-                .expect(500);
-
-            expect(response.body).toEqual({
-                jsonrpc: '2.0',
-                error: {
-                    code: -32603,
-                    message: 'Internal server error',
-                },
-                id: null,
-            });
+                    error: {
+                        code: -32603,
+                        message: 'Internal server error',
+                    },
+                    id: null,
+                });
+            } finally {
+                delete transports[sid];
+                delete sessionLastActivity[sid];
+            }
         });
 
         it('completes initialize handshake and reads schema and template resources with valid mcp-session-id', async () => {
@@ -2126,7 +2351,7 @@ describe('MCP Handler', () => {
         });
 
         describe('identifier validation guards (tools and resources)', () => {
-            const invalidIds = ['abc', '1abc', 'true', '0', '-1', '2147483648', '99999999999'];
+            const invalidIds = ['abc', '1abc', 'true', '0', '-1', '2147483648', '99999999999', 'ap:x\u0000y'];
 
             it.each(invalidIds)('getTemplate tool rejects invalid identifier %j with INVALID_IDENTIFIER', async (templateId) => {
                 const result = await client.callTool({

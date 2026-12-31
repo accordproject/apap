@@ -30,7 +30,9 @@ export function parseIntegerId(raw: string): number | undefined {
 
 /**
  * Returns true if `raw` looks like an absolute URI (`scheme:...`).
+ * A URI with NUL (U+0000) cannot match a row (Postgres text cannot hold it)
+ * and would fail the lookup with a 500, so it is not a usable identifier.
  */
 export function isUriIdentifier(raw: string): boolean {
-    return /^[a-z][a-z0-9+.-]*:/i.test(raw);
+    return /^[a-z][a-z0-9+.-]*:/i.test(raw) && !raw.includes('\u0000');
 }
