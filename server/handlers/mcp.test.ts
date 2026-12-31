@@ -99,7 +99,7 @@ async function createLateDeliveryTemplate(): Promise<ApTemplate> {
         });
     }
     const buffer = zip.toBuffer();
-    return await ApTemplate.fromArchive(buffer);
+    return await ApTemplate.fromArchive(buffer, { offline: true });
 }
 
 function createMockDb() {
@@ -894,7 +894,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-    jest.mocked(globalThis.fetch).mockRestore();
+    jest.restoreAllMocks();
 });
 
 describe('MCP Handler', () => {
@@ -2218,7 +2218,7 @@ describe('MCP Handler', () => {
         });
 
         describe('identifier validation guards (tools and resources)', () => {
-            const invalidIds = ['abc', '1abc', 'true', '0', '-1', '2147483648', '99999999999'];
+            const invalidIds = ['abc', '1abc', 'true', '0', '-1', '2147483648', '99999999999', 'ap:x\u0000y'];
 
             it.each(invalidIds)('getTemplate tool rejects invalid identifier %j with INVALID_IDENTIFIER', async (templateId) => {
                 const result = await client.callTool({
@@ -2583,7 +2583,7 @@ describe('Concerto MCP resource serialization (#258)', () => {
         await mm.updateExternalModels();
         const factory = new Factory(mm);
         concertoSerializer = new Serializer(factory, mm);
-    });
+    }, 30000);
 
     const validAgreementRow: Record<string, any> = {
         id: 42,
@@ -2698,7 +2698,7 @@ describe('Concerto MCP resource serialization (#258)', () => {
             validate: true,
         });
         expect(instance).toBeDefined();
-    });
+    }, 30000);
 
     it('templateToConcerto projects valid Concerto Template, omitting DB fields and nulls', () => {
         const payload = templateToConcerto(validTemplateRow as any);
@@ -2846,6 +2846,7 @@ describe('URI identifier resolution in MCP tools and resources', () => {
         return {
             getRequestTypes: () => ['test@1.0.0.Request'],
             getModelManager: () => mm,
+            isStateful: () => true,
         } as any;
     }
 
