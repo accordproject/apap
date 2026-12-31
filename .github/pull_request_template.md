@@ -1,0 +1,18 @@
+## Summary
+
+<!-- What changes, and why. -->
+
+Closes #
+
+## Scope
+
+- [ ] This change isn't on the [non-goals list](https://github.com/accordproject/apap/blob/main/AGENTS.md#scope).
+- [ ] If it's a non-functional change (security hardening, performance, resilience, configuration validation), it links an issue a maintainer has labelled `accepted`.
+
+## Testing
+
+<!-- How you checked the change. -->
+
+## AI usage
+
+<!-- Say whether an AI tool helped, per the Accord Project AI usage policy in techdocs. -->

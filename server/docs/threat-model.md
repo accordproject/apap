@@ -71,6 +71,29 @@ expensive and has no time limit.
   such as the basic authentication proxy in [`proxy/`](../../proxy), anyone who
   has the URL can use it.
 
+## Won't fix
+
+These follow from the trust table above. Issues and pull requests that need one of
+them are closed as `wontfix`, and reports of them aren't treated as vulnerabilities:
+
+- Anything that needs an untrusted template author: running code, reading files,
+  environment variables or the network, or using up CPU or memory from template
+  logic or formulas.
+- Anything that needs an untrusted REST or MCP caller: reading or changing data,
+  uploading templates, triggering agreements, or sending enough requests to slow
+  the server.
+- Hardening for direct internet exposure: authentication, rate limits, request
+  timeouts, separating tenants, and production-ready example deployments.
+
+The reference implementation isn't meant to become production-ready one fix at a
+time. A production service would need some parts designed differently, such as how
+template code runs, authentication and tenancy, and a gateway or container in front
+of this server doesn't make up for that. [If you deploy it
+anyway](#if-you-deploy-it-anyway) lists ways to reduce risk, not a path to
+production. Bugs in the protections the server does have are in scope: the A2A
+authentication adapters, the allowlist for remote template and model URLs, and the
+limits listed above.
+
 ## If you deploy it anyway
 
 This is a minimum, not a guarantee:

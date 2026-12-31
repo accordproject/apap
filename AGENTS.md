@@ -13,6 +13,32 @@ The upstream **Accord Project Agreement Protocol (APAP)** — protocol-of-record
 
 The two are independent npm packages with separate `package.json`, `node_modules`, and tooling choices. Always `cd` into the right one.
 
+## Scope
+
+The RI exists to show how the protocol works, for local development, demos,
+evaluation and conformance. In scope: protocol behaviour (the Concerto model, the
+REST contract, MCP and A2A semantics), correctness bugs, `$class` round-trips, and
+running the RI locally.
+
+The RI isn't a production implementation and doesn't grow into one change by change.
+A production service would need some modules redesigned or rewritten (for example
+how template code runs, authentication, tenancy), not only extra layers around this
+server. So these are non-goals for the RI (see "Won't fix" in
+`server/docs/threat-model.md`):
+
+- authentication and authorization on REST and MCP
+- multiple tenants
+- sandboxing template code, or limiting its time and memory
+- rate limits and quotas
+- production operations: readiness endpoints, metrics, hardening the example
+  deployments
+- defences against inputs the threat model trusts: templates, REST and MCP callers
+
+A non-functional change (security hardening, performance, resilience, configuration
+validation) starts from an issue a maintainer has labelled `accepted`, and the PR
+links it. A fix that belongs in a dependency such as template-engine or Concerto goes
+to that project instead (#588).
+
 ## Generation pipeline (root)
 
 ```bash
@@ -92,7 +118,11 @@ The MCP server advertises a Concerto typed-context to clients in two places (`ha
 
 ## Reviewing
 
-When reviewing a pull request here, human or agent, check in particular that it:
+When reviewing a pull request here, human or agent, first check it against
+"Scope" above. Close a PR whose subject is a non-goal, or a non-functional change
+with no linked `accepted` issue, with a link to "Scope", before reviewing the code.
+
+For a PR in scope, check in particular that it:
 
 1. **Preserves `$class` round-trip through the DB.** Templates and Agreements
    carry Concerto class tags
@@ -193,7 +223,7 @@ When reviewing a pull request here, human or agent, check in particular that it:
 
 ## For reviewing agents specifically
 
-1. Read "Architecture invariants the RI relies on" above before reviewing.
+1. Read "Scope" and "Architecture invariants the RI relies on" above before reviewing.
 2. Check the layer the change lives in (handler, service, generator
    pipeline, retriever) before checking the diff. Many "improvements"
    that look fine in isolation break an invariant one layer up.
