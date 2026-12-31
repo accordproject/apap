@@ -247,8 +247,29 @@ describe('GET /agreements/:id Link headers', () => {
         expect(res.body.$class).toBe('org.accordproject.protocol@1.0.0.Agreement');
         expect(res.body).not.toHaveProperty('id');
         expect(res.headers['link']).toBe(
-            '</agreements/1/legal-context>; rel="legal-context", </agreements/1/terms>; rel="terms-of-service"',
+            '<./1/legal-context>; rel="legal-context", <./1/terms>; rel="terms-of-service"',
         );
+    });
+
+    it.each(['1', encodeURIComponent('apap://agreements/1')])('sends the same links for HEAD as for GET (%s)', async (id) => {
+        const app = buildApp(crudMockDb([{ id: 1, uri: 'apap://agreements/1' }]));
+
+        const get = await request(app).get(`/agreements/${id}`);
+        const head = await request(app).head(`/agreements/${id}`);
+
+        expect(head.status).toBe(200);
+        expect(head.headers['link']).toBeDefined();
+        expect(head.headers['link']).toBe(get.headers['link']);
+        expect(head.text).toBeFalsy();
+    });
+
+    it('does not set a Link header for HEAD on a 404', async () => {
+        const app = buildApp(crudMockDb([]));
+
+        const res = await request(app).head('/agreements/999');
+
+        expect(res.status).toBe(404);
+        expect(res.headers['link']).toBeUndefined();
     });
 
     it('does not set a Link header on a 404 (agreement not found)', async () => {
@@ -273,7 +294,25 @@ describe('GET /agreements/:id Link headers', () => {
         expect(res.headers['link']).toBeUndefined();
     });
 
-    it('uses req.baseUrl so mounted sub-paths emit accurate Link targets', async () => {
+    it.each([
+        ['at the root', 'https://apap.example/agreements/1', 'https://apap.example/agreements/1'],
+        ['under a proxy subpath', 'https://apap.example/api/v1/agreements/1', 'https://apap.example/api/v1/agreements/1'],
+        [
+            'for a uri with a raw colon',
+            'https://apap.example/api/v1/agreements/apap:1',
+            'https://apap.example/api/v1/agreements/apap:1',
+        ],
+    ])('advertises links that resolve against the public request URL %s', async (_name, publicUrl, expected) => {
+        const app = buildApp(crudMockDb([{ id: 1, uri: 'apap:1' }]));
+
+        // The proxy removes everything before /agreements.
+        const res = await request(app).get(publicUrl.slice(publicUrl.indexOf('/agreements')));
+        const targets = [...res.headers['link'].matchAll(/<([^>]+)>/g)].map(([, target]) => new URL(target, publicUrl).href);
+
+        expect(targets).toEqual([`${expected}/legal-context`, `${expected}/terms`]);
+    });
+
+    it('advertises links that resolve when the router is mounted under a sub-path', async () => {
         const customApp = express();
         customApp.use(express.json());
         customApp.use((_req, res, next) => {
@@ -285,9 +324,9 @@ describe('GET /agreements/:id Link headers', () => {
         const res = await request(customApp).get('/v1/agreements/1');
 
         expect(res.status).toBe(200);
-        expect(res.headers['link']).toBe(
-            '</v1/agreements/1/legal-context>; rel="legal-context", </v1/agreements/1/terms>; rel="terms-of-service"',
-        );
+        const targets = [...res.headers['link'].matchAll(/<([^>]+)>/g)]
+            .map(([, target]) => new URL(target, 'https://apap.example/v1/agreements/1').pathname);
+        expect(targets).toEqual(['/v1/agreements/1/legal-context', '/v1/agreements/1/terms']);
     });
 
     it('advertises the links on an agreement fetched by its URI, keeping the encoded URI', async () => {
@@ -298,8 +337,8 @@ describe('GET /agreements/:id Link headers', () => {
 
         expect(res.status).toBe(200);
         expect(res.headers['link']).toBe(
-            `</agreements/${encodedUri}/legal-context>; rel="legal-context", ` +
-                `</agreements/${encodedUri}/terms>; rel="terms-of-service"`,
+            `<./${encodedUri}/legal-context>; rel="legal-context", ` +
+                `<./${encodedUri}/terms>; rel="terms-of-service"`,
         );
     });
 
@@ -335,9 +374,10 @@ describe('GET /agreements/:id Link headers', () => {
         db.limit.mockImplementation(async () => [{ id: 7, uri: 'apap://agreements/7' }]);
         const app = buildApp(db);
 
-        const res = await request(app).get(`/agreements/${encodeURIComponent('apap://agreements/7')}`);
+        const requestPath = `/agreements/${encodeURIComponent('apap://agreements/7')}`;
+        const res = await request(app).get(requestPath);
         const legalContextLink = /<([^>]+)>; rel="legal-context"/.exec(res.headers['link'])?.[1];
-        const followed = await request(app).get(legalContextLink as string);
+        const followed = await request(app).get(new URL(legalContextLink as string, `https://apap.example${requestPath}`).pathname);
 
         expect(followed.status).toBe(200);
         expect(mockedBuildAgreementLegalContext).toHaveBeenCalledWith(expect.anything(), 7, 'https://apap.example');

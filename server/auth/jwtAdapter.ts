@@ -104,16 +104,20 @@ export class JwtAdapter implements AuthAdapter {
             if (payload.exp === undefined) {
                 throw new A2AAuthError('EXPIRATION_REQUIRED', 'JWT expiration is required.');
             }
-            if (!payload.sub) {
+            // The JWT payload is decoded JSON, so `sub` can hold any type at runtime.
+            const sub: unknown = payload.sub;
+            if (typeof sub !== 'string' || sub.length === 0) {
                 throw new A2AAuthError('SUBJECT_REQUIRED', 'JWT subject is required.');
             }
 
+            // A blank `scope` must not hide a populated `scopes` claim.
+            const scope = stringList(payload.scope, true);
             const raw = Object.freeze({ ...payload }) as Readonly<Record<string, unknown>>;
             return new AuthenticatedPrincipal(
-                payload.sub,
+                sub,
                 orgId(payload),
                 Object.freeze(stringList(payload.roles)),
-                Object.freeze(stringList(payload.scope ?? payload.scopes, true)),
+                Object.freeze(scope.length > 0 ? scope : stringList(payload.scopes, true)),
                 raw,
             );
         } catch (error) {

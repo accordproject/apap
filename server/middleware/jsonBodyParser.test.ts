@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import { jest } from '@jest/globals';
@@ -40,5 +42,13 @@ describe('restJsonBodyParser', () => {
 
         expect(response.status).toBe(413);
         expect(response.body).toEqual({ error: 'request entity too large' });
+    });
+
+    it.each([
+        path.resolve(__dirname, '../../proxy/nginx.conf'),
+        path.resolve(__dirname, '../nginx.conf'),
+    ])('keeps nginx client_max_body_size aligned with the 10 MB REST limit in %s', (configPath) => {
+        const nginxConfig = fs.readFileSync(configPath, 'utf8');
+        expect(nginxConfig).toMatch(/^\s*client_max_body_size\s+10m;/m);
     });
 });
