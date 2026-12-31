@@ -7,7 +7,7 @@ Closes #
 ## Scope
 
 - [ ] This change isn't on the [non-goals list](https://github.com/accordproject/apap/blob/main/AGENTS.md#scope).
-- [ ] If it's a non-functional change (security hardening, performance, resilience, configuration validation), it links an issue a maintainer has labelled `maintainer-accepted`.
+- [ ] If it's a non-functional change (security hardening, performance, resilience, configuration validation) that isn't one of the exceptions in Scope, it links an issue a maintainer has labelled `maintainer-accepted`.
 
 ## Testing
 

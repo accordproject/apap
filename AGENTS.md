@@ -26,7 +26,7 @@ how template code runs, authentication, tenancy), not only extra layers around t
 server. So these are non-goals for the RI (see "Won't fix" in
 `server/docs/threat-model.md`):
 
-- authentication and authorization on REST and MCP
+- authentication and authorization, beyond what a protocol needs to work
 - multiple tenants
 - sandboxing template code, or limiting its time and memory
 - rate limits and quotas
@@ -34,9 +34,19 @@ server. So these are non-goals for the RI (see "Won't fix" in
   deployments
 - defences against inputs the threat model trusts: templates, REST and MCP callers
 
-A non-functional change (security hardening, performance, resilience, configuration
-validation) starts from an issue a maintainer has labelled `maintainer-accepted`,
-and the PR links it. A fix that belongs in a dependency such as template-engine or
+Some changes look non-functional but are functional, because without them a feature
+doesn't work or is easy to misuse. These are in scope:
+
+- authentication that a protocol needs to work, such as the A2A authentication
+  adapters, or authorization that MCP or A2A clients expect
+- performance fixes for problems that make realistic templates and agreements
+  unusable, not only trivial examples
+- guardrails against easy mistakes when configuring or running the RI, such as
+  secrets put in settings that end up published or logged
+
+Any other non-functional change (security hardening, performance, resilience,
+configuration validation) starts from an issue a maintainer has labelled
+`maintainer-accepted`, and the PR links it. A fix that belongs in a dependency such as template-engine or
 Concerto goes to that project instead (#588).
 
 ## Generation pipeline (root)

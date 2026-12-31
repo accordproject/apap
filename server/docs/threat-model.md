@@ -82,8 +82,9 @@ them are closed as `wontfix`, and reports of them aren't treated as vulnerabilit
 - Anything that needs an untrusted REST or MCP caller: reading or changing data,
   uploading templates, triggering agreements, or sending enough requests to slow
   the server.
-- Hardening for direct internet exposure: authentication, rate limits, request
-  timeouts, separating tenants, and production-ready example deployments.
+- Hardening for direct internet exposure: authentication beyond what A2A and MCP
+  need to work, rate limits, request timeouts, separating tenants, and
+  production-ready example deployments.
 
 The reference implementation isn't meant to become production-ready one fix at a
 time. A production service would need some parts designed differently, such as how
@@ -92,7 +93,8 @@ of this server doesn't make up for that. [If you deploy it
 anyway](#if-you-deploy-it-anyway) lists ways to reduce risk, not a path to
 production. Bugs in the protections the server does have are in scope: the A2A
 authentication adapters, the allowlist for remote template and model URLs, and the
-limits listed above.
+limits listed above. So are guardrails that stop people making easy mistakes, such
+as putting secrets in settings that end up published or logged.
 
 ## If you deploy it anyway
 
