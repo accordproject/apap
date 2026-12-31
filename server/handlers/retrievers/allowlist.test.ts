@@ -177,6 +177,18 @@ describe('assertAllowedUrl SSRF guard', () => {
     it('accepts a literal percent sign in a file name', () => {
         expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/models/main/100%25.cto'))
             .not.toThrow();
+        expect(() => assertAllowedUrl('https://raw.githubusercontent.com/accordproject/models/main/100%25_valid/b.cto'))
+            .not.toThrow();
+    });
+
+    it.each([
+        'https://raw.githubusercontent.com/accordproject/a/100%25_%25252e%25252e%25252f/b.cto',
+        'https://raw.githubusercontent.com/accordproject/a/100%25_%25252e%25252e%25255c/b.cto',
+    ])('rejects encoded traversal sequences after a literal percent sign: %s', (uri) => {
+        expect(() => assertAllowedUrl(uri))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
+        expect(() => buildValidatedUrl(uri))
+            .toThrow('SSRF Prevention: Path traversal is not allowed.');
     });
 });
 

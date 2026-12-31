@@ -57,9 +57,16 @@ function assertNoPathTraversal(pathname: string): void {
                 if (pass === 0) {
                     throw new Error('Malformed URL provided.');
                 }
-                // A remaining literal `%` (for example from %25) cannot hide a further encoding.
-                decodedSegments.push(segment);
-                continue;
+                // Decode valid percent-encoded runs even if an earlier literal `%`
+                // (for example from `%25_`) makes the full segment malformed, so
+                // nested encodings like `%252e`/`%252f` after it are still checked.
+                decoded = segment.replace(/(?:%[0-9a-fA-F]{2})+/g, (match) => {
+                    try {
+                        return decodeURIComponent(match);
+                    } catch {
+                        return match;
+                    }
+                });
             }
             if (decoded !== segment) {
                 changed = true;
