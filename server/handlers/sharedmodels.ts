@@ -13,7 +13,7 @@ import {
     runWithExternalModelBudget,
 } from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
-import { DuplicateResourceError, InvalidPayloadError } from '../services/errors';
+import { DuplicateResourceError, ExternalModelLimitError, InvalidPayloadError } from '../services/errors';
 import {
     assertSharedModelContentImmutable,
     assertSharedModelNotInUse,
@@ -98,8 +98,8 @@ router.post('/', asyncHandler(async (req, res, next) => {
             }
         }
 
+        const budget = new ExternalModelBudget();
         try {
-            const budget = new ExternalModelBudget();
             const ctoFiles = await runWithExternalModelBudget(budget, async () => {
                 const ctoText = await retriever.fetchModel(uri, budget);
 
@@ -126,6 +126,12 @@ router.post('/', asyncHandler(async (req, res, next) => {
             };
         } catch (error: any) {
             console.error(`[SharedModels Post Error]:`, error);
+            if (budget.lastLimitError) {
+                return res.status(budget.lastLimitError.statusCode).json(budget.lastLimitError.toJSON());
+            }
+            if (error instanceof ExternalModelLimitError) {
+                return res.status(error.statusCode).json(error.toJSON());
+            }
             return res.status(400).json({
                 error: 'Failed to fetch or parse external model safely.',
                 details: error.message

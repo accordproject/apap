@@ -380,8 +380,8 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
                 .send({ uri: 'https://models.accordproject.org/fanout.cto' });
 
             expect(response.status).toBe(400);
-            expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
-            expect(response.body.details).toContain(
+            expect(response.body.error.code).toBe('EXTERNAL_MODEL_LIMIT_EXCEEDED');
+            expect(response.body.error.message).toContain(
                 `External model fetch limit exceeded: maximum of ${MAX_EXTERNAL_MODEL_FILES} files per operation.`
             );
             // Root fetch + transitive fetches must never exceed MAX_EXTERNAL_MODEL_FILES
@@ -438,8 +438,8 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
                 .send({ uri: 'https://models.accordproject.org/bigroot.cto' });
 
             expect(response.status).toBe(400);
-            expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
-            expect(response.body.details).toContain(
+            expect(response.body.error.code).toBe('EXTERNAL_MODEL_LIMIT_EXCEEDED');
+            expect(response.body.error.message).toContain(
                 `External model cumulative size limit exceeded: maximum of ${MAX_EXTERNAL_MODEL_TOTAL_BYTES} bytes per operation.`
             );
         });

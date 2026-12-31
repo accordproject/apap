@@ -17,12 +17,18 @@ export class HttpModelRetriever implements IModelRetriever {
 
     async fetchModel(uri: string, budget?: ExternalModelBudget): Promise<string> {
         const { host, url: validatedUrl } = buildValidatedUrl(uri);
-        budget?.reserveFile();
 
         const headers: Record<string, string> = {};
         // Only attach auth token to raw.githubusercontent.com under official accordproject org
         if (host === 'raw.githubusercontent.com' && process.env.EXTERNAL_TEMPLATE_TOKEN) {
             headers['Authorization'] = `Bearer ${process.env.EXTERNAL_TEMPLATE_TOKEN}`;
+        }
+
+        if (budget) {
+            return await budget.getOrLoad(validatedUrl, async () => {
+                budget.reserveFile();
+                return await this.fetchValidatedUrl(validatedUrl, headers, budget);
+            });
         }
 
         return await this.fetchValidatedUrl(validatedUrl, headers, budget);

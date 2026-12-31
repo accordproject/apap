@@ -178,6 +178,8 @@ export class ExternalModelBudget {
     public readonly maxTotalBytes: number;
     private filesFetched = 0;
     private bytesDownloaded = 0;
+    private readonly cachedTexts = new Map<string, Promise<string>>();
+    private limitExceededError: ExternalModelLimitError | null = null;
 
     constructor(options: ExternalModelBudgetOptions = {}) {
         const maxFiles = options.maxFiles ?? MAX_EXTERNAL_MODEL_FILES;
@@ -200,8 +202,37 @@ export class ExternalModelBudget {
         return this.bytesDownloaded;
     }
 
+    get lastLimitError(): ExternalModelLimitError | null {
+        return this.limitExceededError;
+    }
+
     remainingBytes(): number {
         return Math.max(0, this.maxTotalBytes - this.bytesDownloaded);
+    }
+
+    /**
+     * Deduplicates concurrent and repeated fetches for the same URL within a
+     * single budget so each unique external model is downloaded and counted once.
+     */
+    getOrLoad(cacheKey: string, loader: () => Promise<string>): Promise<string> {
+        const existing = this.cachedTexts.get(cacheKey);
+        if (existing) {
+            return existing;
+        }
+        let pending: Promise<string>;
+        try {
+            pending = loader();
+        } catch (err) {
+            return Promise.reject(err);
+        }
+        const wrapped = pending.catch((err) => {
+            if (this.cachedTexts.get(cacheKey) === wrapped) {
+                this.cachedTexts.delete(cacheKey);
+            }
+            throw err;
+        });
+        this.cachedTexts.set(cacheKey, wrapped);
+        return wrapped;
     }
 
     /**
@@ -210,10 +241,12 @@ export class ExternalModelBudget {
      */
     reserveFile(): void {
         if (this.filesFetched >= this.maxFiles) {
-            throw new ExternalModelLimitError(
+            const err = new ExternalModelLimitError(
                 `External model fetch limit exceeded: maximum of ${this.maxFiles} files per operation.`,
                 { maxFiles: this.maxFiles, filesFetched: this.filesFetched },
             );
+            this.limitExceededError = err;
+            throw err;
         }
         this.filesFetched += 1;
     }
@@ -227,7 +260,7 @@ export class ExternalModelBudget {
             return;
         }
         if (this.bytesDownloaded + byteLength > this.maxTotalBytes) {
-            throw new ExternalModelLimitError(
+            const err = new ExternalModelLimitError(
                 `External model cumulative size limit exceeded: maximum of ${this.maxTotalBytes} bytes per operation.`,
                 {
                     maxTotalBytes: this.maxTotalBytes,
@@ -235,6 +268,8 @@ export class ExternalModelBudget {
                     attemptedBytes: byteLength,
                 },
             );
+            this.limitExceededError = err;
+            throw err;
         }
     }
 
@@ -247,7 +282,7 @@ export class ExternalModelBudget {
             return;
         }
         if (this.bytesDownloaded + byteLength > this.maxTotalBytes) {
-            throw new ExternalModelLimitError(
+            const err = new ExternalModelLimitError(
                 `External model cumulative size limit exceeded: maximum of ${this.maxTotalBytes} bytes per operation.`,
                 {
                     maxTotalBytes: this.maxTotalBytes,
@@ -255,6 +290,8 @@ export class ExternalModelBudget {
                     attemptedBytes: byteLength,
                 },
             );
+            this.limitExceededError = err;
+            throw err;
         }
         this.bytesDownloaded += byteLength;
     }
@@ -395,7 +432,6 @@ export function installHttpFileLoaderGuard(): void {
         }
         const { url: validatedUrl } = buildValidatedUrl(requestUrl);
         const budget = getOrCreateLoaderBudget(this);
-        budget.reserveFile();
 
         const callerHeaders = (
             options &&
@@ -407,31 +443,35 @@ export function installHttpFileLoaderGuard(): void {
             ? (options.headers as Record<string, string>)
             : {};
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), HTTP_FILE_LOADER_TIMEOUT_MS);
+        const text = await budget.getOrLoad(validatedUrl, async () => {
+            budget.reserveFile();
 
-        try {
-            const response = await fetch(validatedUrl, {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'text/plain',
-                    ...callerHeaders,
-                },
-                signal: controller.signal,
-                redirect: 'error',
-            });
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), HTTP_FILE_LOADER_TIMEOUT_MS);
 
-            if (!response.ok) {
-                throw new Error(`HTTP request failed with status: ${response.status}`);
+            try {
+                const response = await fetch(validatedUrl, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'text/plain',
+                        ...callerHeaders,
+                    },
+                    signal: controller.signal,
+                    redirect: 'error',
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP request failed with status: ${response.status}`);
+                }
+
+                return await readBoundedTextResponse(response, MAX_EXTERNAL_MODEL_BYTES, budget);
+            } finally {
+                clearTimeout(timeoutId);
             }
-
-            const text = await readBoundedTextResponse(response, MAX_EXTERNAL_MODEL_BYTES, budget);
-            const parsedUrl = new URL(validatedUrl);
-            const name = '@' + (parsedUrl.host + parsedUrl.pathname).replace(/\//g, '.');
-            return this.processFile(name, text);
-        } finally {
-            clearTimeout(timeoutId);
-        }
+        });
+        const parsedUrl = new URL(validatedUrl);
+        const name = '@' + (parsedUrl.host + parsedUrl.pathname).replace(/\//g, '.');
+        return this.processFile(name, text);
     };
     proto.__apap_allowlist_patched = true;
 }

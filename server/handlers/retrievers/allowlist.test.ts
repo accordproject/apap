@@ -525,4 +525,33 @@ describe('ExternalModelBudget and operation-scoped fan-out limits', () => {
         expect(resB).toHaveLength(perOpCount);
         expect(fetchMock).toHaveBeenCalledTimes(perOpCount * 2);
     });
+
+    it('caches downloaded models per URL within a budget so repeated imports do not re-fetch or re-count', async () => {
+        const fetchMock = jest.fn<any>().mockImplementation(async () => ({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => 'namespace org.example@1.0.0',
+        }));
+        globalThis.fetch = fetchMock;
+
+        const loader = new HTTPFileLoader((_name, text) => text);
+        const budget = new ExternalModelBudget({ maxFiles: 22, maxTotalBytes: 22 * 100 });
+
+        await runWithExternalModelBudget(budget, async () => {
+            // Simulate 20 models each importing the same 2 shared models (60 loads, 22 unique URLs)
+            const urls: string[] = [];
+            for (let i = 0; i < 20; i++) {
+                urls.push(`https://models.accordproject.org/model-${i}.cto`);
+                urls.push('https://models.accordproject.org/shared-a.cto');
+                urls.push('https://models.accordproject.org/shared-b.cto');
+            }
+            await Promise.all(urls.map((u) => loader.load(u, {})));
+            // Second pass (simulating unawaited validate() re-fetching the same 22 URLs)
+            await Promise.all(urls.map((u) => loader.load(u, {})));
+        });
+
+        expect(fetchMock).toHaveBeenCalledTimes(22);
+        expect(budget.fileCount).toBe(22);
+    });
 });
