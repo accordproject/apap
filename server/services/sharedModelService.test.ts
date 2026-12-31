@@ -172,7 +172,9 @@ describe('sharedModelService', () => {
         ).resolves.toBeUndefined();
         expect(okDb.transaction).toHaveBeenCalledTimes(1);
 
-        const inUseDb = createMockDb({ selectQueue: [[existing], [{ id: 10 }]] });
+        const inUseDb = createMockDb({
+            selectQueue: [[existing], [{ templateModel: { sharedModel: existing.uri } }]],
+        });
         await expect(
             deleteSharedModel(devContext(inUseDb), '1', eq(SharedModel.id, 1)),
         ).rejects.toThrow(SharedModelInUseError);
