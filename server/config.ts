@@ -24,17 +24,28 @@ export interface A2AConfig {
     isProduction: boolean;
 }
 
+/**
+ * Treats a blank variable as unset. Docker Compose passes `${NAME:-}` as an empty
+ * string, so an optional variable that nobody set still reaches the server.
+ */
+function blankAsUnset<T extends z.ZodType>(schema: T) {
+    return z.preprocess(
+        (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+        schema.optional(),
+    );
+}
+
 const envSchema = z.object({
     NODE_ENV: z.string().optional(),
     HOST: z.string().optional(),
     PORT: z.string().optional(),
-    PUBLIC_BASE_URL: z.string().url().optional(),
-    AUTH_ADAPTER: z.string().trim().min(1).optional(),
+    PUBLIC_BASE_URL: blankAsUnset(z.string().url()),
+    AUTH_ADAPTER: blankAsUnset(z.string().trim()),
     A2A_JWT_SECRET: z.string().optional(),
-    A2A_JWT_ISSUER: z.string().trim().min(1).optional(),
-    A2A_JWT_AUDIENCE: z.string().trim().min(1).optional(),
-    A2A_RATE_LIMIT_WINDOW_MS: z.string().optional(),
-    A2A_RATE_LIMIT_MAX: z.string().optional(),
+    A2A_JWT_ISSUER: blankAsUnset(z.string().trim()),
+    A2A_JWT_AUDIENCE: blankAsUnset(z.string().trim()),
+    A2A_RATE_LIMIT_WINDOW_MS: blankAsUnset(z.string()),
+    A2A_RATE_LIMIT_MAX: blankAsUnset(z.string()),
     TRUST_PROXY: z.string().optional(),
 }).passthrough();
 

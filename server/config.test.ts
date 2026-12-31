@@ -168,6 +168,54 @@ describe('loadA2AConfig', () => {
             A2A_JWT_AUDIENCE: 'audience',
         })).toThrow(/at least 32 characters/);
     });
+
+    // compose-aws.yaml passes the JWT variables as '' when they are not set.
+    describe('blank environment variables', () => {
+        const production = {
+            NODE_ENV: 'production',
+            AUTH_ADAPTER: 'custom',
+            PUBLIC_BASE_URL: 'https://apap.example.com',
+        };
+
+        test.each(['', '  '])('ignores unused JWT variables set to "%s"', (blank) => {
+            expect(loadA2AConfig({
+                ...production,
+                A2A_JWT_SECRET: '',
+                A2A_JWT_ISSUER: blank,
+                A2A_JWT_AUDIENCE: blank,
+            })).toMatchObject({ authAdapter: 'custom', hs256: undefined });
+        });
+
+        test('names the blank JWT variables that hs256 requires', () => {
+            expect(() => loadA2AConfig({
+                ...production,
+                AUTH_ADAPTER: 'hs256',
+                A2A_JWT_SECRET: '',
+                A2A_JWT_ISSUER: '',
+                A2A_JWT_AUDIENCE: '',
+            })).toThrow(/requires A2A_JWT_SECRET, A2A_JWT_ISSUER, A2A_JWT_AUDIENCE/);
+        });
+
+        test('still fails closed when a required variable is blank', () => {
+            expect(() => loadA2AConfig({ ...production, AUTH_ADAPTER: '' }))
+                .toThrow(/AUTH_ADAPTER must be explicitly set/);
+            expect(() => loadA2AConfig({ ...production, PUBLIC_BASE_URL: '' }))
+                .toThrow(/PUBLIC_BASE_URL is required in production/);
+        });
+
+        test('uses the defaults for a blank public URL and rate limit in development', () => {
+            expect(loadA2AConfig({
+                NODE_ENV: 'development',
+                AUTH_ADAPTER: 'none',
+                PUBLIC_BASE_URL: '',
+                A2A_RATE_LIMIT_WINDOW_MS: '',
+                A2A_RATE_LIMIT_MAX: '',
+            })).toMatchObject({
+                publicBaseUrl: 'http://localhost:9000',
+                rateLimit: { windowMs: 60_000, max: 120 },
+            });
+        });
+    });
 });
 
 describe('derived A2A public URL', () => {
