@@ -324,6 +324,32 @@ function pauseBeforeCommit(db: Database, rollback = false) {
         await deleter.http.delete('/templates/' + target.id).expect(409);
     });
 
+    it.each([
+        ['component encoded', encodeURIComponent],
+        ['URI encoded', encodeURI],
+        ['mixed escapes', (uri: string) => encodeURIComponent(uri).replace('%3A', ':').replace('%2F', '%2f')],
+        ['unescaped', (uri: string) => uri],
+    ] as const)('protects a %s nested relationship reference', async (_spelling, encode) => {
+        const target = await localTemplate(relationship + 'ap://' + runId + '/nested');
+        const reference = relationship + encode(target.uri);
+        const body = agreement(reference);
+        await writer.http.post('/agreements').send(body).expect(200);
+
+        const deleted = await deleter.http.delete('/templates/' + target.id).expect(409);
+        expect(deleted.body.error.code).toBe('TEMPLATE_IN_USE');
+        expect((await storedAgreement(body.uri)).template).toBe(reference);
+    });
+
+    it('allows deleting an unused nested fallback when an exact relationship exists', async () => {
+        const fallback = await localTemplate(relationship + 'ap://' + runId + '/nested');
+        const reference = relationship + encodeURIComponent(fallback.uri);
+        const exact = await localTemplate(reference);
+        await writer.http.post('/agreements').send(agreement(reference)).expect(200);
+
+        await deleter.http.delete('/templates/' + fallback.id).expect(200);
+        await deleter.http.delete('/templates/' + exact.id).expect(409);
+    });
+
     it('rejects missing local references on POST and PUT without changing stored data', async () => {
         const template = await localTemplate();
         const body = agreement(template.uri);

@@ -1,5 +1,5 @@
 import { encodedTemplateRelationshipPattern, findTemplateReference, templateReferenceSpellings } from './templateReference';
-import { eq, or, asc, gt, inArray, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
+import { and, eq, or, asc, gt, inArray, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
 import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
@@ -462,9 +462,15 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
  * row when an exact relationship and its decoded fallback both exist.
  */
 export async function assertTemplateNotInUse(existing: TemplateRow, db: DbExecutor): Promise<void> {
+    const mayBeEncodedOrNested = or(
+        sql`position('%' in ${Agreement.template}) > 0`,
+        existing.uri.startsWith('resource:')
+            ? sql`position('#resource:' in ${Agreement.template}) > 0`
+            : undefined,
+    );
     const uriCondition = or(
         inArray(Agreement.template, templateReferenceSpellings(existing.uri)),
-        sql`position('%' in ${Agreement.template}) > 0 and ${Agreement.template} collate "C" ~ ${encodedTemplateRelationshipPattern(existing.uri)}`,
+        and(mayBeEncodedOrNested, sql`${Agreement.template} collate "C" ~ ${encodedTemplateRelationshipPattern(existing.uri)}`),
     );
     const whereClause = existing.hash
         ? or(uriCondition, eq(Agreement.templateHash, existing.hash))

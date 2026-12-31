@@ -34,19 +34,23 @@ function encodedIdentifierPattern(identifier: string): string {
 }
 
 export function encodedTemplateRelationshipPattern(uri: string): string {
+    const encodedUri = encodedIdentifierPattern(uri);
+    const outerPrefix = `${RESOURCE_PREFIX}[^#]*#`;
     if (!uri.startsWith(RESOURCE_PREFIX)) {
-        return '^resource:[^#]*#' + encodedIdentifierPattern(uri) + '$';
+        return `^${outerPrefix}${encodedUri}$`;
     }
 
-    // The forward lookup tries the exact relationship and also synthesizes
-    // spellings from the decoded identifier. A stored relationship with a
-    // literal escape can therefore match either identifier on read.
+    // The entire stored URI can be the decoded identifier of an outer
+    // relationship. Include its raw spelling for the decode-error fallback.
+    const nested = `${outerPrefix}(?:${encodedUri}|${regexLiteral(uri)})`;
     const separator = uri.indexOf('#');
-    if (separator < 0) return '^' + regexLiteral(uri) + '$';
-    const prefix = uri.slice(0, separator + 1);
+    if (separator < 0) return `^${nested}$`;
+
+    // Also allow the original prefix to wrap either identifier spelling.
+    const prefix = regexLiteral(uri.slice(0, separator + 1));
     const identifiers = new Set([uri.slice(separator + 1), templateUriFromReference(uri)]);
-    return '^' + regexLiteral(prefix) + '(?:' +
-        Array.from(identifiers, encodedIdentifierPattern).join('|') + ')$';
+    const fragments = Array.from(identifiers, encodedIdentifierPattern).join('|');
+    return `^(?:${nested}|${prefix}(?:${fragments}))$`;
 }
 
 function canDeferTemplate(uri: string): boolean {
