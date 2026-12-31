@@ -82,16 +82,28 @@ async function main() {
     const scripts = scriptManager.getScripts();
     
     if (scripts && scripts.length > 0) {
+      const codeTypeForScript = (identifier) => {
+        const lower = identifier.toLowerCase();
+        if (lower.endsWith('.ts')) return 'TYPESCRIPT';
+        if (lower.endsWith('.wasm')) return 'WASM_BYTES';
+        if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) return 'ES2015';
+        return undefined;
+      };
+
       const codes = scripts
       .filter(
         script => !script.identifier.startsWith('logic/generated/')
-      ).map(script => ({
-        $class: 'org.accordproject.protocol@1.0.0.Code',
-        id: script.identifier,
-        type: script.getLanguage() === 'typescript' ? 'TYPESCRIPT' : 'ES2015',
-        encoding: 'PLAIN_TEXT',
-        value: script.getContents()
-      }));
+      ).flatMap(script => {
+        const type = codeTypeForScript(script.identifier);
+        if (!type) return [];
+        return [{
+          $class: 'org.accordproject.protocol@1.0.0.Code',
+          id: script.identifier,
+          type,
+          encoding: type === 'WASM_BYTES' ? 'BASE64' : 'PLAIN_TEXT',
+          value: script.getContents()
+        }];
+      });
       
       logic = {
         $class: 'org.accordproject.protocol@1.0.0.Logic',
@@ -138,14 +150,14 @@ async function main() {
       version: packageJson.version || '1.0.0',
       description: packageJson.description,
       license: packageJson.license || 'Apache-2.0',
-      // keywords: packageJson.keywords || [],
+      keywords: packageJson.keywords || [],
       metadata: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
         runtime: accordproject.runtime || 'typescript',
         template: accordproject.template || 'contract',
         cicero: accordproject.cicero || '^0.25.0'
       },
-      logo: null,
+      logo: packageJson.logo || null,
       templateModel: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
         typeName: fullyQualifiedTypeName,

@@ -3,6 +3,7 @@ import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
+    AgreementNotTriggerableError,
     AgreementConversionError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
@@ -354,6 +355,13 @@ export async function resolveAgreementId(
 // unencoded fragment from the bytes they sent. See `./templateUri.ts` for the
 // shared URI normalization and candidate helpers.
 
+// Same format Concerto requires for DateTime fields. It does not check `$timestamp` itself.
+const QUALIFIED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+function isQualifiedDateTime(value: unknown): boolean {
+    return typeof value === 'string' && QUALIFIED_DATE_TIME.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 /**
  * Validates an Agreement create/update body.
  * Intentionally mutates the caller's body: POST inserts that object and relies on
@@ -371,7 +379,21 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
     if (body && typeof body === 'object' && !Array.isArray(body) && typeof body.template === 'string') {
         body.template = normalizeAgreementTemplateReference(body.template);
     }
-    return concertoValidation('Agreement', body);
+    const result = await concertoValidation('Agreement', body);
+    // Concerto stamps transactions with the current time and ignores the `$timestamp` sent.
+    // A history entry must keep its own time, so put back exactly what the caller sent.
+    for (const [index, entry] of (result.data?.historyEntries ?? []).entries()) {
+        const { $timestamp } = body.historyEntries[index];
+        if ($timestamp === undefined) {
+            delete entry.$timestamp;
+        } else if ($timestamp === null || isQualifiedDateTime($timestamp)) {
+            entry.$timestamp = $timestamp;
+        } else {
+            const message = `Expected historyEntries[${index}].$timestamp to be a date-time with a time zone but found ${JSON.stringify($timestamp)}`;
+            return { success: false, error: { errors: [{ message }] } };
+        }
+    }
+    return result;
 }
 
 // Private helper. Both convertAgreement and triggerAgreement need the same
@@ -598,6 +620,15 @@ export async function convertAgreement(
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
+/** Statuses where an agreement has been replaced and can no longer be triggered. */
+const NON_TRIGGERABLE_STATUSES: ReadonlySet<string> = new Set(['SUPERSEDED']);
+
+function assertAgreementTriggerable(agreementId: number, status: string | undefined): void {
+    if (status && NON_TRIGGERABLE_STATUSES.has(status)) {
+        throw new AgreementNotTriggerableError(agreementId, status);
+    }
+}
+
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
@@ -607,6 +638,7 @@ export async function triggerAgreement(
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
+    assertAgreementTriggerable(agreementId, agreement.agreementStatus);
     const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
@@ -628,6 +660,7 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        assertAgreementTriggerable(agreementId, lockedAgreement.agreementStatus);
         let apTemplate = initialApTemplate;
         let triggerRequest = initialRequest;
 
