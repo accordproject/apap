@@ -784,6 +784,12 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(templateInsertPayload).toHaveProperty('logic');
             expect(templateInsertPayload).toHaveProperty('metadata');
             expect(templateInsertPayload).toHaveProperty('logo');
+            expect(mockedTemplateBuilder.extractTemplateForDatabase).toHaveBeenCalledWith(
+                expect.anything(),
+                'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
+                expect.any(String),
+                expect.any(Buffer),
+            );
         });
 
         it('rejects an external template whose extracted row is missing required Concerto fields', async () => {
