@@ -35,9 +35,9 @@ server. So these are non-goals for the RI (see "Won't fix" in
 - defences against inputs the threat model trusts: templates, REST and MCP callers
 
 A non-functional change (security hardening, performance, resilience, configuration
-validation) starts from an issue a maintainer has labelled `accepted`, and the PR
-links it. A fix that belongs in a dependency such as template-engine or Concerto goes
-to that project instead (#588).
+validation) starts from an issue a maintainer has labelled `maintainer-accepted`,
+and the PR links it. A fix that belongs in a dependency such as template-engine or
+Concerto goes to that project instead (#588).
 
 ## Generation pipeline (root)
 
@@ -120,7 +120,8 @@ The MCP server advertises a Concerto typed-context to clients in two places (`ha
 
 When reviewing a pull request here, human or agent, first check it against
 "Scope" above. Close a PR whose subject is a non-goal, or a non-functional change
-with no linked `accepted` issue, with a link to "Scope", before reviewing the code.
+with no linked `maintainer-accepted` issue, with a link to "Scope", before
+reviewing the code.
 
 For a PR in scope, check in particular that it:
 
