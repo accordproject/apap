@@ -12,6 +12,9 @@ const fs = require('fs');
 const path = require('path');
 const { Template } = require('@accordproject/cicero-core');
 
+// The namespace cicero-core looks State types up in.
+const RUNTIME_NAMESPACE = 'org.accordproject.runtime@0.2.0';
+
 async function main() {
   const [,, templateDir, outputFile] = process.argv;
   if (!templateDir || !outputFile) {
@@ -59,26 +62,38 @@ async function main() {
     const scripts = scriptManager.getScripts();
     
     if (scripts && scripts.length > 0) {
+      const codeTypeForScript = (identifier) => {
+        const lower = identifier.toLowerCase();
+        if (lower.endsWith('.ts')) return 'TYPESCRIPT';
+        if (lower.endsWith('.wasm')) return 'WASM_BYTES';
+        if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) return 'ES2015';
+        return undefined;
+      };
+
       const codes = scripts
       .filter(
         script => !script.identifier.startsWith('logic/generated/')
-      ).map(script => ({
-        $class: 'org.accordproject.protocol@1.0.0.Code',
-        id: script.identifier,
-        type: script.getLanguage() === 'typescript' ? 'TYPESCRIPT' : 'ES2015',
-        encoding: 'PLAIN_TEXT',
-        value: script.getContents()
-      }));
+      ).flatMap(script => {
+        const type = codeTypeForScript(script.identifier);
+        if (!type) return [];
+        return [{
+          $class: 'org.accordproject.protocol@1.0.0.Code',
+          id: script.identifier,
+          type,
+          encoding: type === 'WASM_BYTES' ? 'BASE64' : 'PLAIN_TEXT',
+          value: script.getContents()
+        }];
+      });
       
       logic = {
         $class: 'org.accordproject.protocol@1.0.0.Logic',
         codes: codes
       };
       
-      // Get state type if defined
-      const stateTypes = template.getStateTypes();
-      if (stateTypes) {
-        logic.stateType = stateTypes[0];
+      // Get state type if defined. getStateTypes() throws when the template
+      // does not import the runtime model, so check for it first.
+      if (modelManager.getNamespaces().includes(RUNTIME_NAMESPACE)) {
+        logic.stateType = template.getStateTypes()[0];
       }
     }
     
@@ -115,14 +130,14 @@ async function main() {
       version: packageJson.version || '1.0.0',
       description: packageJson.description,
       license: packageJson.license || 'Apache-2.0',
-      // keywords: packageJson.keywords || [],
+      keywords: packageJson.keywords || [],
       metadata: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
         runtime: accordproject.runtime || 'typescript',
-        template: accordproject.template || 'clause',
+        template: accordproject.template || 'contract',
         cicero: accordproject.cicero || '^0.25.0'
       },
-      logo: null,
+      logo: packageJson.logo || null,
       templateModel: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
         typeName: fullyQualifiedTypeName,
