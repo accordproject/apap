@@ -5,6 +5,7 @@ import {
     uuid,
     serial,
     integer,
+    doublePrecision,
     pgTable,
     pgEnum,
     varchar,

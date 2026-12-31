@@ -1,10 +1,17 @@
 import { jest } from '@jest/globals';
+import { templateFromDatabase } from '../handlers/templatebuilder';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
 import { DrizzleQueryError } from 'drizzle-orm';
+import express from 'express';
+import OpenAPIBackend from 'openapi-backend';
+import request from 'supertest';
+import templatesRouter from '../handlers/templates';
+import { globalErrorHandler } from '../middleware/errorHandler';
 import {
     listTemplates,
+    listTemplatesWithHasMore,
     listTemplatesPaged,
     getTemplateById,
     getTemplateByUri,
@@ -14,6 +21,7 @@ import {
     deleteTemplate,
     assertTemplateContentImmutable,
     assertTemplateNotInUse,
+    assertTemplateRowIsValid,
 } from './templateService';
 import {
     TemplateNotFoundError,
@@ -25,19 +33,22 @@ import {
     ServiceError,
 } from './errors';
 import { DevelopmentPrincipal } from '../auth/types';
-import { createPolicyContext } from './policy';
+import { createPolicyContext, registerAuthorizationPolicy } from './policy';
 
 // Builds a real `.cta` archive buffer from the late-delivery-and-penalty test
 // fixture, optionally overriding the `package.json.accordproject.cicero`
 // compatibility range so version-mismatch behavior can be exercised without
 // needing a second fixture archive.
-function buildArchive(opts: { cicero?: string } = {}): Buffer {
+function buildArchive(opts: { cicero?: string; packageJsonLogo?: unknown } = {}): Buffer {
     const templatePath = path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript');
     const zip = new AdmZip();
 
     const packageJson = JSON.parse(fs.readFileSync(path.join(templatePath, 'package.json'), 'utf8'));
     if (opts.cicero !== undefined) {
         packageJson.accordproject.cicero = opts.cicero;
+    }
+    if (opts.packageJsonLogo !== undefined) {
+        packageJson.logo = opts.packageJsonLogo;
     }
     zip.addFile('package.json', Buffer.from(JSON.stringify(packageJson), 'utf8'));
 
@@ -70,6 +81,17 @@ function buildOversizedArchive(): Buffer {
     const zip = new AdmZip(buildArchive());
     zip.getEntries()[0].header.size = 100 * 1024 * 1024;
     return zip.toBuffer();
+}
+
+// Simulates a spoofed zip bomb: compresses 51 MiB of zeros (~50 KiB compressed)
+// and rewrites the central directory's `header.size` to 10 bytes so metadata-only
+// checks would pass before decompression.
+function buildSpoofedZipBomb(): Buffer {
+    const zip = new AdmZip();
+    zip.addFile('bomb.txt', Buffer.alloc(51 * 1024 * 1024, 0));
+    const reParsed = new AdmZip(zip.toBuffer());
+    reParsed.getEntries()[0].header.size = 10;
+    return reParsed.toBuffer();
 }
 
 // Minimal Template fixtures. The service only touches `uri` and `id`, but
@@ -206,6 +228,85 @@ describe('templateService', () => {
         });
     });
 
+    describe('listTemplatesWithHasMore', () => {
+        it('returns hasMore: false when fewer than limit rows exist', async () => {
+            const rows = [toTemplateRow(lateDeliveryTemplate, 1)];
+            db._setReturn(rows);
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: false when row count equals limit (exact multiple)', async () => {
+            const rows = [toTemplateRow(lateDeliveryTemplate, 1), toTemplateRow(helloWorldTemplate, 2)];
+            db._setReturn(rows);
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result).toEqual({ items: rows, hasMore: false });
+        });
+
+        it('returns hasMore: true and slices off the lookahead row when count exceeds limit', async () => {
+            const rows = [
+                toTemplateRow(lateDeliveryTemplate, 1),
+                toTemplateRow(helloWorldTemplate, 2),
+                toTemplateRow(lateDeliveryTemplate, 3),
+            ];
+            db._setReturn(rows);
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 2, offset: 0 });
+            expect(result.hasMore).toBe(true);
+            expect(result.items).toEqual(rows.slice(0, 2));
+            expect(result.nextOffset).toBe(2);
+        });
+
+        it('uses the clamped page size and offset for nextOffset', async () => {
+            db._setReturn(Array.from({ length: 101 }, (_, i) => toTemplateRow(lateDeliveryTemplate, i + 1)));
+
+            const result = await listTemplatesWithHasMore(context(db), { limit: 1000, offset: -5 });
+            expect(result.items).toHaveLength(100);
+            expect(result.nextOffset).toBe(100);
+        });
+
+        it('clamps limit to [1, 100] with +1 lookahead and clamps negative offset to 0', async () => {
+            db._setReturn([]);
+
+            await listTemplatesWithHasMore(context(db), { limit: 500, offset: -5 });
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+
+            await listTemplatesWithHasMore(context(db), { limit: 0 });
+            expect(db.limit).toHaveBeenCalledWith(2);
+
+            await listTemplatesWithHasMore(context(db));
+            expect(db.limit).toHaveBeenCalledWith(101);
+            expect(db.offset).toHaveBeenCalledWith(0);
+        });
+
+        it('orders rows deterministically via orderBy', async () => {
+            db._setReturn([]);
+            await listTemplatesWithHasMore(context(db), { limit: 10, offset: 0 });
+            expect(db.orderBy).toHaveBeenCalled();
+        });
+
+        it('authorizes templates:list on template-collection before querying', async () => {
+            const denied = new ServiceError('INSUFFICIENT_SCOPE', 403, 'Denied');
+            const authorize = jest.fn(async () => { throw denied; });
+            const restore = registerAuthorizationPolicy({ authorize });
+            const ctx = context(db);
+            try {
+                await expect(listTemplatesWithHasMore(ctx, { limit: 5 })).rejects.toBe(denied);
+                expect(authorize).toHaveBeenCalledWith(
+                    ctx,
+                    'templates:list',
+                    { type: 'template-collection' },
+                );
+                expect(db.select).not.toHaveBeenCalled();
+            } finally {
+                restore();
+            }
+        });
+    });
+
     describe('getTemplateById', () => {
         it('returns the template when it exists', async () => {
             const row = toTemplateRow(lateDeliveryTemplate, 5);
@@ -296,6 +397,39 @@ describe('templateService', () => {
     });
 
     describe('createTemplateFromArchive', () => {
+        it.each([
+            [{ cicero: '^2.0.0' }, { runtime: 'typescript', template: 'contract', cicero: '^2.0.0' }],
+            [{ cicero: '^2.0.0', template: 'clause' }, { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' }],
+        ])('uploads and rebuilds archives with package metadata %j', async (accordproject, expected) => {
+            const archive = new AdmZip(buildArchive());
+            const packageJson = JSON.parse(archive.readAsText('package.json'));
+            archive.updateFile('package.json', Buffer.from(JSON.stringify({ ...packageJson, accordproject })));
+
+            let storedRow: any;
+            db.values = jest.fn((values: object) => {
+                storedRow = { id: 99, ...values };
+                return db;
+            });
+            db.returning = jest.fn(async () => [storedRow]);
+
+            const app = express();
+            app.use((_req, res, next) => {
+                res.locals.db = db;
+                next();
+            });
+            app.use('/templates', templatesRouter);
+            app.use(globalErrorHandler);
+
+            const response = await request(app).post('/templates/archive')
+                .set('Content-Type', 'application/octet-stream').send(archive.toBuffer());
+
+            expect(response.status).toBe(201);
+            expect(response.body.metadata).toMatchObject(expected);
+            expect(storedRow.metadata).toMatchObject(expected);
+            const rebuilt = await templateFromDatabase(storedRow);
+            expect(rebuilt.getMetadata().getPackageJson().accordproject).toMatchObject(expected);
+        }, 45_000);
+
         it('parses a valid archive whose declared Cicero range is satisfied and inserts it', async () => {
             db._setReturn([]); // no existing row with this hash
             // `.returning()` normally echoes the DB's inserted row; here it echoes
@@ -305,15 +439,105 @@ describe('templateService', () => {
             db.values = jest.fn((v: any) => { insertedValues = v; return db; });
             db.returning = jest.fn(() => Promise.resolve([{ id: 99, ...insertedValues }]));
 
-            const archive = buildArchive();
-            const result = await createTemplateFromArchive(context(db), archive);
+            const request = {
+                $class: 'io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest',
+                forceMajeure: false,
+                agreedDelivery: '2017-12-01T03:24:00Z',
+                deliveredAt: '2017-12-20T03:24:00Z',
+                goodsValue: 200,
+            };
+            const archive = new AdmZip(buildArchive());
+            archive.addFile('request.json', Buffer.from(JSON.stringify(request)));
+            const result = await createTemplateFromArchive(context(db), archive.toBuffer());
 
             expect(db.insert).toHaveBeenCalled();
             expect(result.hash).toBeTruthy();
             // Accord Project template URI: ap://<name>@<version>#<content hash>
             expect(result.uri).toMatch(/^ap:\/\/latedeliveryandpenalty-typescript@0\.0\.1#[0-9a-f]{64}$/);
             expect(result.metadata).toMatchObject({ cicero: '^2.0.0' });
+            expect(result.sampleRequest).toBe(JSON.stringify(request));
+
+            // The row the archive path stores must satisfy the published
+            // protocol model, not just be shaped like one. TemplateModel.typeName
+            // and Code.type/encoding used to be missing.
+            expect(insertedValues.templateModel.typeName).toBe(
+                'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+            );
+            expect(insertedValues.logic.stateType).toBe(
+                'org.accordproject.runtime@0.2.0.State',
+            );
+            expect(insertedValues.logic.codes).toEqual(expect.arrayContaining([
+                expect.objectContaining({ type: 'TYPESCRIPT', encoding: 'PLAIN_TEXT' }),
+            ]));
+
+            const { hash: _hash, ...storedContent } = insertedValues;
+            await expect(assertTemplateRowIsValid(storedContent)).resolves.toBeUndefined();
+
+            const missingTypeName = JSON.parse(JSON.stringify(storedContent));
+            delete missingTypeName.templateModel.typeName;
+            await expect(assertTemplateRowIsValid(missingTypeName)).rejects.toThrow(InvalidPayloadError);
         });
+
+        it('returns an OpenAPI-valid template after uploading or re-uploading an archive', async () => {
+            const spec = JSON.parse(
+                fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'),
+                (key, value) => key === '$decorators' ? undefined : value,
+            );
+            const contract = new OpenAPIBackend({
+                quick: true,
+                definition: {
+                    openapi: spec.openapi,
+                    info: spec.info,
+                    paths: { '/templates/archive': spec.paths['/templates/archive'] },
+                    components: spec.components,
+                },
+            });
+            await contract.init();
+
+            let storedRow: any;
+            db.values = jest.fn((values: object) => {
+                storedRow = { id: 99, ...values };
+                return db;
+            });
+            db.returning = jest.fn(async () => [storedRow]);
+
+            const app = express();
+            app.use((_req, res, next) => {
+                res.locals.db = db;
+                next();
+            });
+            app.use('/templates', templatesRouter);
+            app.use(globalErrorHandler);
+            const archive = buildArchive();
+            const upload = () => request(app).post('/templates/archive')
+                .set('Content-Type', 'application/octet-stream').send(archive);
+
+            const created = await upload();
+            expect(created.status).toBe(201);
+            const freshValidation = contract.validateResponse(created.body, 'postTemplateArchive', 201);
+            expect(freshValidation).toMatchObject({ valid: true, errors: null });
+
+            db._setReturn([storedRow]);
+            const cached = await upload();
+            expect(cached.status).toBe(201);
+            expect(cached.body).toEqual(created.body);
+            expect(db.insert).toHaveBeenCalledTimes(1);
+        }, 45_000);
+
+        it('normalizes a package.json logo data URI so the stored row passes Concerto validation', async () => {
+            db._setReturn([]);
+            let insertedValues: any;
+            db.values = jest.fn((v: any) => { insertedValues = v; return db; });
+            db.returning = jest.fn(() => Promise.resolve([{ id: 99, ...insertedValues }]));
+            const logoBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+            const archive = buildArchive({ packageJsonLogo: `data:image/png;base64,${logoBase64}` });
+
+            await createTemplateFromArchive(context(db), archive);
+
+            expect(insertedValues.logo).toEqual({ base64: logoBase64, mimeType: 'image/png' });
+            const { hash: _hash, ...storedContent } = insertedValues;
+            await expect(assertTemplateRowIsValid(storedContent)).resolves.toBeUndefined();
+        }, 30_000);
 
         it('returns the existing row without inserting when the hash already exists', async () => {
             const archive = buildArchive();
@@ -356,6 +580,28 @@ describe('templateService', () => {
             ).rejects.toThrow(InvalidPayloadError);
 
             // Rejected before cicero-core ever gets to decompress anything.
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it('throws InvalidPayloadError when actual decompressed bytes exceed the ceiling despite small header.size', async () => {
+            const archive = buildSpoofedZipBomb();
+
+            await expect(
+                createTemplateFromArchive(context(db), archive),
+            ).rejects.toThrow(InvalidPayloadError);
+
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it('throws InvalidPayloadError when a ZIP entry has a valid central directory but corrupted local file header', async () => {
+            const archive = Buffer.from(buildArchive());
+            archive[0] = 0x00;
+            archive[1] = 0x00;
+
+            await expect(
+                createTemplateFromArchive(context(db), archive),
+            ).rejects.toThrow(InvalidPayloadError);
+
             expect(db.select).not.toHaveBeenCalled();
         });
 
@@ -486,6 +732,88 @@ describe('templateService', () => {
             expect(() => assertTemplateContentImmutable(row, {})).not.toThrow();
         });
 
+        // The CRUD PUT path replaces req.body with concertoValidation's
+        // serializer.toJSON() output, which always prepends a top-level
+        // `$class` (and `$identifier` for identified concepts). Neither is a
+        // Template column, so a resend of the same content must stay a no-op.
+        it('ignores the serializer virtuals $class and $identifier', () => {
+            expect(() =>
+                assertTemplateContentImmutable(row, {
+                    $class: 'org.accordproject.protocol@1.0.0.Template',
+                    $identifier: lateDeliveryTemplate.uri,
+                    ...lateDeliveryTemplate,
+                }),
+            ).not.toThrow();
+        });
+
+        it('ignores a body that contains only serializer virtuals', () => {
+            expect(() =>
+                assertTemplateContentImmutable(row, {
+                    $class: 'org.accordproject.protocol@1.0.0.Template',
+                    $identifier: lateDeliveryTemplate.uri,
+                }),
+            ).not.toThrow();
+        });
+
+        it('still rejects a real change when the body carries serializer virtuals', () => {
+            expect(() =>
+                assertTemplateContentImmutable(row, {
+                    $class: 'org.accordproject.protocol@1.0.0.Template',
+                    $identifier: lateDeliveryTemplate.uri,
+                    ...lateDeliveryTemplate,
+                    description: 'a different description',
+                }),
+            ).toThrow(TemplateImmutableError);
+        });
+
+        // Only the top-level virtuals are skipped. A `$class` nested inside a
+        // stored json column is real content and must still be compared.
+        it('still compares nested $class values inside stored json columns', () => {
+            const rowWithNestedClass = toTemplateRow({
+                ...lateDeliveryTemplate,
+                templateModel: {
+                    $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                    typeName: 'org.example.TemplateModel',
+                },
+            }, 1);
+
+            expect(() =>
+                assertTemplateContentImmutable(rowWithNestedClass, {
+                    templateModel: {
+                        $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
+                        typeName: 'org.example.OtherTemplateModel',
+                    },
+                }),
+            ).toThrow(TemplateImmutableError);
+        });
+
+        // Archive rows (extractTemplateForDatabase) store nested concepts without
+        // `$class`; the PUT body from Concerto's toJSON() has it on every one.
+        it('allows a resend whose only difference is $class the stored row omits', () => {
+            const archiveRow = toTemplateRow({
+                ...lateDeliveryTemplate,
+                metadata: { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
+                text: { templateText: 'hello' },
+            }, 1);
+
+            expect(() =>
+                assertTemplateContentImmutable(archiveRow, {
+                    metadata: {
+                        $class: 'org.accordproject.protocol@1.0.0.TemplateMetadata',
+                        runtime: 'typescript',
+                        template: 'clause',
+                        cicero: '^2.0.0',
+                    },
+                    text: { $class: 'org.accordproject.protocol@1.0.0.Text', templateText: 'hello' },
+                }),
+            ).not.toThrow();
+            expect(() =>
+                assertTemplateContentImmutable(archiveRow, {
+                    text: { $class: 'org.accordproject.protocol@1.0.0.Text', templateText: 'changed' },
+                }),
+            ).toThrow(TemplateImmutableError);
+        });
+
         it('rejects any attempted change to a content field', () => {
             expect(() =>
                 assertTemplateContentImmutable(row, { description: 'a different description' }),
@@ -550,6 +878,26 @@ describe('templateService', () => {
                 `resource:org.accordproject.protocol@1.0.0.Template#${escapedRow.uri}`,
                 `resource:org.accordproject.protocol@1.0.0.Template#${encodeURIComponent(escapedRow.uri)}`,
                 `resource:org.accordproject.protocol@1.0.0.Template#${encodeURI(escapedRow.uri)}`,
+            ]);
+        });
+
+        it('matches resource-prefixed Template URIs against exact, bare, and PUT-encoded Agreement references', async () => {
+            const { PgDialect } = require('drizzle-orm/pg-core');
+            const dialect = new PgDialect();
+            const prefixedRow = {
+                ...row,
+                uri: 'resource:org.accordproject.protocol@1.0.0.Template#dan 2',
+                hash: null,
+            };
+            db._setReturn([]);
+
+            await assertTemplateNotInUse(prefixedRow, db);
+
+            const compiled = dialect.sqlToQuery(db.where.mock.calls[0][0]);
+            expect(compiled.params).toEqual([
+                'resource:org.accordproject.protocol@1.0.0.Template#dan 2',
+                'dan 2',
+                'resource:org.accordproject.protocol@1.0.0.Template#dan%202',
             ]);
         });
 

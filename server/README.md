@@ -27,8 +27,12 @@ The services can be run on the background with command:
 docker compose up -d
 ```
 
-After starting for the first time, you'll need to initialize the database schema. Run the following command from your host terminal.
+Once PostgreSQL is ready, initialize the schema from the `server/` directory
+on your host. Use Node.js 22.12 or newer with npm. Run `npm ci` to install
+Drizzle Kit and the dependencies that `drizzle.config.ts` imports.
+
 ```bash
+npm ci
 npx drizzle-kit push
 ```
 
@@ -87,9 +91,15 @@ a developer server you can create a file called `.env` in the root of the server
 
 Example for a neon.tech hosted Postgres server:
 
-```
+```env
+NODE_ENV=development
+AUTH_ADAPTER=none
 POSTGRES_URL=postgresql://SERVER_URL/neondb?sslmode=require
 ```
+
+The RI requires an explicit A2A auth adapter at startup. Use
+`AUTH_ADAPTER=none` for local development only. See [A2A configuration](docs/a2a.md)
+for deployments that require authentication.
 
 ## Running
 
@@ -134,7 +144,7 @@ The script uses only the local Compose database and preserves an existing
 
 # Creating Database Schema
 
-When a new datbase is created the database schema needs to be pushed to the Postgres database.
+When a new database is created the database schema needs to be pushed to the Postgres database.
 
 ```bash
 npx drizzle-kit push
@@ -154,9 +164,13 @@ When Drizzle studio has launched you can connect using: https://local.drizzle.st
 
 The API is mounted at the `/` root path and can be accessed via cURL (or Postman/Insomnia or similar).
 
+REST JSON request bodies are limited to 10 MB, matching the raw `.cta` upload
+limit on `POST /templates/archive`; larger requests receive HTTP `413`. The
+A2A endpoint has its own 1 MB limit (see [A2A configuration](docs/a2a.md)).
+
 ## Getting Capabilities of the Server
 
-Callers should call the `/capabilities` route to get the capabiltities of an APAP server (including the RI):
+Callers should call the `/capabilities` route to get the capabilities of an APAP server (including the RI):
 
 ```
 http://localhost:9000/capabilities
@@ -169,16 +183,20 @@ Example response:
   "$class": "org.accordproject.protocol@1.0.0.Capabilities",
   "features": [
     "TEMPLATE_MANAGE",
+    "TEMPLATE_LOGIC",
+    "TEMPLATE_STATEFUL",
+    "LOGIC_TYPESCRIPT",
     "SHARED_MODEL_MANAGE",
     "AGREEMENT_MANAGE",
     "AGREEMENT_CONVERT_HTML",
     "AGREEMENT_TRIGGER",
+    "AGREEMENT_STATE",
     "AGREEMENT_LEGAL_CONTEXT"
   ]
 }
 ```
 
-These capabiltities will evolve as the functionality of the RI is extended to new use cases.
+These capabilities will evolve as the functionality of the RI is extended to new use cases.
 
 ## Using a Template from templates.accordproject.org
 
@@ -300,16 +318,11 @@ curl -sL -o template.cta \
 unzip -p template.cta package.json | jq .accordproject.cicero
 ```
 
-A range the server cannot satisfy is rejected. `POST /agreements` surfaces that
-as a plain `500` carrying cicero's own message:
-
-```
-The template targets Cicero version ^1.0.0 but the current Cicero version is <the cicero-core version this server pins>.
-```
-
-`POST /templates/archive` reports the same condition as a typed `422`
-([below](#deploying-an-archive-explicitly)). Either way, the fix is an archive
-built for the Cicero major this RI runs.
+A range the server cannot satisfy is rejected. `POST /agreements` and
+`POST /templates/archive` both report it as a `422` with the code
+`TEMPLATE_CICERO_VERSION_MISMATCH` (see the example
+[below](#deploying-an-archive-explicitly)). The fix is an archive built for the
+Cicero major this RI runs.
 
 ### Deploying an archive explicitly
 
@@ -337,15 +350,14 @@ curl --request POST \
 
 Response (`201`, abridged — the model, text and logic of the archive are stored
 in full) for an archive this server accepts; one whose declared Cicero range it
-does not satisfy gets the `422` below instead. `hash` is the archive's content
-hash and `metadata` is its `package.json.accordproject` block, so both follow
-the exact bytes uploaded:
+does not satisfy gets the `422` below instead. `metadata` comes from the
+archive's `package.json.accordproject` block:
 
 ```json
 {
-	"id": 1,
+	"$class": "org.accordproject.protocol@1.0.0.Template",
+	"$identifier": "ap://latedeliveryandpenalty@1.0.0#e29682ed71694106c8d22d4e66b895af55a3e6e2823197c4f6251d2e294dc712",
 	"uri": "ap://latedeliveryandpenalty@1.0.0#e29682ed71694106c8d22d4e66b895af55a3e6e2823197c4f6251d2e294dc712",
-	"hash": "e29682ed71694106c8d22d4e66b895af55a3e6e2823197c4f6251d2e294dc712",
 	"author": "Accord Project",
 	"displayName": "Late Delivery and Penalty",
 	"version": "1.0.0",
@@ -463,11 +475,15 @@ curl --request POST \
 
 Response:
 
-> Note the id field which must be used to get, update or delete the resource.
+> To get, update or delete the resource, use its `uri`, percent-encoded, in the
+> path: `/templates/resource%3Aorg.accordproject.protocol%401.0.0.Template%23dan`.
+> The server also accepts the numeric database id used in some examples below,
+> but responses do not include it.
 
 ```json
 {
-	"id": 25,
+	"$class": "org.accordproject.protocol@1.0.0.Template",
+	"$identifier": "resource:org.accordproject.protocol@1.0.0.Template#dan",
 	"uri": "resource:org.accordproject.protocol@1.0.0.Template#dan",
 	"author": "dan",
 	"displayName": "Late Delivery and Penalty",
@@ -484,23 +500,24 @@ Response:
 		"template": "clause",
 		"cicero": "2.x"
 	},
-	"logo": null,
 	"templateModel": {
 		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
 		"typeName": "foo",
 		"model": {
 			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
 			"ctoFiles": [
-				"namespace io.clause.latedeliveryandpenalty@0.1.0\r\n\r\nimport org.accordproject.time@0.3.0.{Duration, TemporalUnit} from https://models.accordproject.org/time@0.3.0.cto\r\n\r\nimport org.accordproject.contract@0.2.0.Clause from https://models.accordproject.org/accordproject/contract@0.2.0.cto\r\nimport org.accordproject.runtime@0.2.0.{Request,Response} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto\r\n\r\n/**\r\n * Defines the data model for the LateDeliveryAndPenalty template.\r\n * This defines the structure of the abstract syntax tree that the parser for the template\r\n * must generate from input source text.\r\n */\r\n@template\r\nasset TemplateModel extends Clause {\r\n  /**\r\n   * Does the clause include a force majeure provision?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * For every penaltyDuration that the goods are late\r\n   */\r\n  o Duration penaltyDuration\r\n\r\n  /**\r\n   * Seller pays the buyer penaltyPercentage % of the value of the goods\r\n   */\r\n  o Double penaltyPercentage\r\n\r\n  /**\r\n   * Up to capPercentage % of the value of the goods\r\n   */\r\n  o Double capPercentage\r\n\r\n  /**\r\n   * If the goods are >= termination late then the buyer may terminate the contract\r\n   */\r\n  o Duration termination\r\n\r\n  /**\r\n   * Fractional part of a ... is considered a whole ...\r\n   */\r\n  o TemporalUnit fractionalPart\r\n}\r\n\r\n/**\r\n * Defines the input data required by the template\r\n */\r\ntransaction LateDeliveryAndPenaltyRequest extends Request {\r\n\r\n  /**\r\n   * Are we in a force majeure situation?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * What was the agreed delivery date for the goods?\r\n   */\r\n  o DateTime agreedDelivery\r\n\r\n  /**\r\n   * If the goods have been delivered, when where they delivered?\r\n   */\r\n  o DateTime deliveredAt optional\r\n\r\n  /**\r\n   * What is the value of the goods?\r\n   */\r\n  o Double goodsValue\r\n}\r\n\r\n/**\r\n * Defines the output data for the template\r\n */\r\ntransaction LateDeliveryAndPenaltyResponse extends Response {\r\n  /**\r\n   * The penalty to be paid by the seller\r\n   */\r\n  o Double penalty\r\n\r\n  /**\r\n   * Whether the buyer may terminate the contract\r\n   */\r\n  o Boolean buyerMayTerminate\r\n}"
+				{
+					"$class": "org.accordproject.protocol@1.0.0.CtoFile",
+					"contents": "namespace io.clause.latedeliveryandpenalty@0.1.0\r\n\r\nimport org.accordproject.time@0.3.0.{Duration, TemporalUnit} from https://models.accordproject.org/time@0.3.0.cto\r\n\r\nimport org.accordproject.contract@0.2.0.Clause from https://models.accordproject.org/accordproject/contract@0.2.0.cto\r\nimport org.accordproject.runtime@0.2.0.{Request,Response} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto\r\n\r\n/**\r\n * Defines the data model for the LateDeliveryAndPenalty template.\r\n * This defines the structure of the abstract syntax tree that the parser for the template\r\n * must generate from input source text.\r\n */\r\n@template\r\nasset TemplateModel extends Clause {\r\n  /**\r\n   * Does the clause include a force majeure provision?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * For every penaltyDuration that the goods are late\r\n   */\r\n  o Duration penaltyDuration\r\n\r\n  /**\r\n   * Seller pays the buyer penaltyPercentage % of the value of the goods\r\n   */\r\n  o Double penaltyPercentage\r\n\r\n  /**\r\n   * Up to capPercentage % of the value of the goods\r\n   */\r\n  o Double capPercentage\r\n\r\n  /**\r\n   * If the goods are >= termination late then the buyer may terminate the contract\r\n   */\r\n  o Duration termination\r\n\r\n  /**\r\n   * Fractional part of a ... is considered a whole ...\r\n   */\r\n  o TemporalUnit fractionalPart\r\n}\r\n\r\n/**\r\n * Defines the input data required by the template\r\n */\r\ntransaction LateDeliveryAndPenaltyRequest extends Request {\r\n\r\n  /**\r\n   * Are we in a force majeure situation?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * What was the agreed delivery date for the goods?\r\n   */\r\n  o DateTime agreedDelivery\r\n\r\n  /**\r\n   * If the goods have been delivered, when where they delivered?\r\n   */\r\n  o DateTime deliveredAt optional\r\n\r\n  /**\r\n   * What is the value of the goods?\r\n   */\r\n  o Double goodsValue\r\n}\r\n\r\n/**\r\n * Defines the output data for the template\r\n */\r\ntransaction LateDeliveryAndPenaltyResponse extends Response {\r\n  /**\r\n   * The penalty to be paid by the seller\r\n   */\r\n  o Double penalty\r\n\r\n  /**\r\n   * Whether the buyer may terminate the contract\r\n   */\r\n  o Boolean buyerMayTerminate\r\n}",
+					"filename": "test.cto"
+				}
 			]
 		}
 	},
 	"text": {
 		"$class": "org.accordproject.protocol@1.0.0.Text",
 		"templateText": "Late Delivery and Penalty – {{% return now.toLocaleString() %}}\r\n----\r\n\r\nIn case of delayed delivery{{#if forceMajeure}}, except for Force Majeure cases,{{/if}} the Seller shall pay to the Buyer for every _{{% return `${penaltyDuration.amount} ${penaltyDuration.unit}` %}} of delay_ ***Penalty*** amounting to {{penaltyPercentage}}% of the total value of the Equipment whose delivery has been delayed.\r\n\r\n1. Any fractional part of a {{fractionalPart}} is to be considered a full {{fractionalPart}}.\r\n1. The total amount of penalty shall not however, exceed {{capPercentage}}% of the total value of the Equipment involved in late delivery.\r\n1. If the delay is more than {{% return `${termination.amount} ${termination.unit}` %}}, the Buyer is entitled to terminate this Contract."
-	},
-	"logic": null,
-	"sampleRequest": null
+	}
 }
 ```
 
@@ -588,7 +605,7 @@ curl --request DELETE --url http://localhost:9000/templates/18
 
 ```bash
 curl --request GET \
-  --url http://localhost:9000/templates/18 \
+  --url http://localhost:9000/templates/resource%3Aorg.accordproject.protocol%401.0.0.Template%23dan \
   --header 'Content-Type: application/json'
 ```
 
@@ -596,12 +613,13 @@ Response:
 
 ```json
 {
-	"id": 18,
-	"uri": "resource:org.accordproject.protocol@1.0.0.Template#dan2",
-	"author": "matt",
-	"displayName": "This is a test",
+	"$class": "org.accordproject.protocol@1.0.0.Template",
+	"$identifier": "resource:org.accordproject.protocol@1.0.0.Template#dan",
+	"uri": "resource:org.accordproject.protocol@1.0.0.Template#dan",
+	"author": "dan",
+	"displayName": "Late Delivery and Penalty",
 	"version": "1.0.0",
-	"description": "This is a template",
+	"description": "This is late delivery and penalty template",
 	"license": "Apache-2",
 	"keywords": [
 		"one",
@@ -613,23 +631,24 @@ Response:
 		"template": "clause",
 		"cicero": "2.x"
 	},
-	"logo": null,
 	"templateModel": {
 		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
 		"typeName": "foo",
 		"model": {
 			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
 			"ctoFiles": [
-				"namespace io.clause.latedeliveryandpenalty@0.1.0\r\n\r\nimport org.accordproject.time@0.3.0.{Duration, TemporalUnit} from https://models.accordproject.org/time@0.3.0.cto\r\n\r\nimport org.accordproject.contract@0.2.0.Clause from https://models.accordproject.org/accordproject/contract@0.2.0.cto\r\nimport org.accordproject.runtime@0.2.0.{Request,Response} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto\r\n\r\n/**\r\n * Defines the data model for the LateDeliveryAndPenalty template.\r\n * This defines the structure of the abstract syntax tree that the parser for the template\r\n * must generate from input source text.\r\n */\r\n@template\r\nasset TemplateModel extends Clause {\r\n  /**\r\n   * Does the clause include a force majeure provision?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * For every penaltyDuration that the goods are late\r\n   */\r\n  o Duration penaltyDuration\r\n\r\n  /**\r\n   * Seller pays the buyer penaltyPercentage % of the value of the goods\r\n   */\r\n  o Double penaltyPercentage\r\n\r\n  /**\r\n   * Up to capPercentage % of the value of the goods\r\n   */\r\n  o Double capPercentage\r\n\r\n  /**\r\n   * If the goods are >= termination late then the buyer may terminate the contract\r\n   */\r\n  o Duration termination\r\n\r\n  /**\r\n   * Fractional part of a ... is considered a whole ...\r\n   */\r\n  o TemporalUnit fractionalPart\r\n}\r\n\r\n/**\r\n * Defines the input data required by the template\r\n */\r\ntransaction LateDeliveryAndPenaltyRequest extends Request {\r\n\r\n  /**\r\n   * Are we in a force majeure situation?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * What was the agreed delivery date for the goods?\r\n   */\r\n  o DateTime agreedDelivery\r\n\r\n  /**\r\n   * If the goods have been delivered, when where they delivered?\r\n   */\r\n  o DateTime deliveredAt optional\r\n\r\n  /**\r\n   * What is the value of the goods?\r\n   */\r\n  o Double goodsValue\r\n}\r\n\r\n/**\r\n * Defines the output data for the template\r\n */\r\ntransaction LateDeliveryAndPenaltyResponse extends Response {\r\n  /**\r\n   * The penalty to be paid by the seller\r\n   */\r\n  o Double penalty\r\n\r\n  /**\r\n   * Whether the buyer may terminate the contract\r\n   */\r\n  o Boolean buyerMayTerminate\r\n}"
+				{
+					"$class": "org.accordproject.protocol@1.0.0.CtoFile",
+					"contents": "namespace io.clause.latedeliveryandpenalty@0.1.0\r\n\r\nimport org.accordproject.time@0.3.0.{Duration, TemporalUnit} from https://models.accordproject.org/time@0.3.0.cto\r\n\r\nimport org.accordproject.contract@0.2.0.Clause from https://models.accordproject.org/accordproject/contract@0.2.0.cto\r\nimport org.accordproject.runtime@0.2.0.{Request,Response} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto\r\n\r\n/**\r\n * Defines the data model for the LateDeliveryAndPenalty template.\r\n * This defines the structure of the abstract syntax tree that the parser for the template\r\n * must generate from input source text.\r\n */\r\n@template\r\nasset TemplateModel extends Clause {\r\n  /**\r\n   * Does the clause include a force majeure provision?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * For every penaltyDuration that the goods are late\r\n   */\r\n  o Duration penaltyDuration\r\n\r\n  /**\r\n   * Seller pays the buyer penaltyPercentage % of the value of the goods\r\n   */\r\n  o Double penaltyPercentage\r\n\r\n  /**\r\n   * Up to capPercentage % of the value of the goods\r\n   */\r\n  o Double capPercentage\r\n\r\n  /**\r\n   * If the goods are >= termination late then the buyer may terminate the contract\r\n   */\r\n  o Duration termination\r\n\r\n  /**\r\n   * Fractional part of a ... is considered a whole ...\r\n   */\r\n  o TemporalUnit fractionalPart\r\n}\r\n\r\n/**\r\n * Defines the input data required by the template\r\n */\r\ntransaction LateDeliveryAndPenaltyRequest extends Request {\r\n\r\n  /**\r\n   * Are we in a force majeure situation?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * What was the agreed delivery date for the goods?\r\n   */\r\n  o DateTime agreedDelivery\r\n\r\n  /**\r\n   * If the goods have been delivered, when where they delivered?\r\n   */\r\n  o DateTime deliveredAt optional\r\n\r\n  /**\r\n   * What is the value of the goods?\r\n   */\r\n  o Double goodsValue\r\n}\r\n\r\n/**\r\n * Defines the output data for the template\r\n */\r\ntransaction LateDeliveryAndPenaltyResponse extends Response {\r\n  /**\r\n   * The penalty to be paid by the seller\r\n   */\r\n  o Double penalty\r\n\r\n  /**\r\n   * Whether the buyer may terminate the contract\r\n   */\r\n  o Boolean buyerMayTerminate\r\n}",
+					"filename": "test.cto"
+				}
 			]
 		}
 	},
 	"text": {
 		"$class": "org.accordproject.protocol@1.0.0.Text",
 		"templateText": "Late Delivery and Penalty – {{% return now.toLocaleString() %}}\r\n----\r\n\r\nIn case of delayed delivery{{#if forceMajeure}}, except for Force Majeure cases,{{/if}} the Seller shall pay to the Buyer for every _{{% return `${penaltyDuration.amount} ${penaltyDuration.unit}` %}} of delay_ ***Penalty*** amounting to {{penaltyPercentage}}% of the total value of the Equipment whose delivery has been delayed.\r\n\r\n1. Any fractional part of a {{fractionalPart}} is to be considered a full {{fractionalPart}}.\r\n1. The total amount of penalty shall not however, exceed {{capPercentage}}% of the total value of the Equipment involved in late delivery.\r\n1. If the delay is more than {{% return `${termination.amount} ${termination.unit}` %}}, the Buyer is entitled to terminate this Contract."
-	},
-	"logic": null,
-	"sampleRequest": null
+	}
 }
 ```
 
@@ -649,7 +668,8 @@ Response:
 {
 	"items": [
 {
-			"id": 33,
+			"$class": "org.accordproject.protocol@1.0.0.Template",
+			"$identifier": "resource:org.accordproject.protocol@1.0.0.Template#bazza",
 			"uri": "resource:org.accordproject.protocol@1.0.0.Template#bazza",
 			"author": "dan",
 			"displayName": "Late Delivery and Penalty",
@@ -666,8 +686,7 @@ Response:
 				"template": "clause",
 				"cicero": "2.x"
 			},
-			"logo": null,
-			"templateModel": {
+					"templateModel": {
 				"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
 				"typeName": "foo",
 				"model": {
@@ -684,10 +703,8 @@ Response:
 			"text": {
 				"$class": "org.accordproject.protocol@1.0.0.Text",
 				"templateText": "Late Delivery and Penalty – {{% return now.toLocaleString() %}}\r\n----\r\n\r\nIn case of delayed delivery{{#if forceMajeure}}, except for Force Majeure cases,{{/if}} the Seller shall pay to the Buyer for every _{{% return `${penaltyDuration.amount} ${penaltyDuration.unit}` %}} of delay_ ***Penalty*** amounting to {{penaltyPercentage}}% of the total value of the Equipment whose delivery has been delayed.\r\n\r\n1. Any fractional part of a {{fractionalPart}} is to be considered a full {{fractionalPart}}.\r\n1. The total amount of penalty shall not however, exceed {{capPercentage}}% of the total value of the Equipment involved in late delivery.\r\n1. If the delay is more than {{% return `${termination.amount} ${termination.unit}` %}}, the Buyer is entitled to terminate this Contract."
-			},
-			"logic": null,
-			"sampleRequest": null
-		},
+			}
+		}
 	],
 	"total": 1,
 	"page": 1,
@@ -696,38 +713,71 @@ Response:
 }
 ```
 
-> Note that only string parameters and the "=" operator are currently supported .
+A filter value matches exactly unless it starts with an operator:
+
+| Filter | Matches |
+| ------ | ------- |
+| `author=dan` | exactly `dan` |
+| `author=~dan` | `dan` in any case, such as `Dan`; text fields only |
+| `author=!=dan` | anything except `dan` (`<>` also works) |
+| `id=>=10` | `>=`, `<=`, `>` and `<` comparisons |
+| `logo=null` | resources without a `logo` |
+
+JSON and array fields such as `metadata` and `keywords` can only be filtered
+with `null`.
 
 ### Pagination
 
-GET routes support filtering by property name as well as `limit` and `page` parameters to page through large result sets.
+GET routes support filtering by property name as well as `limit` and `page` parameters to page through large result sets. Pages start at 1.
 
 ```bash
 curl --request GET \
-  --url http://localhost:9000/templates?author=tim?limit=10&page=0
+  --url 'http://localhost:9000/templates?author=tim&limit=10&page=1'
 ```
 
 ## Updating Resources
 
-Templates are the one exception to generic `PUT` support — their content
-can't be changed after creation (see "Templates are immutable" above). This
-example updates a `SharedModel`, which supports `PUT` like any other CRUD
-resource:
+Agreements can be updated with `PUT`. The body must be a complete agreement,
+and some fields stop accepting changes once the agreement leaves `DRAFT`. This
+example corrects the terms of the draft created in
+[Creating an Agreement](#creating-an-agreement):
 
 ```bash
 curl --request PUT \
-  --url http://localhost:9000/sharedmodels/5 \
+  --url http://localhost:9000/agreements/apap%3A%2F%2Fagreement2 \
   --header 'Content-Type: application/json' \
   --data '{
-	"uri": "resource:org.example.MySharedModel",
-	"model": {
-		"$class": "org.accordproject.protocol@1.0.0.CtoModel",
-		"ctoFiles": []
-	}
+	"uri": "apap://agreement2",
+	"data": {
+		"$class": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
+		"forceMajeure": false,
+		"penaltyDuration": {
+			"$class": "org.accordproject.time@0.3.0.Duration",
+			"amount": 2,
+			"unit": "days"
+		},
+		"penaltyPercentage": 10.5,
+		"capPercentage": 55,
+		"termination": {
+			"$class": "org.accordproject.time@0.3.0.Duration",
+			"amount": 15,
+			"unit": "days"
+		},
+		"fractionalPart": "days",
+		"clauseId": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8",
+		"$identifier": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
+	},
+	"template": "resource:org.accordproject.protocol@1.0.0.Template#dan",
+	"agreementStatus": "DRAFT"
 }'
 ```
 
 Response: `200` with the updated resource.
+
+Templates and shared models can't be changed after creation. For both, `PUT`
+only accepts an unchanged resend; anything else gets `409 TEMPLATE_IMMUTABLE`
+(see [Templates are immutable](#templates-are-immutable)) or
+`409 SHARED_MODEL_IMMUTABLE`. Create a new resource with a new `uri` instead.
 
 ## Deleting a Single Resource
 
@@ -773,47 +823,26 @@ curl --request POST \
 		"clauseId": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8",
 		"$identifier": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
 	},
-	"template": "resource:org.accordproject.protocol@1.0.0.Template#dan2",
+	"template": "resource:org.accordproject.protocol@1.0.0.Template#dan",
 	"agreementStatus": "DRAFT"
 }'
 ```
 
 Response:
 
-```
+```json
 {
-	"id": 4,
+	"$class": "org.accordproject.protocol@1.0.0.Agreement",
+	"$identifier": "apap://agreement2",
 	"uri": "apap://agreement2",
-	"data": {
-		"$class": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
-		"forceMajeure": true,
-		"penaltyDuration": {
-			"$class": "org.accordproject.time@0.3.0.Duration",
-			"amount": 2,
-			"unit": "days"
-		},
-		"penaltyPercentage": 10.5,
-		"capPercentage": 55,
-		"termination": {
-			"$class": "org.accordproject.time@0.3.0.Duration",
-			"amount": 15,
-			"unit": "days"
-		},
-		"fractionalPart": "days",
-		"clauseId": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8",
-		"$identifier": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
-	},
-	"template": "resource:org.accordproject.protocol@1.0.0.Template#dan2",
-	"state": null,
-	"agreementStatus": "DRAFT",
-	"agreementParties": null,
-	"signatures": null,
-	"historyEntries": null,
-	"attachments": null,
-	"references": null,
-	"metadata": null
+	"data": "{\"$class\":\"io.clause.latedeliveryandpenalty@0.1.0.TemplateModel\",\"forceMajeure\":true, ... }",
+	"template": "resource:org.accordproject.protocol@1.0.0.Template#dan",
+	"agreementStatus": "DRAFT"
 }
 ```
+
+`data` and `state` are returned as JSON strings, so parse them before reading
+their fields. Optional fields that are not set are left out.
 
 ## Converting an agreement to HTML
 
@@ -862,9 +891,10 @@ curl https://apap.example/agreements/1/legal-context
 curl https://apap.example/agreements/1/terms
 ```
 
-`/agreements/:id/terms` is the byte-pinned terms artifact — a Markdown
-rendering of the agreement (the same rendering `/agreements/:id/convert/markdown`
-produces). `/agreements/:id/legal-context` is the LCP document describing it:
+`/agreements/:id/terms` is the terms artifact — a Markdown rendering of the
+agreement (the same rendering `/agreements/:id/convert/markdown` produces),
+with its `ETag` set to the SHA-256 digest of exactly the bytes returned.
+`/agreements/:id/legal-context` is the LCP document describing it:
 
 ```json
 {
@@ -879,19 +909,35 @@ produces). `/agreements/:id/legal-context` is the LCP document describing it:
 `GET /agreements/:id` also advertises both via `Link` headers
 (`rel="legal-context"` and the IANA-registered `rel="terms-of-service"`), so a
 client that already holds an agreement id can discover its LCP document without
-needing any well-known convention at all.
+needing any well-known convention at all. The link targets are relative to the
+request URL, so they also work behind a reverse proxy that adds a path prefix.
 
 `atrHash` is included once — and only once — the agreement's `agreementStatus`
-is not `DRAFT` (i.e. `SIGNING`, `COMPLETED`, or `SUPERSEDED`). The LCP schema
-requires that once `atrHash` is present, the terms document "MUST be
-byte-identical on every serve"; a `DRAFT` agreement's `data` is still fully
-mutable via `PUT`, so that promise can't be honoured yet and `atrHash` stays
-absent — honestly L1 ("findable"), not L2 ("byte-pinned"). From `SIGNING`
-onward, `assertAgreementRecordMutable` (`services/agreementService.ts`)
-freezes `data` specifically — a signatory's signature must not be invalidated
-by the terms moving under them — and from `COMPLETED`/`SUPERSEDED` it freezes
-the full record. Either way, once SIGNING has begun, `data` — and so the
-terms — really is pinned, and `atrHash` becomes a real L2 claim:
+is not `DRAFT` (i.e. `SIGNING`, `COMPLETED`, or `SUPERSEDED`) **and** the
+template's terms render is reproducible. The LCP schema requires that once
+`atrHash` is present, the terms document "MUST be byte-identical on every
+serve"; a `DRAFT` agreement's `data` is still fully mutable via `PUT`, so that
+promise can't be honoured yet and `atrHash` stays absent — honestly L1
+("findable"), not L2 ("byte-pinned"). From `SIGNING` onward,
+`assertAgreementRecordMutable` (`services/agreementService.ts`) freezes `data`
+specifically — a signatory's signature must not be invalidated by the terms
+moving under them — and from `COMPLETED`/`SUPERSEDED` it freezes the full
+record.
+
+Freezing the input is not sufficient when the template text itself reads the
+template engine's live clock (`now`): the quickstart template's
+`{{% return now.toLocaleString() %}}` renders a new timestamp on every serve
+even though neither `data` nor the template changed. APAP therefore renders a
+non-DRAFT agreement's terms three times — twice at fixed sentinel dates and
+once at the live clock — and sets `atrHash` only when all three renders are
+byte-identical; a template that renders `now` stays honestly L1. Comparing the
+live render is what keeps `atrHash` matching the bytes `/terms` returns for
+templates that read the clock conditionally (e.g. `now.getDay() === 3`), which
+can agree at both sentinel dates. This is a best-effort check: template output
+that depends on the clock only under conditions none of the three instants
+trigger can still vary later, so it cannot prove reproducibility for arbitrary
+date-conditional templates. When the template is deterministic, `data` — and
+so the terms — really is pinned, and `atrHash` becomes a real L2 claim:
 
 ```json
 {
@@ -946,6 +992,7 @@ LCP_API_URL='https://apap.example/' \
 npm start
 
 # Or mirror one locally-hosted agreement's legal-context document
+APAP_PUBLIC_BASE_URL='https://apap.example' \
 LCP_ROOT_AGREEMENT_ID=1 npm start
 ```
 
@@ -953,176 +1000,120 @@ LCP_ROOT_AGREEMENT_ID=1 npm start
 and (as with the per-agreement documents) it is never populated from a hash
 that doesn't authenticate the exact bytes served at `LCP_TERMS_URL`.
 
-Every URL an LCP document emits must be absolute `https://`, per the spec, and
-`APAP_PUBLIC_BASE_URL` (e.g. `https://apap.example`) is **required** to serve
-one: `/agreements/:id/legal-context`, `/agreements/:id/terms`, and
-`/.well-known/legal-context.json` all 500 without it. There is no fallback to
-the incoming request's protocol/host — `Host` is client-controlled and this
-server has no `trust proxy` configuration, so deriving the base URL from a
-request would let any caller point a served document's `terms`/`api` fields
-at an origin of their choosing, which defeats the whole point of a
-byte-pinned, hash-verifiable terms document.
+Every URL an LCP document emits must be absolute `https://`.
+`APAP_PUBLIC_BASE_URL` (e.g. `https://apap.example`) is required for the
+per-agreement endpoints and for a root document configured with
+`LCP_ROOT_AGREEMENT_ID`. A root document configured with `LCP_TERMS_URL`
+uses the supplied absolute URLs and can be served without a public base URL.
+APAP uses the configured origin for locally generated links because clients
+control the incoming `Host` header.
 
 These endpoints are public and unauthenticated, and `/agreements/:id/terms`
-(and `/agreements/:id/legal-context` for any non-`DRAFT` agreement, which
-hashes the rendered terms) re-render the agreement's template on every
-request. The RI applies no rate limiting of its own — like authentication, it
+re-renders the agreement's template on every request; `/agreements/:id/legal-context`
+renders a non-`DRAFT` agreement's terms up to three times (the two probe
+renders plus the live render described above) to decide whether it can claim
+`atrHash`. The RI applies no rate limiting of its own — like authentication, it
 is expected to be enforced at the edge (reverse proxy / gateway) in any
 deployment reachable by untrusted clients.
 
 ## Trigger an Agreement
 
-### Create a Template with Logic
+Start a local server and initialize its database. From the repository root,
+use Bash and jq to register the bundled stateful Late Delivery and Penalty
+template and create an agreement:
 
-The logic for the template is from the sample: https://github.com/accordproject/demo-template/tree/main/archives/latedeliveryandpenalty-typescript
+```bash
+base=http://localhost:9000
+fixture=server/test/archives/latedeliveryandpenalty-typescript
+template=ap://latedeliveryandpenalty@0.0.1
 
-Note that you must JSON encode the logic before posting it.
+jq --arg uri "$template" '.uri = $uri' "$fixture/apap_request.json" |
+  curl -fsS "$base/templates" -H 'Content-Type: application/json' --data-binary @- >/dev/null
 
-```
-curl --request POST \
-  --url http://localhost:9000/templates \
-  --header 'Content-Type: application/json' \
-  --header 'User-Agent: insomnia/11.0.2' \
-  --data '{
-	"uri": "resource:org.accordproject.protocol@1.0.0.Template#logic3",
-	"author": "dan",
-	"displayName": "Late Delivery and Penalty",
-	"version": "1.0.0",
-	"description": "This is late delivery and penalty template",
-	"license": "Apache-2",
-	"keywords": [
-		"one",
-		"two"
-	],
-	"metadata": {
-		"$class": "org.accordproject.protocol@1.0.0.TemplateMetadata",
-		"runtime": "typescript",
-		"template": "clause",
-		"cicero": "2.x"
-	},
-	"logo": null,
-	"templateModel": {
-		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-		"typeName": "foo",
-		"model": {
-			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
-			"ctoFiles": [ {
-				"contents" :
-				"namespace io.clause.latedeliveryandpenalty@0.1.0\r\n\r\nimport org.accordproject.time@0.3.0.{Duration, TemporalUnit} from https://models.accordproject.org/time@0.3.0.cto\r\n\r\nimport org.accordproject.contract@0.2.0.Clause from https://models.accordproject.org/accordproject/contract@0.2.0.cto\r\nimport org.accordproject.runtime@0.2.0.{Request,Response} from https://models.accordproject.org/accordproject/runtime@0.2.0.cto\r\n\r\n/**\r\n * Defines the data model for the LateDeliveryAndPenalty template.\r\n * This defines the structure of the abstract syntax tree that the parser for the template\r\n * must generate from input source text.\r\n */\r\n@template\r\nasset TemplateModel extends Clause {\r\n  /**\r\n   * Does the clause include a force majeure provision?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * For every penaltyDuration that the goods are late\r\n   */\r\n  o Duration penaltyDuration\r\n\r\n  /**\r\n   * Seller pays the buyer penaltyPercentage % of the value of the goods\r\n   */\r\n  o Double penaltyPercentage\r\n\r\n  /**\r\n   * Up to capPercentage % of the value of the goods\r\n   */\r\n  o Double capPercentage\r\n\r\n  /**\r\n   * If the goods are >= termination late then the buyer may terminate the contract\r\n   */\r\n  o Duration termination\r\n\r\n  /**\r\n   * Fractional part of a ... is considered a whole ...\r\n   */\r\n  o TemporalUnit fractionalPart\r\n}\r\n\r\n/**\r\n * Defines the input data required by the template\r\n */\r\ntransaction LateDeliveryAndPenaltyRequest extends Request {\r\n\r\n  /**\r\n   * Are we in a force majeure situation?\r\n   */\r\n  o Boolean forceMajeure\r\n\r\n  /**\r\n   * What was the agreed delivery date for the goods?\r\n   */\r\n  o DateTime agreedDelivery\r\n\r\n  /**\r\n   * If the goods have been delivered, when where they delivered?\r\n   */\r\n  o DateTime deliveredAt optional\r\n\r\n  /**\r\n   * What is the value of the goods?\r\n   */\r\n  o Double goodsValue\r\n}\r\n\r\n/**\r\n * Defines the output data for the template\r\n */\r\ntransaction LateDeliveryAndPenaltyResponse extends Response {\r\n  /**\r\n   * The penalty to be paid by the seller\r\n   */\r\n  o Double penalty\r\n\r\n  /**\r\n   * Whether the buyer may terminate the contract\r\n   */\r\n  o Boolean buyerMayTerminate\r\n}",
-				"filename" : "test.cto"
-			}
-			]
-		}
-	},
-	"text": {
-		"$class": "org.accordproject.protocol@1.0.0.Text",
-		"templateText": "Late Delivery and Penalty – {{% return now.toLocaleString() %}}\r\n----\r\n\r\nIn case of delayed delivery{{#if forceMajeure}}, except for Force Majeure cases,{{/if}} the Seller shall pay to the Buyer for every _{{% return `${penaltyDuration.amount} ${penaltyDuration.unit}` %}} of delay_ ***Penalty*** amounting to {{penaltyPercentage}}% of the total value of the Equipment whose delivery has been delayed.\r\n\r\n1. Any fractional part of a {{fractionalPart}} is to be considered a full {{fractionalPart}}.\r\n1. The total amount of penalty shall not however, exceed {{capPercentage}}% of the total value of the Equipment involved in late delivery.\r\n1. If the delay is more than {{% return `${termination.amount} ${termination.unit}` %}}, the Buyer is entitled to terminate this Contract."
-	},
-	"logic": {
-		"$class": "org.accordproject.protocol@1.0.0.Logic",
-		"codes" : [
-			{
-						"$class": "org.accordproject.protocol@1.0.0.Code",
-				"id" : "logic.ts",
-				"type" : "TYPESCRIPT",
-				"encoding" : "PLAIN_TEXT",
-				"value" : "import { ILateDeliveryAndPenaltyRequest, ILateDeliveryAndPenaltyResponse, ITemplateModel } from \".\/generated\/io.clause.latedeliveryandpenalty@0.1.0\";\r\n\r\n\/\/ demo utility function\r\nfunction calc(input: number) : number {\r\n    const result = input * 2.5;\r\n    return result;\r\n}\r\n\r\ntype LateDeliveryContractResponse = {\r\n    result: ILateDeliveryAndPenaltyResponse;\r\n}\r\n\r\n\/\/ sample contract logic that is stateless\r\n\/\/ - no init method\r\n\/\/ @ts-ignore\r\nclass LateDeliveryLogic extends TemplateLogic<ITemplateModel>  {\r\n    async trigger(data: ITemplateModel, request:ILateDeliveryAndPenaltyRequest) : Promise<LateDeliveryContractResponse> {\r\n        return {\r\n            result: {\r\n                penalty: data.penaltyPercentage * calc(request.goodsValue),\r\n                buyerMayTerminate: true,\r\n                $timestamp: new Date(),\r\n                $class: '\''io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse'\''\r\n            }\r\n        }\r\n    }\r\n}\r\n\r\nexport default LateDeliveryLogic;\r\n"
-			}
-		]
-	},
-	"sampleRequest": null
-}'
-```
-
-### Create an Agreement that uses the Template
-
-```
-curl --request POST \
-  --url http://localhost:9000/agreements \
-  --header 'Content-Type: application/json' \
-  --header 'User-Agent: insomnia/11.0.2' \
-  --data '{
-	"uri": "apap://agreement-logic4",
-	"data": {
-		"$class": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
-		"forceMajeure": true,
-		"penaltyDuration": {
-			"$class": "org.accordproject.time@0.3.0.Duration",
-			"amount": 2,
-			"unit": "days"
-		},
-		"penaltyPercentage": 10.5,
-		"capPercentage": 55,
-		"termination": {
-			"$class": "org.accordproject.time@0.3.0.Duration",
-			"amount": 15,
-			"unit": "days"
-		},
-		"fractionalPart": "days",
-		"clauseId": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8",
-		"$identifier": "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
-	},
-	"template": "resource:org.accordproject.protocol@1.0.0.Template#logic3",
-	"agreementStatus": "DRAFT"
-}'
-```
-
-### Trigger the agreement
-
-```
-curl --request GET \
-  --url http://localhost:9000/agreements/8/trigger \
-  --header 'Content-Type: application/json' \
-  --header 'User-Agent: insomnia/11.0.2' \
-  --data '{
-	"goodsValue" : 140
-}'
-```
-
-Response:
-
-```
+id=$(curl -fsS "$base/agreements" -H 'Content-Type: application/json' --data-binary @- <<'JSON' | jq -er '.uri | @uri'
 {
-	"result": {
-		"penalty": 3675,
-		"buyerMayTerminate": true,
-		"$timestamp": "2025-07-08T21:42:52.719Z",
-		"$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse"
-	}
+  "$class": "org.accordproject.protocol@1.0.0.Agreement",
+  "uri": "apap://agreement-control",
+  "template": "ap://latedeliveryandpenalty@0.0.1",
+  "agreementStatus": "DRAFT",
+  "data": {
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
+    "clauseId": "delivery-1", "forceMajeure": false,
+    "penaltyDuration": {"$class": "org.accordproject.time@0.3.0.Duration", "amount": 9, "unit": "days"},
+    "penaltyPercentage": 7, "capPercentage": 2,
+    "termination": {"$class": "org.accordproject.time@0.3.0.Duration", "amount": 2, "unit": "weeks"},
+    "fractionalPart": "days"
+  }
+}
+JSON
+)
+url="$base/agreements/$id/trigger"
+```
+
+Send the template transaction in [request.json](test/archives/latedeliveryandpenalty-typescript/request.json)
+directly as the POST body. Its top-level `$class` identifies the request type.
+
+```bash
+curl -fsS "$url" -H 'Content-Type: application/json' --data-binary "@$fixture/request.json"
+```
+
+The first successful trigger returns HTTP 200. Timestamps vary by run.
+
+```json
+{
+  "result": {
+    "penalty": 4,
+    "buyerMayTerminate": true,
+    "$timestamp": "2026-12-02T15:58:47.154Z",
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse"
+  },
+  "events": [
+    {
+      "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyEvent",
+      "$timestamp": "2026-12-02T15:58:47.154Z",
+      "penaltyCalculated": true
+    }
+  ],
+  "state": {
+    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyState",
+    "count": 1,
+    "lateDeliveryProcessed": true,
+    "totalPenalties": 4
+  }
 }
 ```
 
+The generated TypeScript operation accepts the template transaction object.
+When upgrading from the previous declarations, pass the transaction directly
+in place of the protocol wrapper. Check for `isError: true` before reading
+the template-defined `result`, `state`, or `events`.
 
 # Model Context Protocol (MCP) Support (experimental)
 
 RI has **experimental** MCP support. We will be adding new resources and tools and the format of existing resources and tools may change.
 
-To configure the location of the APAP server set the `API_BASE_URL` environment variable (defaults to http://localhost:9000).
+The RI serves MCP over **Streamable HTTP** at `/mcp`. If your client was
+configured for the former `/sse` endpoint, update both the transport and the
+endpoint URL.
 
-To connect RI to Claude, follow the following steps:
-1. Start RI
-2. Open your user profile settings in Claude (a paid Max plan is currently required)
-3. Add a new custom Integration, with integration name APAP and the integration URL set to the URL of your RI server plus `/sse`. Note that your RI server must be reachable from the Internet, so if you are running locally you will need
-to run ngrok (or similar) to tunnel Internet traffic.
-4. Sign-up for a new account in the login/authentication window
-5. Once connected you should see "1 tool, 2 resources" printed beneath the integration name in Claude settings
-6. Press the + button to start a new chat
-7. Press the + button inside the chat and select "Add from APAP", selecting either templates or agreements to be added to the chat context.
-8. Ask questions about your templates or agreements
-9. Type, "convert agreement X to markdown" to convert a loaded agreement to markdown
-10. Type "trigger agreement X with goods value 100" to trigger an agreement
+For a remote MCP client, use your deployed RI's HTTPS URL followed by `/mcp`.
+For a local connection, start the RI and run MCP Inspector:
 
-To connect RI to MCP Inspector, follow the following steps:
-1. Start RI
-2. install and run the MCP Inspector debugging tool
 ```bash
 npx @modelcontextprotocol/inspector
 ```
-3. Open a http://127.0.0.1:6274 (this is the default MCP Inspector address and port)
-4. Select SSE from the Transport Type dropdown
-5. replace the url with http://localhost:9000/sse (the default RI port)
-6. click Connect
-7. explore the available Resources, Prompts, Tools & Resource templates
+
+1. Open the Inspector URL printed in the terminal.
+2. Select **Streamable HTTP** as the transport.
+3. Enter `http://localhost:9000/mcp` (adjust the port if your RI uses another one).
+4. Click **Connect** to browse the available resources and tools.
+
+Paged template and agreement reads use resource URIs such as
+`apap://templates?limit=100&offset=0`. When the response has
+`_meta.hasMore: true` read the next page with `_meta.nextOffset` as the new
+`offset`. The server caps `limit` at 100 so advancing by the requested limit
+can skip items when the request exceeds that cap. The final page has
+`_meta.hasMore: false` and no `nextOffset`.
 
 # Updating RI When Protocol Changes
 
@@ -1133,3 +1124,7 @@ the Postgres database.
 npm run drizzle-gen
 npx drizzle-kit push
 ```
+
+The generator compiles to `dist/scripts/drizzle-gen.js`. If an earlier run left
+a generated `scripts/drizzle-gen.js` beside the TypeScript source, delete that
+generated file so Jest loads the current TypeScript generator.

@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { getTemplateById, listTemplates } from './templateService';
-import { getAgreementById, listAgreements, triggerAgreement } from './agreementService';
+import { getTemplateById, getTemplateByUri, listTemplatesWithHasMore } from './templateService';
+import { getAgreementById, getAgreementByUri, listAgreementsWithHasMore, triggerAgreement } from './agreementService';
 import { InvalidPayloadError } from './errors';
 import { authorize, type PolicyAction, type PolicyContext, type PolicyResource } from './policy';
+import { agreementToConcerto, templateToConcerto } from '../handlers/concertoSerialization';
 
 export const A2A_SKILLS = [
     {
@@ -18,7 +19,7 @@ export const A2A_SKILLS = [
         id: 'get-template',
         name: 'Get template',
         action: 'templates:read',
-        description: 'Get one APAP template by numeric identifier.',
+        description: 'Get one APAP template by numeric ID or URI.',
         scope: 'apap:templates:read',
         tags: ['apap', 'templates'],
         example: { skillId: 'get-template', input: { id: 1 } },
@@ -36,7 +37,7 @@ export const A2A_SKILLS = [
         id: 'get-agreement',
         name: 'Get agreement',
         action: 'agreements:read',
-        description: 'Get one APAP agreement by numeric identifier.',
+        description: 'Get one APAP agreement by numeric ID or URI.',
         scope: 'apap:agreements:read',
         tags: ['apap', 'agreements'],
         example: { skillId: 'get-agreement', input: { id: 1 } },
@@ -62,48 +63,65 @@ export interface SkillInvocation {
     input?: unknown;
 }
 
-export interface SkillResult {
-    skillId: A2ASkillId;
+interface SkillOutput {
     result: unknown;
+    pagination?: { hasMore: boolean; nextOffset?: number };
 }
 
+export interface SkillResult extends SkillOutput {
+    skillId: A2ASkillId;
+}
+
+const PG_INT4_MAX = 2147483647;
+
+// Accept JSON numbers and non-blank numeric strings only. Narrowing the type
+// before coercion stops `true`, `[1]`, and `""` becoming numbers.
+const integer = () => z.union([
+    z.number(),
+    z.string().refine((value) => value.trim().length > 0, {
+        message: 'Expected a numeric value',
+    }),
+]).pipe(z.coerce.number<string | number>().int());
+
 const pageSchema = z.object({
-    limit: z.coerce.number().int().min(1).max(100).optional(),
-    offset: z.coerce.number().int().min(0).optional(),
+    limit: integer().pipe(z.number().min(1).max(100)).optional(),
+    offset: integer().pipe(z.number().min(0).max(PG_INT4_MAX)).optional(),
 }).strict();
 
-const idSchema = z.object({
-    id: z.coerce.number().int().positive(),
+const id = integer().pipe(z.number().positive().max(PG_INT4_MAX));
+
+// A positive integer ID, or an absolute URI as returned by the list skills.
+const idOrUriSchema = z.object({
+    id: z.union([id, z.string().regex(/^[a-z][a-z0-9+.-]*:/i)]),
 }).strict();
-
-// Preserve numeric strings while excluding booleans, arrays and other coercible values.
-const agreementId = z.union([z.number(), z.string()]).pipe(z.coerce.number<string | number>().int().positive());
-
-const agreementIdSchema = z.object({ id: agreementId }).strict();
 
 const triggerSchema = z.object({
-    id: agreementId,
+    id,
     request: z.record(z.string(), z.unknown()),
 }).strict();
 
 type Operations = {
-    listTemplates: typeof listTemplates;
+    listTemplates: typeof listTemplatesWithHasMore;
     getTemplateById: typeof getTemplateById;
-    listAgreements: typeof listAgreements;
+    getTemplateByUri: typeof getTemplateByUri;
+    listAgreements: typeof listAgreementsWithHasMore;
     getAgreementById: typeof getAgreementById;
+    getAgreementByUri: typeof getAgreementByUri;
     triggerAgreement: typeof triggerAgreement;
 };
 
 const defaultOperations: Operations = {
-    listTemplates,
+    listTemplates: listTemplatesWithHasMore,
     getTemplateById,
-    listAgreements,
+    getTemplateByUri,
+    listAgreements: listAgreementsWithHasMore,
     getAgreementById,
+    getAgreementByUri,
     triggerAgreement,
 };
 
 function parseInput<T>(schema: z.ZodType<T>, input: unknown, skillId: string): T {
-    const parsed = schema.safeParse(input ?? {});
+    const parsed = schema.safeParse(input === undefined ? {} : input);
     if (!parsed.success) {
         throw new InvalidPayloadError(`Invalid input for A2A skill ${skillId}.`, {
             issues: parsed.error.issues,
@@ -116,7 +134,7 @@ export interface PreparedSkill {
     readonly skillId: A2ASkillId;
     readonly action: PolicyAction;
     readonly resource: PolicyResource;
-    readonly invoke: (operations: Operations, context: PolicyContext) => Promise<unknown>;
+    readonly invoke: (operations: Operations, context: PolicyContext) => Promise<SkillOutput>;
 }
 
 /** Parses the skill's input and names the resource its policy decision covers. */
@@ -128,16 +146,23 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'template-collection' },
-                invoke: (operations, context) => operations.listTemplates(context, input),
+                invoke: async (operations, context) => {
+                    const { items, ...pagination } = await operations.listTemplates(context, input);
+                    return { result: items.map(templateToConcerto), pagination };
+                },
             };
         }
         case 'get-template': {
-            const input = parseInput(idSchema, rawInput, skill.id);
+            const input = parseInput(idOrUriSchema, rawInput, skill.id);
             return {
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'template', id: input.id },
-                invoke: (operations, context) => operations.getTemplateById(context, input.id),
+                invoke: async (operations, context) => ({
+                    result: templateToConcerto(typeof input.id === 'number'
+                        ? await operations.getTemplateById(context, input.id)
+                        : await operations.getTemplateByUri(context, input.id)),
+                }),
             };
         }
         case 'list-agreements': {
@@ -146,16 +171,23 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'agreement-collection' },
-                invoke: (operations, context) => operations.listAgreements(context, input),
+                invoke: async (operations, context) => {
+                    const { items, ...pagination } = await operations.listAgreements(context, input);
+                    return { result: items.map(agreementToConcerto), pagination };
+                },
             };
         }
         case 'get-agreement': {
-            const input = parseInput(agreementIdSchema, rawInput, skill.id);
+            const input = parseInput(idOrUriSchema, rawInput, skill.id);
             return {
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'agreement', id: input.id },
-                invoke: (operations, context) => operations.getAgreementById(context, input.id),
+                invoke: async (operations, context) => ({
+                    result: agreementToConcerto(typeof input.id === 'number'
+                        ? await operations.getAgreementById(context, input.id)
+                        : await operations.getAgreementByUri(context, input.id)),
+                }),
             };
         }
         case 'trigger-agreement': {
@@ -164,7 +196,9 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'agreement', id: input.id },
-                invoke: (operations, context) => operations.triggerAgreement(context, input.id, input.request),
+                invoke: async (operations, context) => ({
+                    result: await operations.triggerAgreement(context, input.id, input.request),
+                }),
             };
         }
     }
@@ -202,7 +236,7 @@ export class ApapA2AService {
     }
 
     public async run(context: PolicyContext, prepared: PreparedSkill): Promise<SkillResult> {
-        return { skillId: prepared.skillId, result: await prepared.invoke(this.operations, context) };
+        return { skillId: prepared.skillId, ...await prepared.invoke(this.operations, context) };
     }
 
     public async execute(context: PolicyContext, invocation: SkillInvocation): Promise<SkillResult> {

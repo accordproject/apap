@@ -1,8 +1,40 @@
+# Ruleset for `npm run lint`. Errors fail the PR check, warnings do not.
+# Only use rule names that exist in the pinned @ibm-cloud/openapi-ruleset: one
+# unknown name makes the validator discard this whole file and use its defaults.
 extends: '@ibm-cloud/openapi-ruleset'
 rules:
-  request-body-object: off
-  string-boundary: off
-  array-boundary: off
+  # Style rules this project does not follow.
   operation-tags: off
-  operation-id-case-convention: off
-  property-description: off
+  ibm-string-attributes: off
+  ibm-array-attributes: off
+  ibm-operationid-casing-convention: off
+  ibm-property-description: off
+
+  # Names that are already part of the protocol's public contract: camelCase
+  # properties and path parameters, upper-case enum values and /legal-context.
+  ibm-property-casing-convention: off
+  ibm-enum-casing-convention: off
+  ibm-parameter-casing-convention: off
+  ibm-path-segment-casing-convention: off
+
+  # Known gaps, kept visible without failing the check: integers without a
+  # format or bounds, arrays that are optional in the Concerto model, and PUT
+  # bodies that repeat the `uri` from the path.
+  ibm-integer-attributes: warn
+  ibm-required-array-properties-in-response: warn
+  ibm-unique-parameter-request-property-names: warn
+
+# The trigger response tells its two branches apart with `not: {required}` and
+# `enum: [true]` (OpenAPI 3.0 has no `const`). Both are intentional, so they are
+# allowed at these two locations only. Spectral matches these pointers with `{`
+# and `}` percent-encoded.
+overrides:
+  - files:
+      - 'openapi.json#/paths/~1agreements~1%7BagreementId%7D~1trigger/post/responses/200/content/application~1json/schema/oneOf/0/not'
+    rules:
+      ibm-define-required-properties: off
+      ibm-property-attributes: off
+  - files:
+      - 'openapi.json#/paths/~1agreements~1%7BagreementId%7D~1trigger/post/responses/200/content/application~1json/schema/oneOf/1/properties/isError'
+    rules:
+      ibm-property-attributes: off

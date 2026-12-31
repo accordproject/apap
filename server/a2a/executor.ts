@@ -63,7 +63,9 @@ export function parseSkillInvocation(message: Message): SkillInvocation {
     let candidate: unknown = data?.content?.$case === 'data' ? data.content.value : undefined;
 
     if (candidate === undefined) {
-        const text = message.parts.find((part) => part.content?.$case === 'text');
+        const text = message.parts.find((part) =>
+            part.content?.$case === 'text' && part.content.value.trim() !== '',
+        );
         const value = text?.content?.$case === 'text' ? text.content.value.trim() : '';
         if (value) {
             try {
@@ -85,7 +87,7 @@ export function parseSkillInvocation(message: Message): SkillInvocation {
 
     return {
         skillId: skillId.trim(),
-        input: candidate.input ?? {},
+        input: candidate.input === undefined ? {} : candidate.input,
     };
 }
 
@@ -258,7 +260,7 @@ export class ApapAgentExecutor implements AgentExecutor {
                     name: result.skillId,
                     description: `Result of APAP A2A skill ${result.skillId}.`,
                     parts: [dataPart(result.result)],
-                    metadata: { skillId: result.skillId },
+                    metadata: { skillId: result.skillId, ...result.pagination },
                     extensions: [],
                 },
                 append: false,

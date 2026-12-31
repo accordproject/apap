@@ -1,6 +1,7 @@
 import { loadA2AConfig } from '../config';
 import { createAuthAdapter, registerAdapter, registeredAdapterNames } from './registry';
 import { NoneAdapter } from './noneAdapter';
+import { JwtAdapter } from './jwtAdapter';
 import type { AdapterEnv, AuthAdapter } from './types';
 
 describe('auth adapter registry', () => {
@@ -51,6 +52,52 @@ describe('auth adapter registry', () => {
             isProduction: false,
             publicBaseUrl: 'https://apap.example.com',
         });
+    });
+
+    test('builds JwtAdapter for hs256 when config is present', () => {
+        const adapter = createAuthAdapter(loadA2AConfig({
+            AUTH_ADAPTER: 'hs256',
+            A2A_JWT_SECRET: 'a-demo-secret-that-is-at-least-32-characters',
+            A2A_JWT_ISSUER: 'https://issuer.example.com/',
+            A2A_JWT_AUDIENCE: 'apap-a2a',
+        }));
+        expect(adapter).toBeInstanceOf(JwtAdapter);
+    });
+
+    test('normalizes padded and mixed-case adapter names in createAuthAdapter', () => {
+        const hs256Config = {
+            secret: 'a-demo-secret-that-is-at-least-32-characters',
+            issuer: 'https://issuer.example.com/',
+            audience: 'apap-a2a',
+        };
+        const baseConfig = {
+            publicBaseUrl: 'http://localhost:9000',
+            rateLimit: { windowMs: 60_000, max: 120 },
+            trustProxy: false,
+            isProduction: false,
+        };
+
+        expect(createAuthAdapter({ ...baseConfig, authAdapter: ' HS256 ', hs256: hs256Config }))
+            .toBeInstanceOf(JwtAdapter);
+        expect(createAuthAdapter({ ...baseConfig, authAdapter: ' None ' }))
+            .toBeInstanceOf(NoneAdapter);
+    });
+
+    test('throws if hs256 adapter is selected without hs256 config', () => {
+        expect(() => createAuthAdapter({
+            authAdapter: 'hs256',
+            publicBaseUrl: 'http://localhost:9000',
+            rateLimit: { windowMs: 60_000, max: 120 },
+            trustProxy: false,
+            isProduction: false,
+        })).toThrow(/missing validated HS256 configuration/);
+    });
+
+    test('rejects empty and duplicate adapter names', () => {
+        expect(() => registerAdapter('   ', () => new NoneAdapter()))
+            .toThrow(/cannot be empty/);
+        expect(() => registerAdapter('HS256', () => new NoneAdapter()))
+            .toThrow(/already registered: hs256/);
     });
 
 });

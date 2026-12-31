@@ -1,7 +1,10 @@
+
 /**
  * Utility code to merge an Open API document (generated for Concerto resources)
  * with a fragment of an Open API document that defines additional paths.
  */
+const { applyCollectionSchemas } = require('./collection-schemas');
+const { orderSchemas } = require('./schema-order');
 const fs = require('fs');
 
 const base = fs.readFileSync('./output/openapi.json', 'utf8');
@@ -17,7 +20,11 @@ Object.keys(baseJson.paths).forEach(pathKey => {
 });
 
 Object.keys(extraJson.paths).forEach(pathKey => {
-    mergedPaths[pathKey] = extraJson.paths[pathKey];
+    // Keep generated operations unless the fragment defines the same method.
+    mergedPaths[pathKey] = {
+        ...mergedPaths[pathKey],
+        ...extraJson.paths[pathKey]
+    };
 });
 
 const merged = {
@@ -27,4 +34,11 @@ const merged = {
 merged.paths = mergedPaths;
 merged.info.title = 'Accord Protocol';
 merged.info.description = 'API for document generation and agreement automation';
+
+applyCollectionSchemas(merged);
+
+if (merged.components?.schemas) {
+    orderSchemas(merged, fs.readFileSync('./model/protocol.cto', 'utf8'));
+}
+
 fs.writeFileSync('./openapi.json', JSON.stringify(merged, null, 2));

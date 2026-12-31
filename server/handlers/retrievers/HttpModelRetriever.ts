@@ -1,7 +1,12 @@
 import { IModelRetriever } from './IModelRetriever';
-import { assertAllowedUrl } from './allowlist';
+import {
+    buildValidatedUrl,
+    EXTERNAL_FETCH_TIMEOUT_MS,
+    MAX_EXTERNAL_MODEL_BYTES,
+    readBoundedTextResponse,
+} from './allowlist';
 
-export const MAX_FILE_SIZE = 1024 * 1024;
+export const MAX_FILE_SIZE = MAX_EXTERNAL_MODEL_BYTES; // 1MB limit for CTO models
 
 export class HttpModelRetriever implements IModelRetriever {
     public getURISchemes(): string[] {
@@ -9,64 +14,50 @@ export class HttpModelRetriever implements IModelRetriever {
     }
 
     async fetchModel(uri: string): Promise<string> {
-        const { host, pathname, search } = assertAllowedUrl(uri);
-        const finalUrl = `https://${host}${pathname}${search}`;
+        const { host, url: validatedUrl } = buildValidatedUrl(uri);
 
         const headers: Record<string, string> = {};
+        // Only attach auth token to raw.githubusercontent.com under official accordproject org
         if (host === 'raw.githubusercontent.com' && process.env.EXTERNAL_TEMPLATE_TOKEN) {
             headers['Authorization'] = `Bearer ${process.env.EXTERNAL_TEMPLATE_TOKEN}`;
         }
 
+        return await this.fetchValidatedUrl(validatedUrl, headers);
+    }
+
+    private async fetchValidatedUrl(
+        validatedUrl: string,
+        headers: Record<string, string>,
+    ): Promise<string> {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
-        
+        const timeoutId = setTimeout(() => controller.abort(), EXTERNAL_FETCH_TIMEOUT_MS);
+
         try {
-            // SSRF guard: assertAllowedUrl validates scheme (https-only), port (443-only),
-            // host (explicit allowlist), and userinfo (rejected) before this fetch.
-            // CodeQL alert dismissed as false positive — do not remove assertAllowedUrl,
-            // add redirect following, or expand the allowlist without re-reviewing the security posture.
-            const response = await fetch(`https://${host}${pathname}${search}`, {
+            // SSRF guard: buildValidatedUrl validates scheme (https-only), port (443-only),
+            // host (explicit allowlist), userinfo (rejected), traversal (rejected), and
+            // reconstructs the destination from static origin literals.
+            const response = await fetch(validatedUrl, {
                 headers,
                 signal: controller.signal,
-                redirect: 'error'
+                redirect: 'error',
             });
-            
+
             if (!response.ok) {
-                throw new Error(`HTTP request failed with status ${response.status}`);
+                throw new Error(`Failed to fetch model from ${validatedUrl}: ${response.statusText} (${response.status})`);
             }
 
-            const contentLength = response.headers.get('content-length');
-            if (contentLength && parseInt(contentLength, 10) > MAX_FILE_SIZE) {
-                throw new Error('Model file exceeds the 1MB size limit.');
-            }
-
-            if (!response.body) {
-                throw new Error('Response body is empty.');
-            }
-
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder('utf-8');
-            let text = '';
-            let byteCount = 0;
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (value) {
-                    byteCount += value.length;
-                    if (byteCount > MAX_FILE_SIZE) {
-                        await reader.cancel();
-                        throw new Error('Model file exceeds the 1MB size limit during download.');
-                    }
-                    text += decoder.decode(value, { stream: true });
-                }
-            }
-            text += decoder.decode();
-
-            return text;
+            return await readBoundedTextResponse(response, MAX_FILE_SIZE);
         } catch (error: any) {
-            console.error(`[HttpModelRetriever Error]:`, error);
-            throw new Error('Failed to securely fetch the external model. Ensure the URL is valid, public, and within allowed limits.');
+            if (
+                error?.message?.startsWith('SSRF Prevention:') ||
+                error?.message?.includes('exceeds the 1MB size limit') ||
+                error?.name === 'AbortError' ||
+                error?.message?.startsWith('Failed to fetch model from')
+            ) {
+                throw error;
+            }
+            console.error('[HttpModelRetriever Error]:', error);
+            throw new Error(`Failed to securely fetch the external model: ${error?.message || 'Unknown error'}`);
         } finally {
             clearTimeout(timeoutId);
         }

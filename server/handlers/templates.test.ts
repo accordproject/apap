@@ -1,5 +1,6 @@
 import request from 'supertest';
 import express from 'express';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { jest } from '@jest/globals';
 import templatesRouter from './templates';
 import * as db from './templatebuilder';
@@ -98,13 +99,44 @@ describe('templateValidation', () => {
     const valModule = require('./concertovalidation');
     valModule.concertoValidation.mockResolvedValueOnce({ success: true, data: validTemplateBody });
     // templateFromDatabase succeeds
-    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({} as any);
+    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({
+    getTemplateModel: () => ({
+        getFullyQualifiedName: () => 'Test'
+        })
+    } as any);
 
     const res = await request(app)
       .post('/templates')
       .send(validTemplateBody);
     expect(res.status).toBe(200);
   });
+
+  it('rejects a template when declared typeName does not match actual model type', async () => {
+    (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
+        success: true,
+        data: validTemplateBody
+    });
+
+    const valModule = require('./concertovalidation');
+    valModule.concertoValidation.mockResolvedValueOnce({
+        success: true,
+        data: validTemplateBody
+    });
+
+    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({
+        getTemplateModel: () => ({
+            getFullyQualifiedName: () => 'ActualModel'
+        })
+    } as any);
+
+    const res = await request(app)
+        .post('/templates')
+        .send(validTemplateBody);
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('ActualModel');
+    expect(JSON.stringify(res.body)).toContain('Test');
+});
 
   it('returns templateFromDatabase error when validation passes but DB fails', async () => {
     // Zod schema passes
@@ -151,6 +183,43 @@ describe('templateValidation', () => {
     expect(dbSpy).not.toHaveBeenCalled(); // proves ordering is correct
   });
 
+  describe('when the query that resolves templateModel.sharedModel fails', () => {
+    const reference = 'resource:org.accordproject.protocol@1.0.0.SharedModel#ap://x\u0000y@1.0.0';
+    const sharedModelBody = { ...validTemplateBody, templateModel: { typeName: 'Test', sharedModel: reference } };
+
+    function failResolvingWith(code: string) {
+      (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true, data: sharedModelBody });
+      const valModule = require('./concertovalidation');
+      valModule.concertoValidation.mockResolvedValueOnce({ success: true, data: sharedModelBody });
+      // mockReset: the test above queues a rejection that it never consumes.
+      jest.spyOn(db, 'templateFromDatabase').mockReset().mockRejectedValueOnce(new DrizzleQueryError(
+        'select "id", "uri", "model" from "SharedModel" where "SharedModel"."uri" = $1',
+        [reference],
+        Object.assign(new Error('driver error'), { code }),
+      ));
+      app.use(globalErrorHandler);
+    }
+
+    it('answers a NUL in the reference with a typed 400 that leaves out the SQL', async () => {
+      failResolvingWith('22021');
+
+      const res = await request(app).post('/templates').send(sharedModelBody);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_PAYLOAD');
+      expect(res.text).not.toContain('SharedModel');
+    });
+
+    it('answers any other query failure with 500 instead of a validation error', async () => {
+      failResolvingWith('08006');
+
+      const res = await request(app).post('/templates').send(sharedModelBody);
+
+      expect(res.status).toBe(500);
+      expect(res.body).not.toHaveProperty('details');
+    });
+  });
+
 });
 
 describe('POST /templates/archive', () => {
@@ -178,7 +247,11 @@ describe('POST /templates/archive', () => {
             .send(Buffer.from('fake-zip-bytes'));
 
         expect(res.status).toBe(201);
-        expect(res.body).toEqual(createdTemplate);
+        expect(res.body).toEqual({
+            $class: 'org.accordproject.protocol@1.0.0.Template',
+            $identifier: createdTemplate.uri,
+            uri: createdTemplate.uri,
+        });
         expect(mockedTemplateService.createTemplateFromArchive).toHaveBeenCalledWith(
             expect.anything(),
             expect.any(Buffer),

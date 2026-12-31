@@ -128,16 +128,32 @@ unauthenticated requests never enter JSON-RPC dispatch. It also requires
 
 | Skill | Input | Required scope |
 | --- | --- | --- |
-| `list-templates` | `{ limit?: 1..100, offset?: >=0 }` | `apap:templates:read` |
-| `get-template` | `{ id: positive integer }` | `apap:templates:read` |
-| `list-agreements` | `{ limit?: 1..100, offset?: >=0 }` | `apap:agreements:read` |
-| `get-agreement` | `{ id: positive integer or numeric string }` | `apap:agreements:read` |
+| `list-templates` | `{ limit?: 1..100, offset?: >=0 }` (integers or numeric strings) | `apap:templates:read` |
+| `get-template` | `{ id: positive integer, numeric string or URI }` | `apap:templates:read` |
+| `list-agreements` | `{ limit?: 1..100, offset?: >=0 }` (integers or numeric strings) | `apap:agreements:read` |
+| `get-agreement` | `{ id: positive integer, numeric string or URI }` | `apap:agreements:read` |
 | `trigger-agreement` | `{ id: positive integer or numeric string, request: object }` | `apap:trigger:invoke` |
 
 `create-agreement` is deliberately not exposed over A2A in this release.
 A shared agreement-creation service is a prerequisite, not an automatic
 opt-in: adding the skill remains a separate maintainer decision because it
 introduces a higher-impact write capability and authorization scope.
+
+### Paging through templates and agreements
+
+`list-templates` and `list-agreements` return an array in `artifact.parts[0].data`.
+The default `limit` is 100 and the default `offset` is 0. Check `artifact.metadata`
+to decide whether to request another page.
+
+For example, a request with `limit: 20` and `offset: 0` can return this metadata
+when more templates are available.
+
+```json
+{ "skillId": "list-templates", "hasMore": true, "nextOffset": 20 }
+```
+
+Pass `nextOffset` as the next request's `offset`. On the last page, `hasMore`
+is false and `nextOffset` is absent, even if the page contains exactly `limit` items.
 
 ## Task ownership
 

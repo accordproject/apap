@@ -1,36 +1,38 @@
 {
   "paths": {
-    "/agreements/{agreementId}/convert/html": {
-      "summary": "Path used to convert an agreeement to HTML format.",
-      "description": "The REST endpoint/path used convert or render an `agreement` to HTML format.",
-      "post": {
-        "requestBody": {
-          "description": "HTML conversion options.",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.HtmlConversionOptions"
-              }
-            }
-          },
-          "required": true
-        },
+    "/agreements/{agreementId}/convert/{format}": {
+      "summary": "Path used to convert an agreement to a specific format.",
+      "description": "The REST endpoint/path used to convert or render an `agreement` draft into an output format (HTML or Markdown).",
+      "get": {
         "responses": {
-          "202": {
-            "description": "A HTML file",
-            "content" : {
-              "application/pdf:" : {
-                "schema" : {
-                  "type" : "string",
-                  "format": "binary"
+          "200": {
+            "description": "The converted agreement draft in the requested format.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
+          },
+          "400": {
+            "description": "The agreement identifier is invalid."
+          },
+          "404": {
+            "description": "No agreement exists with the given id."
+          },
+          "500": {
+            "description": "Agreement conversion failed or the template could not be resolved."
           }
         },
-        "operationId": "convertAgreementHtml",
-        "summary": "Convert agreement to HTML",
-        "description": "Converts an existing `agreement` to HTML.",
+        "operationId": "convertAgreement",
+        "summary": "Convert agreement to format",
+        "description": "Converts an existing `agreement` draft to the requested output format (HTML or Markdown).",
         "tags": ["agreements"]
       },
       "parameters": [
@@ -42,19 +44,52 @@
           },
           "in": "path",
           "required": true
+        },
+        {
+          "name": "format",
+          "description": "The output format to convert the agreement draft into.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "html",
+              "markdown"
+            ]
+          },
+          "in": "path",
+          "required": true
         }
       ]
     },
     "/agreements/{agreementId}/trigger": {
-      "summary": "Path used to trigger an agreeement.",
-      "description": "The REST endpoint/path used trigger an `agreement`.",
+      "summary": "Trigger an agreement",
+      "description": "Evaluates a template-defined transaction against an existing agreement.",
       "post": {
         "requestBody": {
-          "description": "Incoming data — a JSON serialized Concerto type",
+          "description": "A Concerto transaction defined by the agreement's template.",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.TriggerRequest"
+                "type": "object",
+                "required": ["$class"],
+                "properties": {
+                  "$class": {
+                    "type": "string",
+                    "description": "Fully qualified name of the template's request type.",
+                    "pattern": "^(?!org\\.accordproject\\.protocol@1\\.0\\.0\\.TriggerRequest$).+$"
+                  }
+                },
+                "additionalProperties": true
+              },
+              "examples": {
+                "lateDelivery": {
+                  "value": {
+                    "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyRequest",
+                    "forceMajeure": false,
+                    "agreedDelivery": "2017-12-01T03:24:00Z",
+                    "deliveredAt": "2017-12-20T03:24:00Z",
+                    "goodsValue": 200
+                  }
+                }
               }
             }
           },
@@ -65,22 +100,99 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.TriggerResponse"
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "description": "Successful trigger output. The template determines which fields it emits.",
+                      "not": {
+                        "required": ["isError"]
+                      },
+                      "properties": {
+                        "result": {
+                          "type": "object",
+                          "description": "Template-defined response.",
+                          "additionalProperties": true
+                        },
+                        "state": {
+                          "type": "object",
+                          "description": "Updated agreement state, when emitted.",
+                          "additionalProperties": true
+                        },
+                        "events": {
+                          "type": "array",
+                          "description": "Events emitted by the template.",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "Legacy application error.",
+                      "required": ["isError", "errorMessage", "errorDetails"],
+                      "properties": {
+                        "isError": {
+                          "type": "boolean",
+                          "enum": [true]
+                        },
+                        "errorMessage": {
+                          "type": "string"
+                        },
+                        "errorDetails": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "result": {
+                        "penalty": 4,
+                        "buyerMayTerminate": true,
+                        "$timestamp": "2026-12-02T15:58:47.154Z",
+                        "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyResponse"
+                      },
+                      "events": [
+                        {
+                          "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyEvent",
+                          "$timestamp": "2026-12-02T15:58:47.154Z",
+                          "penaltyCalculated": true
+                        }
+                      ],
+                      "state": {
+                        "$class": "io.clause.latedeliveryandpenalty@0.1.0.LateDeliveryAndPenaltyState",
+                        "count": 1,
+                        "lateDeliveryProcessed": true,
+                        "totalPenalties": 4
+                      }
+                    }
+                  },
+                  "validationError": {
+                    "value": {
+                      "isError": true,
+                      "errorMessage": "Trigger request validation failed",
+                      "errorDetails": "Expected value at path `$.forceMajeure` to be of type `Boolean`"
+                    }
+                  }
                 }
               }
             },
-            "description": "Successful response - returns the result of calling a function."
+            "description": "The template's trigger output or an application error."
           }
         },
         "operationId": "triggerAgreement",
         "summary": "Trigger an agreement",
-        "description": "Sends data to an existing agreement.",
+        "description": "Sends a template-defined request to an existing agreement.",
         "tags": ["agreements"]
       },
       "parameters": [
         {
           "name": "agreementId",
-          "description": "A unique identifier for a `Agreement`.",
+          "description": "The ID of the agreement.",
           "schema": {
             "type": "string"
           },
@@ -130,8 +242,8 @@
       }
     },
     "/agreements/{agreementId}/terms": {
-      "summary": "Path used to fetch the byte-pinned terms document for an agreement.",
-      "description": "The REST endpoint/path used to fetch the Legal Context Protocol terms artifact for an `agreement` — a deterministic Markdown rendering of the agreement text. The response is the exact byte sequence that `atrHash` on `/agreements/{agreementId}/legal-context` authenticates.",
+      "summary": "Path used to fetch the terms document for an agreement.",
+      "description": "The REST endpoint/path used to fetch the Legal Context Protocol terms artifact for an `agreement` — a Markdown rendering of the agreement text. The `ETag` is the SHA-256 of exactly the bytes returned, and `atrHash` on `/agreements/{agreementId}/legal-context` authenticates those bytes when the template's render is reproducible.",
       "get": {
         "responses": {
           "200": {
@@ -150,7 +262,7 @@
         },
         "operationId": "getAgreementTerms",
         "summary": "Get agreement terms",
-        "description": "Fetch the byte-pinned Legal Context Protocol terms document for an existing agreement.",
+        "description": "Fetch the Legal Context Protocol terms document for an existing agreement.",
         "tags": ["agreements"]
       },
       "parameters": [

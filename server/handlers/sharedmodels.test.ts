@@ -3,6 +3,7 @@ import request from 'supertest';
 import express from 'express';
 import sharedModelsRouter from './sharedmodels';
 import { concertoValidation } from './concertovalidation';
+import { globalErrorHandler } from '../middleware/errorHandler';
 
 jest.mock('./crud', () => ({
     buildCrudRouter: jest.fn(() => {
@@ -17,6 +18,7 @@ jest.mock('./crud', () => ({
 const app = express();
 app.use(express.json());
 app.use('/sharedmodels', sharedModelsRouter);
+app.use(globalErrorHandler);
 
 describe('SharedModels SSRF Prevention and Retrieval', () => {
     const originalFetch = (global as any).fetch;
@@ -67,7 +69,45 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
 
         expect(response.status).toBe(400);
         expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
-        expect(response.body.details).toContain('SSRF Prevention: Transitive import domain or URL not allowed: https://evil-attacker.com/malicious.cto');
+        expect(response.body.details).toContain(
+            'SSRF Prevention: Transitive import domain or URL not allowed: https://evil-attacker.com/malicious.cto'
+        );
+    });
+
+    it('should not classify an upstream failure for an allowlisted transitive import as SSRF', async () => {
+        const rootCto = `
+            namespace org.accordproject.safe@1.0.0
+            import org.accordproject.dependency@1.0.0.Dependency
+                from https://models.accordproject.org/dependency.cto
+
+            concept SafeAsset {
+                o String name
+            }
+        `;
+
+        (global as any).fetch = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+            if (url === 'https://models.accordproject.org/safe.cto') {
+                return createMockResponse(rootCto);
+            }
+
+            if (url === 'https://models.accordproject.org/dependency.cto') {
+                return {
+                    ok: false,
+                    status: 503,
+                    statusText: 'Service Unavailable',
+                };
+            }
+
+            return originalFetch(url, options);
+        });
+
+        const response = await request(app)
+            .post('/sharedmodels')
+            .send({ uri: 'https://models.accordproject.org/safe.cto' });
+
+        expect(response.status).toBe(400);
+        expect(response.body.details).toContain('503');
+        expect(response.body.details).not.toContain('SSRF Prevention');
     });
 
     it('should fetch and insert a valid external model successfully', async () => {
@@ -92,10 +132,78 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
         expect(response.status).toBe(200);
         expect(response.body.success).toBe(true);
         expect(response.body.model).toBeDefined();
-        await concertoValidation('SharedModel', {
+        expect(response.body.model.ctoFiles).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                    filename: 'external.cto',
+                }),
+            ])
+        );
+        for (const ctoFile of response.body.model.ctoFiles) {
+            expect(ctoFile.$class).toBe('org.accordproject.protocol@1.0.0.CtoFile');
+        }
+        const validationResult = await concertoValidation('SharedModel', {
             uri: 'https://models.accordproject.org/valid.cto',
             model: response.body.model
         });
+        expect(validationResult.success).toBe(true);
+    });
+
+    it('should fetch an uppercase HTTPS uri through the allowlist instead of trusting the inline model', async () => {
+        const mockCtoText = `
+            namespace org.accordproject.valid@1.0.0
+            concept ValidConcept {
+                o String name
+            }
+        `;
+
+        (global as any).fetch = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+            // buildValidatedUrl canonicalizes the outbound URL to lowercase https.
+            if (url === 'https://models.accordproject.org/valid.cto') {
+                return createMockResponse(mockCtoText);
+            }
+            return originalFetch(url, options);
+        });
+
+        const response = await request(app)
+            .post('/sharedmodels')
+            .send({
+                uri: 'HTTPS://models.accordproject.org/valid.cto',
+                model: {
+                    $class: 'org.accordproject.protocol@1.0.0.CtoModel',
+                    ctoFiles: [{
+                        $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                        filename: 'evil.cto',
+                        contents: 'namespace org.accordproject.attacker@1.0.0'
+                    }]
+                }
+            });
+
+        expect(response.status).toBe(200);
+        expect(response.body.model.ctoFiles).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                    filename: 'external.cto',
+                }),
+            ])
+        );
+        expect(JSON.stringify(response.body.model)).not.toContain('org.accordproject.attacker');
+    });
+
+    it('should apply the SSRF allowlist to uppercase scheme spellings', async () => {
+        const fetchMock = jest.fn();
+        (global as any).fetch = fetchMock;
+
+        const response = await request(app)
+            .post('/sharedmodels')
+            .send({ uri: 'HTTPS://evil-attacker.com/model.cto' });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
+        expect(response.body.details).toContain('SSRF Prevention: Domain not in allowlist.');
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('should reject URLs containing user credentials', async () => {
@@ -105,5 +213,131 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
 
         expect(response.status).toBe(400);
         expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
+    });
+
+    describe('non-string uri values', () => {
+        it.each([
+            ['a number', 123, 'number'],
+            ['an object', { href: 'https://models.accordproject.org/safe.cto' }, 'object'],
+            ['an array', ['https://models.accordproject.org/safe.cto'], 'array'],
+            ['a boolean', true, 'boolean'],
+        ])('rejects %s with a 400 instead of crashing', async (_label, uri, receivedType) => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({ uri });
+
+            expect(response.status).toBe(400);
+            expect(response.body.error.code).toBe('INVALID_PAYLOAD');
+            expect(response.body.error.details).toEqual({ field: 'uri', receivedType });
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('still passes a body without uri through to the CRUD router', async () => {
+            const response = await request(app)
+                .post('/sharedmodels')
+                .send({ model: { $class: 'org.accordproject.protocol@1.0.0.CtoModel', ctoFiles: [] } });
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+        });
+    });
+
+    describe('duplicate external uri pre-fetch check (#624)', () => {
+        function createAppWithDb(db: any) {
+            const dbApp = express();
+            dbApp.use(express.json());
+            dbApp.use((_req, res, next) => {
+                res.locals.db = db;
+                next();
+            });
+            dbApp.use('/sharedmodels', sharedModelsRouter);
+            dbApp.use(globalErrorHandler);
+            return dbApp;
+        }
+
+        function createMockDb(rows: unknown[] | Error) {
+            const limit = rows instanceof Error
+                ? jest.fn<any>().mockRejectedValue(rows)
+                : jest.fn<any>().mockResolvedValue(rows);
+            return {
+                select: jest.fn().mockReturnThis(),
+                from: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                limit,
+            };
+        }
+
+        it('returns 409 DUPLICATE_RESOURCE without fetching when an allowlisted uri already exists', async () => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+            const db = createMockDb([{ id: 1 }]);
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/existing.cto' });
+
+            expect(response.status).toBe(409);
+            expect(response.body.error.code).toBe('DUPLICATE_RESOURCE');
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('fetches and forwards when an allowlisted uri does not exist yet', async () => {
+            const mockCtoText = `
+                namespace org.accordproject.fresh@1.0.0
+                concept FreshConcept {
+                    o String name
+                }
+            `;
+            const fetchMock = jest.fn().mockImplementation(async (url: any, options: any): Promise<any> => {
+                if (url === 'https://models.accordproject.org/fresh.cto') {
+                    return createMockResponse(mockCtoText);
+                }
+                return originalFetch(url, options);
+            });
+            (global as any).fetch = fetchMock;
+            const db = createMockDb([]);
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/fresh.cto' });
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('rejects disallowed URLs without querying the DB or fetching', async () => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+            const db = createMockDb([{ id: 1 }]);
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://evil-attacker.com/model.cto' });
+
+            expect(response.status).toBe(400);
+            expect(response.body.error).toBe('Failed to fetch or parse external model safely.');
+            expect(db.select).not.toHaveBeenCalled();
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('propagates DB lookup failures as 500 instead of masking them as fetch errors', async () => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+            const db = createMockDb(new Error('db connection lost'));
+
+            const response = await request(createAppWithDb(db))
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/check.cto' });
+
+            expect(response.status).toBe(500);
+            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
     });
 });

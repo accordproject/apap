@@ -47,7 +47,9 @@ function buildApp(
 ) {
     const merged = { ...config, ...configOverrides };
     const components = createA2AComponents({} as Database, merged, adapter, {
-        service: (service ?? new ApapA2AService({ listTemplates: async () => [{ id: 1 }] } as any)) as any,
+        service: (service ?? new ApapA2AService({
+            listTemplates: async () => ({ items: [{ id: 1 }], hasMore: false }),
+        } as any)) as any,
     });
     const app = express();
     // Mirrors index.ts: req.ip, and therefore the limiter's bucket, depends on this.
@@ -129,10 +131,16 @@ describe('A2A Express integration', () => {
         expect(response.status).toBe(200);
         expect(response.body.jsonrpc).toBe('2.0');
         expect(response.body.result.task.status.state).toBe('TASK_STATE_COMPLETED');
-        expect(response.body.result.task.artifacts[0].parts[0].data).toEqual([{ id: 1 }]);
+        expect(response.body.result.task.artifacts[0].metadata).toEqual({
+            skillId: 'list-templates', hasMore: false,
+        });
+        expect(response.body.result.task.artifacts[0].parts[0].data).toEqual([
+            expect.objectContaining({ $class: 'org.accordproject.protocol@1.0.0.Template' }),
+        ]);
     });
 
     test.each([
+        ['get-template', 'apap:templates:read', 'getTemplateById'],
         ['get-agreement', 'apap:agreements:read', 'getAgreementById'],
         ['trigger-agreement', 'apap:trigger:invoke', 'triggerAgreement'],
     ])('rejects coerced %s identifiers over HTTP before execution', async (skillId, scope, operationName) => {
@@ -188,6 +196,7 @@ describe('A2A Express integration', () => {
             .send(triggerMessage);
 
         expect(response.body.result.task.status.state).toBe('TASK_STATE_COMPLETED');
+        expect(response.body.result.task.artifacts[0].metadata).toEqual({ skillId: 'trigger-agreement' });
         expect(triggerAgreement).toHaveBeenCalledWith(
             expect.objectContaining({
                 principal: expect.objectContaining({ sub: 'agent-7', orgId: 'org-4' }),
