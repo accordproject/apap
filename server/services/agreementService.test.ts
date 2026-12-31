@@ -709,6 +709,48 @@ describe('agreementService', () => {
                 .not.toThrow();
         });
 
+        it.each(['DRAFT', 'SIGNING'] as const)(
+            'rejects clearing templateHash in %s',
+            (agreementStatus) => {
+                const existing = agreementRow(1, { agreementStatus, template, templateHash });
+                expect(() => assertAgreementRecordMutable(existing, { templateHash: null }))
+                    .toThrow(AgreementTemplateBindingImmutableError);
+            },
+        );
+
+        it.each(['DRAFT', 'SIGNING'] as const)(
+            'rejects setting templateHash on an unbound %s agreement',
+            (agreementStatus) => {
+                const existing = agreementRow(1, { agreementStatus, template, templateHash: null });
+                expect(() => assertAgreementRecordMutable(existing, { templateHash }))
+                    .toThrow(AgreementTemplateBindingImmutableError);
+            },
+        );
+
+        it.each(['DRAFT', 'SIGNING'] as const)(
+            'rejects changing templateHash to a different hash in %s',
+            (agreementStatus) => {
+                const existing = agreementRow(1, { agreementStatus, template, templateHash });
+                expect(() => assertAgreementRecordMutable(existing, { templateHash: 'b'.repeat(64) }))
+                    .toThrow(AgreementTemplateBindingImmutableError);
+            },
+        );
+
+        it.each(['DRAFT', 'SIGNING'] as const)(
+            'allows echoing unchanged, null-when-null, omitted, or undefined templateHash in %s',
+            (agreementStatus) => {
+                const bound = agreementRow(1, { agreementStatus, template, templateHash });
+                expect(() => assertAgreementRecordMutable(bound, { templateHash })).not.toThrow();
+                expect(() => assertAgreementRecordMutable(bound, {})).not.toThrow();
+                expect(() => assertAgreementRecordMutable(bound, { templateHash: undefined })).not.toThrow();
+
+                const unbound = agreementRow(1, { agreementStatus, template, templateHash: null });
+                expect(() => assertAgreementRecordMutable(unbound, { templateHash: null })).not.toThrow();
+                expect(() => assertAgreementRecordMutable(unbound, {})).not.toThrow();
+                expect(() => assertAgreementRecordMutable(unbound, { templateHash: undefined })).not.toThrow();
+            },
+        );
+
         it('allows changing data and signatures while status is DRAFT', () => {
             const existing = agreementRow(1, { agreementStatus: 'DRAFT', data: { price: 10 }, signatures: [] });
 
