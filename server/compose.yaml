@@ -22,7 +22,7 @@ services:
       POSTGRES_PASSWORD: 1baddeed
       POSTGRES_PORT: 5432
       PUBLIC_BASE_URL: http://localhost:9000
-      # Must be https. Set it on the host to use the Legal Context Protocol endpoints.
+      # Must be https. Set it on the host to use /agreements/:id/legal-context.
       APAP_PUBLIC_BASE_URL: ${APAP_PUBLIC_BASE_URL:-}
       AUTH_ADAPTER: none
     ports:
