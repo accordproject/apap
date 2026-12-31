@@ -2577,7 +2577,10 @@ describe('MCP Handler', () => {
                 ['apap://templates?offset=2', 101, 2],
                 ['apap://agreements?limit=2', 3, 0],
                 ['apap://agreements?offset=2', 101, 2],
-            ])('%s uses the service default for the omitted parameter', async (uri, queryLimit, offset) => {
+                ['apap://templates?limit=%32', 3, 0],
+                ['apap://agreements?offset=%32', 101, 2],
+                ['apap://templates?limit=%32&offset=%34', 3, 4],
+            ])('%s forwards pagination values and applies defaults', async (uri, queryLimit, offset) => {
                 mockDb._setReturn([]);
                 const result = await client.readResource({ uri });
 
@@ -2592,8 +2595,14 @@ describe('MCP Handler', () => {
                 'apap://templates?limit=',
                 'apap://agreements?offset=',
                 'apap://agreements?offset=2&other=1',
+                'apap://templates?limit=2#page',
+                'apap://agreements?offset=2#page',
+                'apap://templates?limit=2&offset=4#',
             ])('%s surfaces the SDK ResourceNotFoundError', async uri => {
-                await expect(client.readResource({ uri })).rejects.toThrow(uri);
+                await expect(client.readResource({ uri })).rejects.toMatchObject({
+                    code: ProtocolErrorCode.InvalidParams,
+                    message: `Resource not found: ${uri}`,
+                });
                 expect(mockDb.select).not.toHaveBeenCalled();
             });
 

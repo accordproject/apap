@@ -125,7 +125,11 @@ class PagedResourceUriTemplate extends UriTemplate {
     }
 
     override match(uri: string) {
-        return super.match(uri) ?? this.limitOnly.match(uri) ?? this.offsetOnly.match(uri);
+        if (uri.includes('#')) return null;
+
+        const match = super.match(uri) ?? this.limitOnly.match(uri) ?? this.offsetOnly.match(uri);
+        // The SDK matches the URI shape but leaves query values percent-encoded.
+        return match ? Object.fromEntries(new URL(uri).searchParams) : null;
     }
 }
 
