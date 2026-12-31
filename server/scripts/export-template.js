@@ -70,18 +70,28 @@ async function main() {
         return undefined;
       };
 
+      const resolvedTemplateDir = path.resolve(templateDir);
       const codes = scripts
       .filter(
         script => !script.identifier.startsWith('logic/generated/')
       ).flatMap(script => {
         const type = codeTypeForScript(script.identifier);
         if (!type) return [];
+        const isWasm = type === 'WASM_BYTES';
+        let value = script.getContents();
+        if (isWasm) {
+          const diskPath = path.resolve(resolvedTemplateDir, script.identifier);
+          const insideTemplateDir = diskPath.startsWith(resolvedTemplateDir + path.sep);
+          value = insideTemplateDir && fs.existsSync(diskPath)
+            ? fs.readFileSync(diskPath).toString('base64')
+            : Buffer.from(value || '', 'utf8').toString('base64');
+        }
         return [{
           $class: 'org.accordproject.protocol@1.0.0.Code',
           id: script.identifier,
           type,
-          encoding: type === 'WASM_BYTES' ? 'BASE64' : 'PLAIN_TEXT',
-          value: script.getContents()
+          encoding: isWasm ? 'BASE64' : 'PLAIN_TEXT',
+          value
         }];
       });
       
