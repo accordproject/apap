@@ -91,9 +91,13 @@ export async function concertoValidation(typeName: string, body: any, modelManag
     const activeModelManager = modelManager ?? (await getDefaultModelManager());
 
     try {
+        const expectedClass = typeName.includes('.')
+            ? typeName
+            : `org.accordproject.protocol@1.0.0.${typeName}`;
+
         // The APAP Agreement model declares data and state as JSON scalars.
         // Template-defined request fields with these names may have other types.
-        if (typeName === 'Agreement' && body && typeof body === 'object') {
+        if (expectedClass === 'org.accordproject.protocol@1.0.0.Agreement' && body && typeof body === 'object') {
             if (body.data) {
                 body.data = normalizeAgreementJsonField(body.data, 'data');
             }
@@ -105,15 +109,11 @@ export async function concertoValidation(typeName: string, body: any, modelManag
         // The APAP Template model declares sampleRequest as a JSON scalar.
         // Archive package.json can carry an object; normalize it the same way
         // templateToConcerto does on output, while preserving existing strings.
-        if (typeName === 'Template' && body && typeof body === 'object') {
+        if (expectedClass === 'org.accordproject.protocol@1.0.0.Template' && body && typeof body === 'object') {
             if (body.sampleRequest !== null && body.sampleRequest !== undefined) {
                 body.sampleRequest = toJsonScalar(body.sampleRequest);
             }
         }
-
-        const expectedClass = typeName.includes('.')
-            ? typeName
-            : `org.accordproject.protocol@1.0.0.${typeName}`;
 
         if (
             body &&

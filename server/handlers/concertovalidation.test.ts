@@ -310,5 +310,46 @@ describe('Concerto $class discriminator enforcement', () => {
         expect(mismatched.success).toBe(false);
         expect(mismatched.error?.errors?.[0]?.message).toMatch(/io\.example\.custom@1\.0\.0\.CustomRequest/);
     });
+
+    it('normalizes Agreement.data/state and Template.sampleRequest identically for short and FQN typeName', async () => {
+        const modelManager = new ModelManager({ addMetamodel: true });
+        modelManager.addCTOModel(
+            [
+                'namespace org.accordproject.protocol@1.0.0',
+                'scalar JSON extends String',
+                'concept Agreement { o String uri o JSON data optional o JSON state optional }',
+                'concept Template { o String uri o JSON sampleRequest optional }',
+            ].join('\n'),
+            'protocol.cto',
+        );
+
+        const shortAgreement = await concertoValidation(
+            'Agreement',
+            { uri: 'apap://agreements/1', data: { price: 10 }, state: { count: 1 } },
+            modelManager,
+        );
+        const fqnAgreement = await concertoValidation(
+            'org.accordproject.protocol@1.0.0.Agreement',
+            { uri: 'apap://agreements/1', data: { price: 10 }, state: { count: 1 } },
+            modelManager,
+        );
+        expect(shortAgreement.success).toBe(true);
+        expect(fqnAgreement.success).toBe(true);
+        expect(fqnAgreement.data).toEqual(shortAgreement.data);
+
+        const shortTemplate = await concertoValidation(
+            'Template',
+            { uri: 'ap://tmpl@1.0.0#hash', sampleRequest: { hello: 'world' } },
+            modelManager,
+        );
+        const fqnTemplate = await concertoValidation(
+            'org.accordproject.protocol@1.0.0.Template',
+            { uri: 'ap://tmpl@1.0.0#hash', sampleRequest: { hello: 'world' } },
+            modelManager,
+        );
+        expect(shortTemplate.success).toBe(true);
+        expect(fqnTemplate.success).toBe(true);
+        expect(fqnTemplate.data).toEqual(shortTemplate.data);
+    });
 });
 
