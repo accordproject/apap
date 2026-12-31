@@ -356,10 +356,51 @@ export async function resolveAgreementId(
 // shared URI normalization and candidate helpers.
 
 // Same format Concerto requires for DateTime fields. It does not check `$timestamp` itself.
-const QUALIFIED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const QUALIFIED_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+const MIN_UTC_OFFSET_MINUTES = -12 * 60;
+const MAX_UTC_OFFSET_MINUTES = 14 * 60;
 
+/**
+ * Validates that a history-entry `$timestamp` is a real RFC 3339 date-time with
+ * a valid calendar date (no Date.parse rollover like 2026-02-31 or non-leap
+ * 2026-02-29), valid clock time, and timezone offset in `-12:00..+14:00`.
+ */
 function isQualifiedDateTime(value: unknown): boolean {
-    return typeof value === 'string' && QUALIFIED_DATE_TIME.test(value) && !Number.isNaN(Date.parse(value));
+    if (typeof value !== 'string') return false;
+    const match = QUALIFIED_DATE_TIME.exec(value);
+    if (!match) return false;
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6]);
+
+    if (hour > 23 || minute > 59 || second > 59) return false;
+
+    // Use setUTCFullYear so years 0000-0099 are not shifted to 1900-1999.
+    const calendarDate = new Date(0);
+    calendarDate.setUTCFullYear(year, month - 1, day);
+    if (
+        calendarDate.getUTCFullYear() !== year ||
+        calendarDate.getUTCMonth() !== month - 1 ||
+        calendarDate.getUTCDate() !== day
+    ) {
+        return false;
+    }
+
+    if (match[7]) {
+        const offsetHour = Number(match[8]);
+        const offsetMinute = Number(match[9]);
+        if (offsetMinute > 59) return false;
+        const signedOffset = (match[7] === '-' ? -1 : 1) * (offsetHour * 60 + offsetMinute);
+        if (signedOffset < MIN_UTC_OFFSET_MINUTES || signedOffset > MAX_UTC_OFFSET_MINUTES) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /**

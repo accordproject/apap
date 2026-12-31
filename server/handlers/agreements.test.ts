@@ -1755,7 +1755,17 @@ describe('POST / - Agreement Creation with External Template', () => {
             },
         );
 
-        it.each(['not-a-date', '2024-01-01', '2024-13-45T10:00:00Z', 5])(
+        it.each([
+            'not-a-date',
+            '2024-01-01',
+            '2024-13-45T10:00:00Z',
+            '2026-02-31T12:00:00Z',
+            '2026-02-29T00:00:00Z',
+            '2026-04-31T00:00:00Z',
+            '2026-01-01T12:00:00+23:59',
+            '2026-01-01T12:00:00+14:01',
+            5,
+        ])(
             'rejects the invalid history entry $timestamp %p on POST and PUT',
             async ($timestamp) => {
                 useRealConcertoValidation();
