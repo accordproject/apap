@@ -2126,7 +2126,7 @@ describe('MCP Handler', () => {
         });
 
         describe('identifier validation guards (tools and resources)', () => {
-            const invalidIds = ['abc', '1abc', 'true', '0', '-1', '2147483648', '99999999999'];
+            const invalidIds = ['abc', '1abc', 'true', '0', '-1', '2147483648', '99999999999', 'ap:x\u0000y'];
 
             it.each(invalidIds)('getTemplate tool rejects invalid identifier %j with INVALID_IDENTIFIER', async (templateId) => {
                 const result = await client.callTool({
