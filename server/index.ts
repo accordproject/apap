@@ -8,6 +8,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { createPostgresClient } from './db/postgresClient';
 import OAuthServer from 'express-oauth-server';
 import * as schema from './db/schema';
+import { createReadinessHandler } from './handlers/readiness';
 
 // Load environment variables from .env file
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
@@ -65,6 +66,12 @@ app.use((req, res, next) => {
 });
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.get(
+    '/ready',
+    createReadinessHandler(async () => {
+        await queryClient`SELECT 1`;
+    }),
+);
 
 app.use('/templates', templatesRouter);
 app.use('/agreements', agreementsRouter);
