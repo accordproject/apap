@@ -328,14 +328,15 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // server under a subpath. The leading `./` keeps a `:` in an agreement uri from
 // being read as a URL scheme.
 router.use((req, res, next) => {
-    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+$/.test(req.path)) {
-        const id = req.path.slice(1);
+    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+\/?$/.test(req.path)) {
+        // With a trailing slash, the relative URL already resolves under the agreement ID.
+        const base = req.path.endsWith('/') ? '.' : `.${req.path}`;
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `<./${id}/legal-context>; rel="legal-context"`,
-                    `<./${id}/terms>; rel="terms-of-service"`,
+                    `<${base}/legal-context>; rel="legal-context"`,
+                    `<${base}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);

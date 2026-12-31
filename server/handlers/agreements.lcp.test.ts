@@ -263,25 +263,38 @@ describe('GET /agreements/:id Link headers', () => {
         expect(head.text).toBeFalsy();
     });
 
-    it('does not set a Link header for HEAD on a 404', async () => {
+    it.each(['1', encodeURIComponent('apap://agreements/1')])(
+        'resolves GET and HEAD links under a proxy prefix with a trailing slash (%s)',
+        async (id) => {
+            const app = buildApp(crudMockDb([{ id: 1, uri: 'apap://agreements/1' }]));
+            const path = `/agreements/${id}/`;
+            const publicUrl = `https://apap.example/api/v1${path}`;
+
+            const get = await request(app).get(path).expect(200);
+            const head = await request(app).head(path).expect(200);
+
+            expect(get.headers.link).toBe(
+                '<./legal-context>; rel="legal-context", <./terms>; rel="terms-of-service"',
+            );
+            expect(head.headers.link).toBe(get.headers.link);
+            expect(head.text).toBeFalsy();
+            const targets = [...get.headers.link.matchAll(/<([^>]+)>/g)]
+                .map(([, target]) => new URL(target, publicUrl).href);
+            expect(targets).toEqual([`${publicUrl}legal-context`, `${publicUrl}terms`]);
+        },
+    );
+
+    it.each(['/agreements/999', '/agreements/999/'])('omits GET and HEAD links on a 404 (%s)', async (path) => {
         const app = buildApp(crudMockDb([]));
 
-        const res = await request(app).head('/agreements/999');
+        const get = await request(app).get(path).expect(404);
+        const head = await request(app).head(path).expect(404);
 
-        expect(res.status).toBe(404);
-        expect(res.headers['link']).toBeUndefined();
+        expect(get.headers.link).toBeUndefined();
+        expect(head.headers.link).toBeUndefined();
     });
 
-    it('does not set a Link header on a 404 (agreement not found)', async () => {
-        const app = buildApp(crudMockDb([]));
-
-        const res = await request(app).get('/agreements/999');
-
-        expect(res.status).toBe(404);
-        expect(res.headers['link']).toBeUndefined();
-    });
-
-    it('does not set a Link header on nested routes like /:id/terms', async () => {
+    it.each(['/agreements/1/terms', '/agreements/1/terms/'])('omits links on nested routes (%s)', async (path) => {
         mockedGetAgreementTerms.mockResolvedValue({
             body: 'x',
             atrHash: `0x${'b'.repeat(64)}`,
@@ -289,7 +302,7 @@ describe('GET /agreements/:id Link headers', () => {
         });
         const app = buildApp(crudMockDb([{ id: 1 }]));
 
-        const res = await request(app).get('/agreements/1/terms');
+        const res = await request(app).get(path).expect(200);
 
         expect(res.headers['link']).toBeUndefined();
     });
