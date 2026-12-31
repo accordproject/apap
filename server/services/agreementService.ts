@@ -403,6 +403,11 @@ function isQualifiedDateTime(value: unknown): boolean {
     return true;
 }
 
+function invalidQualifiedDateTimeResult(field: string, value: unknown): ValidationResult {
+    const message = `Expected ${field} to be a valid date-time with a time zone (real calendar date, offset -12:00 to +14:00) but found ${JSON.stringify(value)}`;
+    return { success: false, error: { errors: [{ message }] } };
+}
+
 /**
  * Validates an Agreement create/update body.
  * Intentionally mutates the caller's body: POST inserts that object and relies on
@@ -417,8 +422,24 @@ function isQualifiedDateTime(value: unknown): boolean {
  * already normalized; `data` / `state` stringified in place by concertoValidation).
  */
 export async function validateAgreementBody(body: any): Promise<ValidationResult> {
-    if (body && typeof body === 'object' && !Array.isArray(body) && typeof body.template === 'string') {
-        body.template = normalizeAgreementTemplateReference(body.template);
+    if (body && typeof body === 'object' && !Array.isArray(body)) {
+        if (typeof body.template === 'string') {
+            body.template = normalizeAgreementTemplateReference(body.template);
+        }
+        // Check signatures[].signedAt before Concerto runs because Concerto's DateTime
+        // deserializer silently rolls overflowed calendar dates forward in result.data.
+        if (Array.isArray(body.signatures)) {
+            for (const [index, signature] of body.signatures.entries()) {
+                if (
+                    signature &&
+                    typeof signature === 'object' &&
+                    typeof signature.signedAt === 'string' &&
+                    !isQualifiedDateTime(signature.signedAt)
+                ) {
+                    return invalidQualifiedDateTimeResult(`signatures[${index}].signedAt`, signature.signedAt);
+                }
+            }
+        }
     }
     const result = await concertoValidation('Agreement', body);
     // Concerto stamps transactions with the current time and ignores the `$timestamp` sent.
@@ -430,8 +451,7 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
         } else if ($timestamp === null || isQualifiedDateTime($timestamp)) {
             entry.$timestamp = $timestamp;
         } else {
-            const message = `Expected historyEntries[${index}].$timestamp to be a date-time with a time zone but found ${JSON.stringify($timestamp)}`;
-            return { success: false, error: { errors: [{ message }] } };
+            return invalidQualifiedDateTimeResult(`historyEntries[${index}].$timestamp`, $timestamp);
         }
     }
     return result;

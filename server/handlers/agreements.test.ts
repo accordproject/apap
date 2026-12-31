@@ -1782,6 +1782,39 @@ describe('POST / - Agreement Creation with External Template', () => {
 
                 expect([post.status, put.status]).toEqual([400, 400]);
                 expect(JSON.stringify(put.body)).toContain('historyEntries[0].$timestamp');
+                expect(JSON.stringify(put.body)).toContain('real calendar date, offset -12:00 to +14:00');
+                expect(mockDb.values).not.toHaveBeenCalled();
+                expect(putDb.set).not.toHaveBeenCalled();
+            },
+        );
+
+        it.each([
+            '2026-02-31T12:00:00Z',
+            '2026-02-29T00:00:00Z',
+            '2026-01-01T12:00:00+14:01',
+        ])(
+            'rejects the invalid signature signedAt %p on POST and PUT',
+            async (signedAt) => {
+                useRealConcertoValidation();
+                const sent = {
+                    uri: 'apap://agreement-1',
+                    template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
+                    agreementStatus: 'DRAFT',
+                    data: { price: 10 },
+                    signatures: [{
+                        signatory: { name: 'Alice', signatory: true },
+                        signedAt,
+                        metadata: { values: [] as any[] },
+                        signatureImage: [] as any[],
+                    }],
+                };
+
+                const post = await request(app).post('/agreements/').send(sent);
+                const put = await request(putApp).put('/agreements/5').send(sent);
+
+                expect([post.status, put.status]).toEqual([400, 400]);
+                expect(JSON.stringify(post.body)).toContain('signatures[0].signedAt');
+                expect(JSON.stringify(put.body)).toContain('real calendar date, offset -12:00 to +14:00');
                 expect(mockDb.values).not.toHaveBeenCalled();
                 expect(putDb.set).not.toHaveBeenCalled();
             },
