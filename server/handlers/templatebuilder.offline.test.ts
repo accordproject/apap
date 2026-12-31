@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import AdmZip from 'adm-zip';
 import { Template } from '@accordproject/cicero-core';
 import { extractTemplateForDatabase, templateFromDatabase } from './templatebuilder';
 
@@ -57,5 +58,35 @@ describe('templateFromDatabase and the models a template imports', () => {
         expect(model.contents).not.toContain('@template');
 
         await expect(templateFromDatabase(row)).rejects.toThrow();
+    });
+
+    it('preserves exact .wasm binary bytes through extractTemplateForDatabase and templateFromDatabase', async () => {
+        const wasmBytes = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0xff, 0xfe]);
+        const zip = new AdmZip();
+        zip.addLocalFolder(ARCHIVE);
+        zip.addFile('logic/logic.wasm', wasmBytes);
+        const archiveBuffer = zip.toBuffer();
+
+        const loaded = await Template.fromArchive(archiveBuffer, { offline: true });
+        const extracted = extractTemplateForDatabase(
+            loaded as any,
+            'ap://latedeliveryandpenalty@0.1.0#wasm',
+            'wasm-hash',
+            archiveBuffer,
+        );
+
+        const wasmEntry = extracted.logic.codes.find((c) => c.id === 'logic/logic.wasm');
+        expect(wasmEntry).toEqual({
+            id: 'logic/logic.wasm',
+            type: 'WASM_BYTES',
+            encoding: 'BASE64',
+            value: wasmBytes.toString('base64'),
+        });
+        expect(wasmEntry!.value).not.toContain('\u0000');
+
+        expect(Buffer.from(wasmEntry!.value, 'base64')).toEqual(wasmBytes);
+
+        const rebuilt = await templateFromDatabase(extracted);
+        expect(rebuilt.getScriptManager().getScript('logic/logic.wasm')).toBeDefined();
     });
 });
