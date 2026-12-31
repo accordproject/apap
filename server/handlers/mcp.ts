@@ -1,9 +1,9 @@
-import { localHttpOrigin } from '../config';
 import express, { Request, Response } from 'express';
 import {
     McpServer,
     ResourceTemplate,
     isInitializeRequest,
+    isJSONRPCRequest,
     ProtocolError,
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -41,12 +41,6 @@ import {
 import type { PolicyContext } from '../services/policy';
 import { authorize, createLegacyPolicyContext } from '../services/policy';
 import { agreementToConcerto, templateToConcerto } from './concertoSerialization';
-
-const HOST = process.env.HOST || 'localhost';
-const API_BASE_URL = process.env.API_BASE_URL || localHttpOrigin(HOST, process.env.PORT);
-
-// Get API authorization header from environment variable (optional)
-const API_AUTH_HEADER = process.env.APAP_API_AUTH_HEADER;
 
 // Forward-looking cache hints for MCP `ReadResourceResult.contents[]`, mirroring
 // the shape proposed in SEP-2549 ("CacheableResult") in the MCP 2026-07-28 RC:
@@ -95,29 +89,6 @@ export const SERVER_INSTRUCTIONS = [
 // filesystem access is needed at runtime and no build-time file copy is
 // required to serve the `apap://schema/protocol.cto` resource.
 export const PROTOCOL_CTO = Buffer.from(MODEL, 'base64').toString('utf-8');
-
-/**
- * @param url The APAP REST endpoint to call.
- * @param options Optional fetch options such as method, headers, and request body.
- * @return The fetch response returned by the local APAP REST API.
- * @details Builds a JSON-based request to the local REST API and attaches the
- * optional static authorization header from `APAP_API_AUTH_HEADER` when it is configured.
- */
-async function makeApiRequest(url: string, options: RequestInit = {}) {
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...(options.headers as Record<string, string> || {}),
-    };
-
-    if (API_AUTH_HEADER) {
-        headers['Authorization'] = API_AUTH_HEADER;
-    }
-
-    return fetch(url, {
-        ...options,
-        headers,
-    });
-}
 
 // Parses `{ limit, offset }` from RFC 6570 form-style template variables into
 // safe integers for the paged resource callbacks (#217). Non-numeric, partial,
@@ -724,30 +695,46 @@ export const MAX_MCP_SESSIONS = parseEnvMs(process.env.MCP_MAX_SESSIONS, DEFAULT
 export let sessionCleanupInterval: NodeJS.Timeout | undefined;
 
 /**
+ * Closes and removes a single MCP session, logging its idle duration.
+ */
+function evictSession(sessionId: string, idleMs: number): void {
+    console.log({
+        type: 'session_cleanup',
+        sessionId,
+        idleMs,
+        reason: 'idle_timeout'
+    });
+    const transport = transports[sessionId];
+    if (transport) {
+        try {
+            transport.close?.();
+        } catch (err) {
+            console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
+        }
+    }
+    delete transports[sessionId];
+    delete sessionLastActivity[sessionId];
+}
+
+/**
+ * Evicts an MCP session if its idle time exceeds `SESSION_TIMEOUT_MS`.
+ * Returns `true` when the session was evicted.
+ */
+function evictIfExpired(sessionId: string, now: number): boolean {
+    const lastActivity = sessionLastActivity[sessionId];
+    if (lastActivity !== undefined && now - lastActivity > SESSION_TIMEOUT_MS) {
+        evictSession(sessionId, now - lastActivity);
+        return true;
+    }
+    return false;
+}
+
+/**
  * Evicts idle MCP sessions whose last activity exceeded `SESSION_TIMEOUT_MS`.
  */
 export function evictExpiredSessions(now: number = Date.now()): void {
     for (const sessionId of Object.keys(transports)) {
-        const lastActivity = sessionLastActivity[sessionId];
-        if (lastActivity &&
-            now - lastActivity > SESSION_TIMEOUT_MS) {
-            console.log({
-                type: 'session_cleanup',
-                sessionId,
-                idleMs: now - lastActivity,
-                reason: 'idle_timeout'
-            });
-            const transport = transports[sessionId];
-            if (transport) {
-                try {
-                    transport.close?.();
-                } catch (err) {
-                    console.error({ type: 'transport_close_error', sessionId, error: err instanceof Error ? err.message : String(err) });
-                }
-            }
-            delete transports[sessionId];
-            delete sessionLastActivity[sessionId];
-        }
+        evictIfExpired(sessionId, now);
     }
 }
 
@@ -909,11 +896,12 @@ router.all('/mcp', async (req: Request, res: Response) => {
         let transport: NodeStreamableHTTPServerTransport;
 
         if (sessionId) {
-            if (transports[sessionId]) {
+            const now = Date.now();
+            if (transports[sessionId] && !evictIfExpired(sessionId, now)) {
                 // Reuse existing transport (map is now single-type: only Streamable HTTP).
                 transport = transports[sessionId];
                 // Update last activity on every request
-                sessionLastActivity[sessionId] = Date.now();
+                sessionLastActivity[sessionId] = now;
             } else {
                 console.log({ type: 'unknown_mcp_session', sessionId });
                 // Session expired or unknown - Streamable HTTP spec requires 404 Not Found so client re-initializes
@@ -927,7 +915,7 @@ router.all('/mcp', async (req: Request, res: Response) => {
                 });
                 return;
             }
-        } else if (!sessionId && req.method === 'POST' && isInitializeRequest(req.body)) {
+        } else if (!sessionId && req.method === 'POST' && isJSONRPCRequest(req.body) && isInitializeRequest(req.body)) {
             evictExpiredSessions();
             const maxSessions = parseEnvMs(process.env.MCP_MAX_SESSIONS, MAX_MCP_SESSIONS);
             const activeAndPendingSessions = Object.keys(transports).length + pendingSessionInitializations;
