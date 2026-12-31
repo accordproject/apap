@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { templateFromDatabase } from '../handlers/templatebuilder';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
@@ -38,13 +39,16 @@ import { createPolicyContext, registerAuthorizationPolicy } from './policy';
 // fixture, optionally overriding the `package.json.accordproject.cicero`
 // compatibility range so version-mismatch behavior can be exercised without
 // needing a second fixture archive.
-function buildArchive(opts: { cicero?: string } = {}): Buffer {
+function buildArchive(opts: { cicero?: string; packageJsonLogo?: unknown } = {}): Buffer {
     const templatePath = path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript');
     const zip = new AdmZip();
 
     const packageJson = JSON.parse(fs.readFileSync(path.join(templatePath, 'package.json'), 'utf8'));
     if (opts.cicero !== undefined) {
         packageJson.accordproject.cicero = opts.cicero;
+    }
+    if (opts.packageJsonLogo !== undefined) {
+        packageJson.logo = opts.packageJsonLogo;
     }
     zip.addFile('package.json', Buffer.from(JSON.stringify(packageJson), 'utf8'));
 
@@ -393,6 +397,39 @@ describe('templateService', () => {
     });
 
     describe('createTemplateFromArchive', () => {
+        it.each([
+            [{ cicero: '^2.0.0' }, { runtime: 'typescript', template: 'contract', cicero: '^2.0.0' }],
+            [{ cicero: '^2.0.0', template: 'clause' }, { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' }],
+        ])('uploads and rebuilds archives with package metadata %j', async (accordproject, expected) => {
+            const archive = new AdmZip(buildArchive());
+            const packageJson = JSON.parse(archive.readAsText('package.json'));
+            archive.updateFile('package.json', Buffer.from(JSON.stringify({ ...packageJson, accordproject })));
+
+            let storedRow: any;
+            db.values = jest.fn((values: object) => {
+                storedRow = { id: 99, ...values };
+                return db;
+            });
+            db.returning = jest.fn(async () => [storedRow]);
+
+            const app = express();
+            app.use((_req, res, next) => {
+                res.locals.db = db;
+                next();
+            });
+            app.use('/templates', templatesRouter);
+            app.use(globalErrorHandler);
+
+            const response = await request(app).post('/templates/archive')
+                .set('Content-Type', 'application/octet-stream').send(archive.toBuffer());
+
+            expect(response.status).toBe(201);
+            expect(response.body.metadata).toMatchObject(expected);
+            expect(storedRow.metadata).toMatchObject(expected);
+            const rebuilt = await templateFromDatabase(storedRow);
+            expect(rebuilt.getMetadata().getPackageJson().accordproject).toMatchObject(expected);
+        }, 45_000);
+
         it('parses a valid archive whose declared Cicero range is satisfied and inserts it', async () => {
             db._setReturn([]); // no existing row with this hash
             // `.returning()` normally echoes the DB's inserted row; here it echoes
@@ -497,6 +534,21 @@ describe('templateService', () => {
             expect(db.insert).toHaveBeenCalledTimes(1);
         }, 45_000);
 
+        it('normalizes a package.json logo data URI so the stored row passes Concerto validation', async () => {
+            db._setReturn([]);
+            let insertedValues: any;
+            db.values = jest.fn((v: any) => { insertedValues = v; return db; });
+            db.returning = jest.fn(() => Promise.resolve([{ id: 99, ...insertedValues }]));
+            const logoBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+            const archive = buildArchive({ packageJsonLogo: `data:image/png;base64,${logoBase64}` });
+
+            await createTemplateFromArchive(context(db), archive);
+
+            expect(insertedValues.logo).toEqual({ base64: logoBase64, mimeType: 'image/png' });
+            const { hash: _hash, ...storedContent } = insertedValues;
+            await expect(assertTemplateRowIsValid(storedContent)).resolves.toBeUndefined();
+        }, 30_000);
+
         it('returns the existing row without inserting when the hash already exists', async () => {
             const archive = buildArchive();
             const existingRow = toTemplateRow(lateDeliveryTemplate, 42);
@@ -543,6 +595,18 @@ describe('templateService', () => {
 
         it('throws InvalidPayloadError when actual decompressed bytes exceed the ceiling despite small header.size', async () => {
             const archive = buildSpoofedZipBomb();
+
+            await expect(
+                createTemplateFromArchive(context(db), archive),
+            ).rejects.toThrow(InvalidPayloadError);
+
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it('throws InvalidPayloadError when a ZIP entry has a valid central directory but corrupted local file header', async () => {
+            const archive = Buffer.from(buildArchive());
+            archive[0] = 0x00;
+            archive[1] = 0x00;
 
             await expect(
                 createTemplateFromArchive(context(db), archive),

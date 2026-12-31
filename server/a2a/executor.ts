@@ -260,7 +260,7 @@ export class ApapAgentExecutor implements AgentExecutor {
                     name: result.skillId,
                     description: `Result of APAP A2A skill ${result.skillId}.`,
                     parts: [dataPart(result.result)],
-                    metadata: { skillId: result.skillId },
+                    metadata: { skillId: result.skillId, ...result.pagination },
                     extensions: [],
                 },
                 append: false,

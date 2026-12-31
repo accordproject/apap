@@ -62,10 +62,13 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.displayName).toBe('Full Feature Template');
         expect(result.keywords).toEqual(['test', 'complete', 'logo-included']);
         
-        expect(result.logo).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+        expect(result.logo).toEqual({
+            base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            mimeType: 'image/png',
+        });
         
         expect(result.sampleRequest).toEqual({ $class: 'org.test.Request', value: 100 });
-        expect(result.metadata).toEqual({ runtime: 'typescript', cicero: '^0.25.0' });
+        expect(result.metadata).toEqual({ runtime: 'typescript', template: 'contract', cicero: '^0.25.0' });
         
         expect(result.text.templateText).toBe('The agreed amount is {{amount}}.');
         
@@ -111,7 +114,11 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             getScriptManager: () => ({
                 getScripts: () => [
                     { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
+                    { getIdentifier: () => 'logic/helper.mjs', contents: 'export const x = 1;' },
+                    { getIdentifier: () => 'logic/common.cjs', contents: 'module.exports = 1;' },
                     { getIdentifier: () => 'logic/main.wasm', contents: 'AGFzbQ==' },
+                    { getIdentifier: () => 'logic/README.md', contents: '# Not executable' },
+                    { getIdentifier: () => 'logic/notes.txt', contents: 'plain text' },
                 ]
             }),
             getStateTypes: () => [] as string[]
@@ -119,15 +126,18 @@ describe('Template Builder - extractTemplateForDatabase', () => {
 
         const result = extractTemplateForDatabase(mockTemplateInstance as any, 'ap://x@1.0.0#abc', 'abc');
 
+        expect(result.logo).toBeNull();
         expect(result.sampleRequest).toBeNull();
         expect(result.logic).not.toHaveProperty('stateType');
         expect(result.logic.codes).toEqual([
             expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/helper.mjs', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/common.cjs', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
             expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
         ]);
     });
 
-    it.each([false, 0])('preserves package sampleRequest %p when an archive has no request.json', async (sampleRequest) => {
+    it.each([false, 0, ''])('preserves package sampleRequest %p when an archive has no request.json', async (sampleRequest) => {
         const zip = new AdmZip();
         zip.addFile('package.json', Buffer.from(JSON.stringify({
             name: 'sample-request-test',
@@ -163,6 +173,43 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.logic).toEqual({ codes: [] });
         expect(result.templateModel.typeName).toBe('org.test.textonly@1.0.0.TemplateModel');
         expect(result.text.templateText).toBe('Hello {{name}}.');
+    });
+
+    it('extracts the archive logo bytes as a Blob when package.json has no logo', () => {
+        const logoBytes = Buffer.from('archive-logo-png-bytes');
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ accordproject: {} }),
+                getRequest: () => null,
+                getLogo: () => logoBytes,
+            }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [],
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://logo@1.0.0', 'hash').logo).toEqual({
+            base64: logoBytes.toString('base64'),
+            mimeType: 'image/png',
+        });
+    });
+
+    it('drops an unrecognized package.json logo string instead of storing invalid data', () => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ logo: 'logo.png', accordproject: {} }),
+                getRequest: () => null,
+            }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [],
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://logo@1.0.0', 'hash').logo).toBeNull();
     });
 });
 
