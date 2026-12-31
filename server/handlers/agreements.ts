@@ -312,7 +312,7 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // Public LCP sub-routes need CORS even on errors. Register this before
 // crudRouter so it runs before crudRouter's :id validation middleware.
 router.use((req, res, next) => {
-    if (req.method === 'GET' && /^\/[^/]+\/(?:terms|legal-context)$/.test(req.path)) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+\/(?:terms|legal-context)$/.test(req.path)) {
         res.setHeader('Access-Control-Allow-Origin', '*');
     }
     next();

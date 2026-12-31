@@ -90,6 +90,20 @@ describe('GET /agreements/:id/terms', () => {
         expect(res.body.error.code).toBe('AGREEMENT_NOT_FOUND');
         expect(res.headers['access-control-allow-origin']).toBe('*');
     });
+
+    it('sets the CORS header on HEAD requests too', async () => {
+        mockedGetAgreementTerms.mockResolvedValue({
+            body: '# Terms',
+            atrHash: `0x${'a'.repeat(64)}`,
+            contentType: 'text/markdown; charset=utf-8',
+        });
+        const app = buildApp({});
+
+        const res = await request(app).head('/agreements/1/terms');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['access-control-allow-origin']).toBe('*');
+    });
 });
 
 describe('Agreement routes reject identifiers the RI cannot route by (#309)', () => {
