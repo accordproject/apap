@@ -168,6 +168,11 @@ REST JSON request bodies are limited to 10 MB, matching the raw `.cta` upload
 limit on `POST /templates/archive`; larger requests receive HTTP `413`. The
 A2A endpoint has its own 1 MB limit (see [A2A configuration](docs/a2a.md)).
 
+Resource URIs for agreements, templates, and shared models must include a URI
+scheme (for example, `apap://agreement-1`). POST and PUT reject relative or
+numeric resource URIs with HTTP `400`. Numeric database IDs remain valid for
+resource lookup.
+
 ## Getting Capabilities of the Server
 
 Callers should call the `/capabilities` route to get the capabilities of an APAP server (including the RI):

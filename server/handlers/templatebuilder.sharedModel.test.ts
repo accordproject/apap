@@ -289,7 +289,7 @@ describe('HTTP routes with SharedModel-linked templates', () => {
         expect(putMissingSm.body.error.code).toBe('SHARED_MODEL_NOT_FOUND');
 
         const agRes = await request(app).post('/agreements').send({
-            uri: 'ag-shared-1',
+            uri: 'apap://ag-shared-1',
             template: 'ap://late-delivery-shared@1.0.0',
             agreementStatus: 'DRAFT',
             data: agreementData,
