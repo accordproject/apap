@@ -105,11 +105,15 @@ describePostgres('trigger execution receipts in PostgreSQL', () => {
         return uri;
     }
 
-    async function addAgreement(template = statefulUri, state: unknown = null) {
+    async function addAgreement(
+        template = statefulUri,
+        state: unknown = null,
+        agreementStatus: typeof Agreement.$inferInsert['agreementStatus'] = 'DRAFT',
+    ) {
         const [agreement] = await db.insert(Agreement).values({
             uri: 'resource://receipt-agreement-' + randomBytes(12).toString('hex'),
             template,
-            agreementStatus: 'DRAFT',
+            agreementStatus,
             data: { $class: namespace + '.TemplateModel', clauseId: 'counter', name: 'Test' },
             state,
         }).returning({ id: Agreement.id });
@@ -123,6 +127,8 @@ describePostgres('trigger execution receipts in PostgreSQL', () => {
     }
 
     const receiptsFor = (id: number) => db.select().from(Receipt).where(eq(Receipt.agreementId, id));
+    const supersede = (id: number) => replica.update(Agreement).set({ agreementStatus: 'SUPERSEDED' })
+        .where(eq(Agreement.id, id));
 
     beforeAll(async () => {
         const url = new URL(databaseUrl!);
@@ -166,6 +172,85 @@ describePostgres('trigger execution receipts in PostgreSQL', () => {
         expect(retry).toEqual(first);
         expect(await stateOf(id)).toMatchObject({ count: 1 });
         expect(await receiptsFor(id)).toEqual([expect.objectContaining({ result: first })]);
+    });
+
+    it.each(['keyed', 'unkeyed'])('rejects fresh %s execution on a superseded agreement', async (mode) => {
+        const id = await addAgreement(statefulUri, null, 'SUPERSEDED');
+        const options = mode === 'keyed' ? { operationKey: 'superseded-miss' } : {};
+        await expect(triggerAgreement(context(), id, request, options)).rejects.toMatchObject({
+            code: 'AGREEMENT_NOT_TRIGGERABLE', statusCode: 409,
+        });
+        expect(await stateOf(id)).toBeNull();
+        expect(await receiptsFor(id)).toHaveLength(0);
+    });
+
+    it.each(['keyed', 'unkeyed'])('rechecks %s execution if the agreement is superseded during preparation', async (mode) => {
+        const id = await addAgreement(statefulUri, null, 'COMPLETED');
+        const options = mode === 'keyed' ? { operationKey: 'superseded-race' } : {};
+        const load = templateBuilder.templateFromDatabase;
+        const loading = jest.spyOn(templateBuilder, 'templateFromDatabase').mockImplementationOnce(async (...args) => {
+            await supersede(id);
+            return load(...args);
+        });
+        try {
+            await expect(triggerAgreement(context(), id, request, options)).rejects.toMatchObject({
+                code: 'AGREEMENT_NOT_TRIGGERABLE', statusCode: 409,
+            });
+            expect(loading).toHaveBeenCalledTimes(1);
+            expect(await stateOf(id)).toBeNull();
+            expect(await receiptsFor(id)).toHaveLength(0);
+        } finally {
+            loading.mockRestore();
+        }
+    });
+
+    it('allows authorized replay after supersession while the receipt is live', async () => {
+        const id = await addAgreement(statefulUri, null, 'COMPLETED');
+        const key = { operationKey: 'superseded-hit' };
+        const first = await triggerAgreement(context(), id, request, key);
+        const [receipt] = await receiptsFor(id);
+        await supersede(id);
+
+        const loading = jest.spyOn(templateBuilder, 'templateFromDatabase');
+        try {
+            await expect(triggerAgreement(context(db, 'alice', 'example', []), id, request, key))
+                .rejects.toMatchObject({ code: 'INSUFFICIENT_SCOPE' });
+            await expect(triggerAgreement(context(), id, request, key)).resolves.toEqual(first);
+            await expect(triggerAgreement(context(), id, { ...request, delta: 5 }, key))
+                .rejects.toMatchObject({ code: 'TRIGGER_OPERATION_CONFLICT' });
+            expect(await receiptsFor(id)).toEqual([receipt]);
+
+            await db.update(Receipt).set({ expiresAt: sql`statement_timestamp() - interval '1 second'` })
+                .where(eq(Receipt.agreementId, id));
+            await expect(triggerAgreement(context(), id, request, key))
+                .rejects.toMatchObject({ code: 'AGREEMENT_NOT_TRIGGERABLE' });
+            expect(loading).not.toHaveBeenCalled();
+            expect(await stateOf(id)).toMatchObject({ count: 1 });
+            expect(await receiptsFor(id)).toHaveLength(1);
+        } finally {
+            loading.mockRestore();
+        }
+    });
+
+    it('recovers at the locked recheck when another caller commits before supersession', async () => {
+        const id = await addAgreement(statefulUri, null, 'COMPLETED');
+        const key = { operationKey: 'superseded-concurrent-hit' };
+        let committed: unknown;
+        const load = templateBuilder.templateFromDatabase;
+        const loading = jest.spyOn(templateBuilder, 'templateFromDatabase').mockImplementationOnce(async (...args) => {
+            committed = await triggerAgreement(context(replica), id, request, key);
+            await supersede(id);
+            return load(...args);
+        });
+        try {
+            const replay = await triggerAgreement(context(), id, request, key);
+            expect(committed).toMatchObject({ state: { count: 1 } });
+            expect(replay).toEqual(committed);
+            expect(await stateOf(id)).toMatchObject({ count: 1 });
+            expect(await receiptsFor(id)).toHaveLength(1);
+        } finally {
+            loading.mockRestore();
+        }
     });
 
     it('loads outside the agreement lock and prepares again when the agreement is rebound', async () => {
