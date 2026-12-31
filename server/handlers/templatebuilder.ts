@@ -1,6 +1,7 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
 import { CommonMarkTransformer } from '@accordproject/markdown-common';
 import AdmZip from "adm-zip";
+import crypto from 'crypto';
 import path from 'path';
 import type { DbExecutor } from '../db/client';
 import { SharedModel, Template } from '../db/schema';
@@ -351,9 +352,67 @@ function extractTemplateLogo(
     return null;
 }
 
+function normalizeArchivePath(entryPath: string): string {
+    return entryPath.replace(/^(?:\.\/|\/)+/, '');
+}
+
+function readWasmEntryBytes(id: string, archiveZip: AdmZip): Buffer {
+    const normalized = normalizeArchivePath(id);
+    const targets = new Set(
+        normalized.startsWith('logic/') ? [normalized] : [normalized, `logic/${normalized}`],
+    );
+    const entry = archiveZip
+        .getEntries()
+        .find((candidate) => !candidate.isDirectory && targets.has(normalizeArchivePath(candidate.entryName)));
+
+    if (!entry) {
+        throw new InvalidPayloadError(`Missing WASM logic entry in archive: ${id}`, { id });
+    }
+
+    try {
+        return entry.getData();
+    } catch (err) {
+        throw new InvalidPayloadError(`Failed to read WASM logic entry ${id}`, {
+            id,
+            cause: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
+
+/**
+ * Computes the content hash for a template archive. For templates without WASM
+ * scripts this matches `apTemplate.getHash()` directly; for templates with
+ * `.wasm` logic scripts, mixes in the raw `.wasm` bytes from `archiveBuffer`
+ * because `cicero-core` decodes `logic/*` as UTF-8 and collapses distinct
+ * non-UTF-8 bytes into U+FFFD.
+ */
+export function computeTemplateArchiveHash(
+    apTemplate: { getHash(): string; getScriptManager(): { getScripts(): ApScript[] } },
+    archiveBuffer?: Buffer,
+): string {
+    const baseHash = apTemplate.getHash();
+    if (!archiveBuffer) return baseHash;
+
+    const wasmIds = apTemplate
+        .getScriptManager()
+        .getScripts()
+        .map((s) => s.getIdentifier())
+        .filter((id) => codeTypeForScript(id) === 'WASM_BYTES')
+        .sort();
+
+    if (wasmIds.length === 0) return baseHash;
+
+    const archiveZip = new AdmZip(archiveBuffer);
+    const hasher = crypto.createHash('sha256').update(baseHash);
+    for (const id of wasmIds) {
+        hasher.update('\0').update(normalizeArchivePath(id)).update('\0').update(readWasmEntryBytes(id, archiveZip));
+    }
+    return hasher.digest('hex');
+}
+
 /**
  * Base64-encodes a WASM logic script for storage in `Template.logic.codes`.
- * Prefers raw bytes from `archiveZip` when available because `cicero-core`
+ * Reads raw bytes from `archiveZip` when available because `cicero-core`
  * decodes `logic/*` scripts as UTF-8 strings, replacing non-UTF-8 bytes.
  */
 function encodeWasmScriptValue(
@@ -362,16 +421,7 @@ function encodeWasmScriptValue(
     archiveZip: AdmZip | null,
 ): string {
     if (archiveZip) {
-        const normalized = id.replace(/^\/+/, '');
-        const candidates = normalized.startsWith('logic/')
-            ? [id, normalized]
-            : [id, normalized, `logic/${normalized}`];
-        for (const candidate of candidates) {
-            const entry = archiveZip.getEntry(candidate);
-            if (entry) {
-                return entry.getData().toString('base64');
-            }
-        }
+        return readWasmEntryBytes(id, archiveZip).toString('base64');
     }
     return Buffer.from(fallbackContents || '', 'utf8').toString('base64');
 }
