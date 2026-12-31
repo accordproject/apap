@@ -16,6 +16,7 @@ import {
 import {
     AgreementConversionError,
     AgreementNotFoundError,
+    AgreementNotTriggerableError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementStatusTransitionError,
@@ -100,6 +101,19 @@ describe('normalizeAgreementTemplateReference', () => {
         expect(templateUriFromReference(stored)).toBe(bare);
     });
 
+    it('wraps uppercase and mixed-case scheme URIs exactly like lowercase ones (RFC 3986 §3.1)', () => {
+        const uppercase = 'HTTPS://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta';
+        const stored = normalizeAgreementTemplateReference(uppercase);
+        expect(stored).toBe(prefix + encodeURIComponent(uppercase));
+        expect(templateUriFromReference(stored)).toBe(uppercase);
+
+        const mixed = 'HtTpS://example.com/a.cta';
+        expect(normalizeAgreementTemplateReference(mixed)).toBe(prefix + encodeURIComponent(mixed));
+
+        const ap = 'AP://latedeliveryandpenalty@1.0.0#abc123';
+        expect(normalizeAgreementTemplateReference(ap)).toBe(prefix + encodeURIComponent(ap));
+    });
+
     it('leaves a resource relationship unchanged, encoded or not', () => {
         const unencoded = prefix + 'ap://latedeliveryandpenalty@1.0.0#abc123';
         const encoded = prefix + encodeURIComponent('https://example.com/a.cta');
@@ -107,9 +121,12 @@ describe('normalizeAgreementTemplateReference', () => {
         expect(normalizeAgreementTemplateReference(encoded)).toBe(encoded);
     });
 
-    it('does not wrap an unrelated scheme', () => {
+    it('does not wrap an unrelated scheme, in any case spelling', () => {
         const ftp = 'ftp://example.com/archive.cta';
         expect(normalizeAgreementTemplateReference(ftp)).toBe(ftp);
+
+        const ftpUpper = 'FTP://example.com/archive.cta';
+        expect(normalizeAgreementTemplateReference(ftpUpper)).toBe(ftpUpper);
     });
 });
 
@@ -1344,6 +1361,84 @@ describe('agreementService', () => {
                 message: expect.stringContaining(expectedReason),
             });
             expect(processor.init).not.toHaveBeenCalled();
+            expect(processor.trigger).not.toHaveBeenCalled();
+            expect(txDb.update).not.toHaveBeenCalled();
+        });
+
+        it('rejects triggering a SUPERSEDED agreement with AgreementNotTriggerableError before opening a transaction', async () => {
+            const agreement = agreementRow(1, {
+                template: templateRow.uri,
+                templateHash: null,
+                agreementStatus: 'SUPERSEDED',
+            });
+            const processor = {
+                init: jest.fn<any>(),
+                trigger: jest.fn<any>(),
+            };
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                getRequestTypes: () => ['org.example.Req'],
+                getModelManager: () => ({}),
+                isStateful: () => false,
+            });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
+
+            const txDb = buildTriggerTxDb(agreement, agreement);
+            let caught: unknown;
+            try {
+                await triggerAgreement(context(txDb), 1, requestBody);
+            } catch (err) {
+                caught = err;
+            }
+
+            expect(caught).toBeInstanceOf(AgreementNotTriggerableError);
+            expect(caught).toMatchObject({
+                statusCode: 409,
+                code: 'AGREEMENT_NOT_TRIGGERABLE',
+                details: { agreementId: 1, status: 'SUPERSEDED' },
+            });
+            expect(txDb.transaction).not.toHaveBeenCalled();
+            expect(processor.trigger).not.toHaveBeenCalled();
+            expect(txDb.update).not.toHaveBeenCalled();
+        });
+
+        it('rejects when an agreement transitions to SUPERSEDED concurrently before the FOR UPDATE lock is acquired', async () => {
+            const initialAgreement = agreementRow(1, {
+                template: templateRow.uri,
+                templateHash: null,
+                agreementStatus: 'COMPLETED',
+            });
+            const lockedSuperseded = agreementRow(1, {
+                template: templateRow.uri,
+                templateHash: null,
+                agreementStatus: 'SUPERSEDED',
+            });
+            const processor = {
+                init: jest.fn<any>(),
+                trigger: jest.fn<any>(),
+            };
+            (templateFromDatabase as jest.Mock<any>).mockResolvedValue({
+                getRequestTypes: () => ['org.example.Req'],
+                getModelManager: () => ({}),
+                isStateful: () => false,
+            });
+            (TemplateArchiveProcessor as jest.Mock<any>).mockImplementation(() => processor);
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValue({ success: true, error: null } as any);
+
+            const txDb = buildTriggerTxDb(initialAgreement, lockedSuperseded);
+            let caught: unknown;
+            try {
+                await triggerAgreement(context(txDb), 1, requestBody);
+            } catch (err) {
+                caught = err;
+            }
+
+            expect(caught).toBeInstanceOf(AgreementNotTriggerableError);
+            expect(caught).toMatchObject({
+                statusCode: 409,
+                code: 'AGREEMENT_NOT_TRIGGERABLE',
+                details: { agreementId: 1, status: 'SUPERSEDED' },
+            });
             expect(processor.trigger).not.toHaveBeenCalled();
             expect(txDb.update).not.toHaveBeenCalled();
         });

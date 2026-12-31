@@ -26,7 +26,7 @@ import {
     templateUriFromReference,
     validateAgreementBody,
 } from '../services/agreementService';
-import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
+import { matchAnyUri, templateUriCandidates, uriStartsWithScheme } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
 import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -68,7 +68,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
         if (templateUri) {
             const matchingRetriever = availableRetrievers.find(r => 
-                r.getURISchemes().some(scheme => templateUri.startsWith(`${scheme}:`))
+                r.getURISchemes().some(scheme => uriStartsWithScheme(templateUri, scheme))
             );
 
             if (matchingRetriever) {
@@ -323,7 +323,10 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // header pointing at documents that don't exist either.
 // The segment is either the integer id or the percent-encoded agreement uri
 // (#410). The sub-routes accept both (#446), so the links reuse the segment
-// exactly as the client sent it.
+// exactly as the client sent it. The targets are relative to the request URL
+// (RFC 8288 section 3.1), so they stay correct when a reverse proxy publishes the
+// server under a subpath. The leading `./` keeps a `:` in an agreement uri from
+// being read as a URL scheme.
 router.use((req, res, next) => {
     if (req.method === 'GET' && /^\/[^/]+$/.test(req.path)) {
         const id = req.path.slice(1);
@@ -331,8 +334,8 @@ router.use((req, res, next) => {
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
-                    `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
+                    `<./${id}/legal-context>; rel="legal-context"`,
+                    `<./${id}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);
