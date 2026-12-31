@@ -393,25 +393,32 @@ describe('A2A Express integration', () => {
         expect(reentry.body.error.code).toBeLessThan(0);
         expect(reentry.body.error.message).toMatch(/single-turn/i);
 
-        // Complete execution #1 and allow the background event loop to settle.
+        // Complete execution #1 and poll GetTask until the background task settles.
         resolveList([{ id: 42, uri: 'ap://demo@1.0.0' }]);
-        await new Promise((resolve) => setTimeout(resolve, 50));
 
-        const fetched = await request(app)
-            .post('/a2a')
-            .set('Authorization', token)
-            .set('A2A-Version', '1.0')
-            .send({
-                jsonrpc: '2.0',
-                id: 'get-inflight-1',
-                method: 'GetTask',
-                params: { id: taskId },
-            });
+        let fetched: request.Response | undefined;
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+            fetched = await request(app)
+                .post('/a2a')
+                .set('Authorization', token)
+                .set('A2A-Version', '1.0')
+                .send({
+                    jsonrpc: '2.0',
+                    id: `get-inflight-${attempt}`,
+                    method: 'GetTask',
+                    params: { id: taskId },
+                });
+            if (fetched.body?.result?.status?.state === 'TASK_STATE_COMPLETED') {
+                break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
 
-        expect(fetched.status).toBe(200);
-        expect(fetched.body.result.status.state).toBe('TASK_STATE_COMPLETED');
-        expect(fetched.body.result.artifacts).toHaveLength(1);
-        expect(fetched.body.result.artifacts[0].parts[0].data).toEqual([
+        expect(fetched?.status).toBe(200);
+        expect(fetched?.body.result.status.state).toBe('TASK_STATE_COMPLETED');
+        expect(fetched?.body.result.history?.map((m: any) => m.messageId) ?? []).not.toContain('msg-inflight-2');
+        expect(fetched?.body.result.artifacts).toHaveLength(1);
+        expect(fetched?.body.result.artifacts[0].parts[0].data).toEqual([
             expect.objectContaining({
                 $class: 'org.accordproject.protocol@1.0.0.Template',
                 uri: 'ap://demo@1.0.0',
