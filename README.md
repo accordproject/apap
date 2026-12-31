@@ -78,7 +78,7 @@ Once deployed, your server is available at the Railway-assigned URL (e.g. `https
 If the Railway template does not pre-populate service commands or environment variables, set the following on the APAP service (leaving **Root Directory** empty):
 
 - **Build Command:** `cd server && npm ci --include=dev && npm run build`
-- **Pre-deploy Command:** `sh -c 'cd server && npm run db:migrateprod'`
+- **Pre-deploy Command:** `sh -c 'cd server && npx drizzle-kit push'`
 - **Start Command:** `cd server && npm start`
 - **Variables:**
   ```text
@@ -94,7 +94,7 @@ If the Railway template does not pre-populate service commands or environment va
   APAP_PUBLIC_BASE_URL=https://<your-railway-domain>
   ```
 
-`--include=dev` is required when `NODE_ENV=production` is set because `typescript` (used by `npm run build` and `postinstall`) and `drizzle-kit` (used by `npm run db:migrateprod`) are in `server/package.json` `devDependencies`. `server/db/postgresClient.ts` reads `POSTGRES_URL` (Railway's Postgres service exposes `DATABASE_URL`). `AUTH_ADAPTER=hs256` is demo-grade; register an asymmetric OIDC/JWKS adapter for production deployments. See [server/docs/a2a.md](./server/docs/a2a.md) for auth and proxy settings.
+`--include=dev` is required when `NODE_ENV=production` is set because `typescript` (used by `npm run build` and `postinstall`) and `drizzle-kit` (used by the pre-deploy `npx drizzle-kit push`) are in `server/package.json` `devDependencies`. `server/db/postgresClient.ts` reads `POSTGRES_URL` (Railway's Postgres service exposes `DATABASE_URL`). `AUTH_ADAPTER=hs256` is demo-grade; register an asymmetric OIDC/JWKS adapter for production deployments. See [server/docs/a2a.md](./server/docs/a2a.md) for auth and proxy settings.
 
 ### Verify
 
