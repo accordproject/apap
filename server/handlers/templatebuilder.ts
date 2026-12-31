@@ -195,6 +195,17 @@ async function loadRebuiltTemplate(archive: Buffer): Promise<ApTemplate> {
     }
 }
 
+function logoDataUri(logo: unknown): string | null {
+    if (typeof logo === 'string') return logo;
+    if (logo && typeof logo === 'object') {
+        const { base64, mimeType } = logo as { base64?: unknown; mimeType?: unknown };
+        if (typeof base64 === 'string' && typeof mimeType === 'string') {
+            return `data:${mimeType};base64,${base64}`;
+        }
+    }
+    return null;
+}
+
 /**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
@@ -213,6 +224,7 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
     
     const uriString = db.uri ? db.uri.toString() : '';
     const templateName = templateNameFromUri(uriString);
+    const logo = logoDataUri(db.logo);
 
     const packageJson = {
         name: templateName,
@@ -222,7 +234,7 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
         description: db.description || '',
         ...(db.displayName != null ? { displayName: db.displayName } : {}),
         ...(db.keywords != null ? { keywords: db.keywords } : {}),
-        ...(db.logo != null ? { logo: db.logo } : {}),
+        ...(logo != null ? { logo } : {}),
         accordproject: db.metadata || {}
     };
     

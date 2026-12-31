@@ -310,6 +310,20 @@ describe('Template Builder - templateFromDatabase code encoding', () => {
         expect(template.getMetadata().getPackageJson()).toMatchObject(metadata);
     });
 
+    it('converts a stored logo Blob to a package data URI', async () => {
+        const template = await templateFromDatabase({
+            ...templateRow([]), logo: { base64: 'aGVsbG8=', mimeType: 'image/png' },
+        });
+        expect(template.getMetadata().getPackageJson().logo).toBe('data:image/png;base64,aGVsbG8=');
+    });
+
+    it('preserves empty display names and keyword arrays', async () => {
+        const template = await templateFromDatabase({
+            ...templateRow([]), displayName: '', keywords: [],
+        });
+        expect(template.getMetadata().getPackageJson()).toMatchObject({ displayName: '', keywords: [] });
+    });
+
     it('reconstructs older rows without optional display metadata', async () => {
         const template = await templateFromDatabase({
             ...templateRow([]), displayName: null, keywords: null, logo: null,
