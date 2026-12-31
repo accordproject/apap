@@ -98,13 +98,44 @@ describe('templateValidation', () => {
     const valModule = require('./concertovalidation');
     valModule.concertoValidation.mockResolvedValueOnce({ success: true, data: validTemplateBody });
     // templateFromDatabase succeeds
-    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({} as any);
+    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({
+    getTemplateModel: () => ({
+        getFullyQualifiedName: () => 'Test'
+        })
+    } as any);
 
     const res = await request(app)
       .post('/templates')
       .send(validTemplateBody);
     expect(res.status).toBe(200);
   });
+
+  it('rejects a template when declared typeName does not match actual model type', async () => {
+    (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
+        success: true,
+        data: validTemplateBody
+    });
+
+    const valModule = require('./concertovalidation');
+    valModule.concertoValidation.mockResolvedValueOnce({
+        success: true,
+        data: validTemplateBody
+    });
+
+    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({
+        getTemplateModel: () => ({
+            getFullyQualifiedName: () => 'ActualModel'
+        })
+    } as any);
+
+    const res = await request(app)
+        .post('/templates')
+        .send(validTemplateBody);
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('ActualModel');
+    expect(JSON.stringify(res.body)).toContain('Test');
+});
 
   it('returns templateFromDatabase error when validation passes but DB fails', async () => {
     // Zod schema passes
