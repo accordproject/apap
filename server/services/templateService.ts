@@ -342,7 +342,7 @@ export async function createTemplateFromArchive(
     // parses. The fragment is the archive's content hash, so the URI a client
     // gets back identifies these exact bytes.
     const uri = `ap://${packageJson.name}@${packageJson.version}#${hash}`;
-    const data = extractTemplateForDatabase(apTemplate, uri, hash) as TemplateInsert;
+    const data = extractTemplateForDatabase(apTemplate, uri, hash, archive) as TemplateInsert;
     await assertTemplateRowIsValid(data);
     try {
         return await createTemplate(context, data);
