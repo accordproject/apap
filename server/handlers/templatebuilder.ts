@@ -21,11 +21,14 @@ interface ApScript {
     contents: string;
 }
 
+interface ApTemplateMetadata {
+    getPackageJson(): Record<string, any>;
+    getRequest(): unknown;
+    getLogo?(): Buffer | null;
+}
+
 interface ApTemplateInstance {
-    getMetadata(): {
-        getPackageJson(): Record<string, any>;
-        getRequest(): unknown;
-    };
+    getMetadata(): ApTemplateMetadata;
     getTemplate(): string | null;
     getTemplateModel(): {
         getFullyQualifiedName(): string;
@@ -173,6 +176,26 @@ async function resolveSharedModelDomainModel(
 }
 
 /**
+ * Loads a template archive that was rebuilt from a stored row.
+ *
+ * Rows from an archive already hold every model the template imports, so load those
+ * first. Loading online downloads each imported model again, twice, and cicero-core
+ * doesn't await the second download: if it fails, the unhandled rejection stops the
+ * process (accordproject/template-archive#978).
+ *
+ * A row created through POST /templates may leave out the models it imports from a URL.
+ * Those still have to be downloaded, through the allowlist.
+ */
+async function loadRebuiltTemplate(archive: Buffer): Promise<ApTemplate> {
+    try {
+        return await ApTemplate.fromArchive(archive, { offline: true });
+    } catch {
+        // Also reached for an invalid template, which then fails with the same error as before.
+        return ApTemplate.fromArchive(archive);
+    }
+}
+
+/**
  * Reconstructs a Cicero Template instance from a database template record by creating
  * an in-memory zip archive containing the template's package.json, grammar, models, and logic.
  * 
@@ -268,8 +291,7 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
     }
 
     const buffer = zip.toBuffer();
-    const template = await ApTemplate.fromArchive(buffer);
-    return template;
+    return loadRebuiltTemplate(buffer);
 }
 
 /**
@@ -299,6 +321,35 @@ function stateTypeOf(apTemplate: ApTemplateInstance): string | undefined {
 }
 
 /**
+ * Converts archive logo metadata into the `Blob` shape required by the
+ * Template protocol model. Cicero exposes a `logo.png` archive entry through
+ * `metadata.getLogo()`; older/fixture package.json files may instead carry a
+ * data-URI string (or an already-shaped Blob object).
+ */
+function extractTemplateLogo(
+    metadata: ApTemplateMetadata,
+    packageJson: Record<string, any>,
+): { base64: string; mimeType: string } | null {
+    const archiveLogo = metadata.getLogo?.();
+    if (Buffer.isBuffer(archiveLogo) && archiveLogo.length > 0) {
+        return { base64: archiveLogo.toString('base64'), mimeType: 'image/png' };
+    }
+
+    const logo = packageJson.logo;
+    if (typeof logo === 'string') {
+        const match = /^data:([^;,]+)(?:;[^,]*)?;base64,([\s\S]+)$/i.exec(logo);
+        return match ? { base64: match[2], mimeType: match[1] } : null;
+    }
+    if (logo && typeof logo === 'object' && !Array.isArray(logo)) {
+        const { base64, mimeType } = logo as Record<string, unknown>;
+        if (typeof base64 === 'string' && typeof mimeType === 'string') {
+            return { base64, mimeType };
+        }
+    }
+    return null;
+}
+
+/**
  * Extracts and structures template components (metadata, text, logic, models) from
  * a Cicero/Accord Project Template instance to prepare it for database storage.
  * 
@@ -313,11 +364,13 @@ function stateTypeOf(apTemplate: ApTemplateInstance): string | undefined {
 export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
     const metadata = apTemplate.getMetadata();
     const packageJson = metadata.getPackageJson();
+    const accordproject = packageJson.accordproject || {};
     const author = typeof packageJson.author === 'string'
         ? packageJson.author
         : packageJson.author?.name;
     const request = metadata.getRequest();
     const templateText = apTemplate.getTemplate() || '';
+    const logo = extractTemplateLogo(metadata, packageJson);
 
     const ctoFiles = apTemplate.getModelManager().getModels().map((file: ApModelFile, index: number) => {
         let filename = `model${index}.cto`; 
@@ -358,13 +411,19 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         license: packageJson.license || 'Unknown',
         displayName: packageJson.displayName || null,
         keywords: packageJson.keywords || null,
-        logo: packageJson.logo || null,
+        logo,
         // Cicero reads request.json separately from package.json. Concerto's
         // JSON scalar expects serialized JSON.
         sampleRequest: request == null
             ? (packageJson.sampleRequest || null)
             : JSON.stringify(request),
-        metadata: packageJson.accordproject || {},
+        // Cicero supplies these defaults when loading the template. APAP's
+        // TemplateMetadata requires both values in the stored representation.
+        metadata: {
+            ...accordproject,
+            runtime: accordproject.runtime || 'typescript',
+            template: accordproject.template || 'contract',
+        },
         templateModel: { 
             // TemplateModel.typeName is required by the protocol model. It was
             // previously omitted, so archive- and externally-fetched rows

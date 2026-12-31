@@ -80,6 +80,23 @@ describe('ApapA2AService', () => {
         });
     });
 
+    test.each([
+        ['get-agreement', 'apap:agreements:read', 'getAgreementByUri'],
+        ['get-template', 'apap:templates:read', 'getTemplateByUri'],
+    ])('%s accepts the URI returned by its list skill', async (skillId, scope, operationName) => {
+        const uri = 'lesson:123';
+        const getByUri = jest.fn().mockResolvedValue({ id: 7, uri });
+        const service = new ApapA2AService({ [operationName]: getByUri } as any);
+
+        const result = await service.execute(
+            context([scope]),
+            { skillId, input: { id: uri } },
+        );
+
+        expect(getByUri).toHaveBeenCalledWith(expect.anything(), uri);
+        expect(result).toMatchObject({ skillId, result: { uri } });
+    });
+
     test('maps trigger input without losing the request payload', async () => {
         const triggerAgreement = jest.fn().mockResolvedValue({ response: 'ok' });
         const service = new ApapA2AService({ triggerAgreement } as any);

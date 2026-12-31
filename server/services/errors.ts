@@ -282,6 +282,25 @@ export class AgreementTemplateBindingImmutableError extends ServiceError {
     }
 }
 
+/**
+ * Raised when a trigger request targets an agreement whose lifecycle status
+ * is terminal (`SUPERSEDED`) and can no longer be executed or have its state
+ * mutated.
+ */
+export class AgreementNotTriggerableError extends ServiceError implements ClientSafeError {
+    public readonly clientSafe = true as const;
+
+    constructor(agreementId: string | number, status: string) {
+        super(
+            'AGREEMENT_NOT_TRIGGERABLE',
+            409,
+            `Agreement ${agreementId} cannot be triggered because its status is ${status}`,
+            { agreementId, status },
+        );
+        this.name = 'AgreementNotTriggerableError';
+    }
+}
+
 export class AgreementConversionError extends ServiceError {
     constructor(agreementId: string | number, format: string, reason?: string) {
         super(
