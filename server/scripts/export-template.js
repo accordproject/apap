@@ -15,6 +15,45 @@ const { Template } = require('@accordproject/cicero-core');
 // The namespace cicero-core looks State types up in.
 const RUNTIME_NAMESPACE = 'org.accordproject.runtime@0.2.0';
 
+/**
+ * Converts template logo metadata into the Concerto `Blob` shape required by
+ * `org.accordproject.protocol@1.0.0.Template`, matching `extractTemplateLogo`
+ * in `server/handlers/templatebuilder.ts`.
+ */
+function extractTemplateLogo(metadata, packageJson) {
+  const archiveLogo = typeof metadata.getLogo === 'function' ? metadata.getLogo() : null;
+  if (Buffer.isBuffer(archiveLogo) && archiveLogo.length > 0) {
+    return {
+      $class: 'org.accordproject.protocol@1.0.0.Blob',
+      base64: archiveLogo.toString('base64'),
+      mimeType: 'image/png'
+    };
+  }
+
+  const logo = packageJson.logo;
+  if (typeof logo === 'string') {
+    const match = /^data:([^;,]+)(?:;[^,]*)?;base64,([\s\S]+)$/i.exec(logo);
+    return match
+      ? {
+          $class: 'org.accordproject.protocol@1.0.0.Blob',
+          base64: match[2],
+          mimeType: match[1]
+        }
+      : null;
+  }
+  if (logo && typeof logo === 'object' && !Array.isArray(logo)) {
+    const { base64, mimeType } = logo;
+    if (typeof base64 === 'string' && typeof mimeType === 'string') {
+      return {
+        $class: 'org.accordproject.protocol@1.0.0.Blob',
+        base64,
+        mimeType
+      };
+    }
+  }
+  return null;
+}
+
 async function main() {
   const [,, templateDir, outputFile] = process.argv;
   if (!templateDir || !outputFile) {
@@ -134,7 +173,7 @@ async function main() {
         template: accordproject.template || 'contract',
         cicero: accordproject.cicero || '^0.25.0'
       },
-      logo: packageJson.logo || null,
+      logo: extractTemplateLogo(metadata, packageJson),
       templateModel: {
         $class: 'org.accordproject.protocol@1.0.0.TemplateModel',
         typeName: fullyQualifiedTypeName,
