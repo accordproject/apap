@@ -127,6 +127,13 @@ function defaultWhereClause<T extends PgTable<any>>(
 			throw new InvalidQueryParameterError(key);
 		}
 
+		// Postgres text cannot hold NUL (U+0000), so no row matches a value with
+		// one, and Postgres fails the query (SQLSTATE 22021) with a 500 that
+		// echoes the SQL. Reject it here, like the unusable values above.
+		if (typeof value === 'string' && value.includes('\u0000')) {
+			throw new InvalidQueryParameterError(key, 'a value without NUL (U+0000) characters');
+		}
+
 		const column = sql.raw(`"${snakeKey}"`);
 
 		if (value === null || value === 'null') {
@@ -350,7 +357,7 @@ export type ValidationResult = {
 
 export type InsertValidator = {
     schema?: z.ZodSchema,
-    custom?: (body:any, db?: any) => Promise<ValidationResult>,
+    custom?: (body: any, db?: any, method?: string) => Promise<ValidationResult>,
 }
 
 /**
@@ -741,7 +748,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (validateBody?.custom) {
-                    const result = await validateBody.custom(rawBody, res.locals.db);
+                    const result = await validateBody.custom(rawBody, res.locals.db, req.method);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
@@ -847,7 +854,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 
                 // Run custom validation independently (not nested inside schema check)
                 if (validateBody?.custom) {
-                    const customResult = await validateBody.custom(rawBody, res.locals.db);
+                    const customResult = await validateBody.custom(rawBody, res.locals.db, req.method);
                     if (!customResult.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
