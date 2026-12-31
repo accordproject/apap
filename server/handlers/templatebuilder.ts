@@ -44,6 +44,19 @@ interface ApTemplateInstance {
 }
 
 /**
+ * Removes leading and trailing dashes. A loop rather than `/^-+|-+$/g`, which
+ * takes quadratic time on a long run of dashes in the middle of the value and
+ * would block the event loop for every other request.
+ */
+function trimDashes(value: string): string {
+    let start = 0;
+    let end = value.length;
+    while (start < end && value[start] === '-') start++;
+    while (end > start && value[end - 1] === '-') end--;
+    return value.slice(start, end);
+}
+
+/**
  * Derives a Cicero-legal template package name from a stored template URI.
  *
  * cicero-core only accepts `[a-z0-9_-]` in `package.json.name`, so the raw last
@@ -67,7 +80,7 @@ export function templateNameFromUri(uri: string): string {
     }
 
     const sanitize = (value: string) =>
-        value.toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^-+|-+$/g, '');
+        trimDashes(value.toLowerCase().replace(/[^a-z0-9_-]/g, '-'));
 
     // An `ap://` URI's fragment is the archive's content hash, not its name, so
     // it is the one shape where the fragment must be ignored. Let cicero parse

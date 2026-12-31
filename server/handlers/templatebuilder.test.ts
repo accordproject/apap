@@ -236,6 +236,25 @@ describe('Template Builder - templateNameFromUri', () => {
         expect(templateNameFromUri('ap://My Template!@2.0.0')).toBe('my-template');
     });
 
+    it.each([
+        ['x:--name--', 'name'],
+        ['x:first--second', 'first--second'],
+        ['x:!!name!!', 'name'],
+        ['x:-', 'dynamic-template'],
+        ['x:-----', 'dynamic-template'],
+    ])('trims only leading and trailing dashes from %s', (uri, expected) => {
+        expect(templateNameFromUri(uri)).toBe(expected);
+    });
+
+    it('handles a long run of dashes without blocking the event loop', () => {
+        // A backtracking regex takes many seconds on this input; a linear scan
+        // takes milliseconds, so the limit leaves plenty of room for slow CI.
+        const name = `a${'-'.repeat(300_000)}b`;
+        const start = performance.now();
+        expect(templateNameFromUri(`x:${name}`) === name).toBe(true);
+        expect(performance.now() - start).toBeLessThan(2_000);
+    });
+
     it('falls back to a default name when the URI yields nothing usable', () => {
         expect(templateNameFromUri('')).toBe('dynamic-template');
         expect(templateNameFromUri('ap://@1.0.0')).toBe('dynamic-template');
