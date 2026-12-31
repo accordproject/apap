@@ -500,6 +500,25 @@ describe('templateService', () => {
             expect(wasmCode.value).not.toContain('\u0000');
         });
 
+        it('assigns distinct hashes when two WASM archives differ only in non-UTF-8 bytes', async () => {
+            const uploadWithByte = async (byte: number) => {
+                db._setReturn([]);
+                let insertedValues: any;
+                db.values = jest.fn((v: any) => { insertedValues = v; return db; });
+                db.returning = jest.fn(() => Promise.resolve([{ id: 101, ...insertedValues }]));
+
+                const archive = new AdmZip(buildArchive());
+                archive.addFile('logic/logic.wasm', Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, byte]));
+                return createTemplateFromArchive(context(db), archive.toBuffer());
+            };
+
+            const first = await uploadWithByte(0xc8);
+            const second = await uploadWithByte(0xc9);
+
+            expect(first.hash).not.toBe(second.hash);
+            expect(first.uri).not.toBe(second.uri);
+        });
+
         it('returns an OpenAPI-valid template after uploading or re-uploading an archive', async () => {
             const spec = JSON.parse(
                 fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'),

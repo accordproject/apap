@@ -86,7 +86,17 @@ describe('templateFromDatabase and the models a template imports', () => {
 
         expect(Buffer.from(wasmEntry!.value, 'base64')).toEqual(wasmBytes);
 
-        const rebuilt = await templateFromDatabase(extracted);
-        expect(rebuilt.getScriptManager().getScript('logic/logic.wasm')).toBeDefined();
+        const fromArchiveSpy = jest.spyOn(Template, 'fromArchive');
+        try {
+            const rebuilt = await templateFromDatabase(extracted);
+            expect(rebuilt.getScriptManager().getScript('logic/logic.wasm')).toBeDefined();
+
+            const rebuiltArchive = fromArchiveSpy.mock.calls[fromArchiveSpy.mock.calls.length - 1]?.[0] as Buffer;
+            expect(Buffer.isBuffer(rebuiltArchive)).toBe(true);
+            const rebuiltZip = new AdmZip(rebuiltArchive);
+            expect(rebuiltZip.getEntry('logic/logic.wasm')?.getData()).toEqual(wasmBytes);
+        } finally {
+            fromArchiveSpy.mockRestore();
+        }
     });
 });

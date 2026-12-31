@@ -18,7 +18,14 @@ jest.setTimeout(30000);
 
 // Mock dependencies (but not TemplateArchiveProcessor)
 jest.mock('../db/schema');
-jest.mock('./templatebuilder');
+jest.mock('./templatebuilder', () => {
+    const actualModule = jest.requireActual('./templatebuilder') as typeof templateBuilder;
+    return {
+        ...actualModule,
+        templateFromDatabase: jest.fn(),
+        extractTemplateForDatabase: jest.fn(),
+    };
+});
 jest.mock('./concertovalidation', () => {
     const actualModule = jest.requireActual('./concertovalidation') as any;
     return {

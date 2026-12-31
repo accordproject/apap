@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll, jest } from '@jest/globals';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
-import { extractTemplateForDatabase, templateNameFromUri, templateFromDatabase, assertInsideArchiveFolder } from './templatebuilder';
+import { computeTemplateArchiveHash, extractTemplateForDatabase, templateNameFromUri, templateFromDatabase, assertInsideArchiveFolder } from './templatebuilder';
 import { InvalidPayloadError } from '../services/errors';
 
 describe('Template Builder - extractTemplateForDatabase', () => {
@@ -594,5 +594,106 @@ describe('Template Builder - WASM logic script extraction', () => {
             },
         ]);
         expect(row.logic.codes[0].value).not.toContain('\u0000');
+    });
+
+    it('finds ./logic/logic.wasm entries created by tar --format zip', () => {
+        const wasmBytes = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0xc8]);
+        const zip = new AdmZip();
+        zip.addFile('./logic/logic.wasm', wasmBytes);
+
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ accordproject: { runtime: 'typescript', template: 'clause' } }),
+                getRequest: () => null,
+            }),
+            getTemplate: () => 'Hello {{name}}.',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({
+                getScripts: () => [{
+                    getIdentifier: () => 'logic/logic.wasm',
+                    contents: wasmBytes.toString('utf8'),
+                }],
+            }),
+            getStateTypes: () => [],
+        };
+
+        const row = extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', zip.toBuffer());
+        expect(row.logic.codes[0].value).toBe(wasmBytes.toString('base64'));
+    });
+
+    it('throws InvalidPayloadError when archiveBuffer is passed but the .wasm entry is missing', () => {
+        const zip = new AdmZip();
+        zip.addFile('package.json', Buffer.from('{}'));
+
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ accordproject: { runtime: 'typescript', template: 'clause' } }),
+                getRequest: () => null,
+            }),
+            getTemplate: () => 'Hello {{name}}.',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({
+                getScripts: () => [{
+                    getIdentifier: () => 'logic/logic.wasm',
+                    contents: '\u0000asm',
+                }],
+            }),
+            getStateTypes: () => [],
+        };
+
+        expect(() => extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', zip.toBuffer()))
+            .toThrow(InvalidPayloadError);
+    });
+
+    it('throws InvalidPayloadError when reading a corrupt .wasm zip entry (bad CRC)', () => {
+        const wasmBytes = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0xff]);
+        const zip = new AdmZip();
+        zip.addFile('logic/logic.wasm', wasmBytes);
+        const buf = zip.toBuffer();
+        // Flip a byte in the compressed payload near the start of the zip entry to break CRC
+        const dataOffset = buf.indexOf(wasmBytes);
+        buf[dataOffset + 4] ^= 0xff;
+
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ accordproject: { runtime: 'typescript', template: 'clause' } }),
+                getRequest: () => null,
+            }),
+            getTemplate: () => 'Hello {{name}}.',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({
+                getScripts: () => [{
+                    getIdentifier: () => 'logic/logic.wasm',
+                    contents: '\u0000asm',
+                }],
+            }),
+            getStateTypes: () => [],
+        };
+
+        expect(() => extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', buf))
+            .toThrow(InvalidPayloadError);
+    });
+
+    it('computes distinct archive hashes for WASM modules differing only in non-UTF-8 bytes', () => {
+        const makeZip = (lastByte: number) => {
+            const zip = new AdmZip();
+            zip.addFile('logic/logic.wasm', Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, lastByte]));
+            return zip.toBuffer();
+        };
+        const mockTemplate = (hasWasm: boolean) => ({
+            getHash: () => 'base-cicero-hash',
+            getScriptManager: () => ({
+                getScripts: () => (hasWasm ? [{ getIdentifier: () => 'logic/logic.wasm', contents: '' }] : []),
+            }),
+        });
+
+        expect(computeTemplateArchiveHash(mockTemplate(false), makeZip(0xc8))).toBe('base-cicero-hash');
+        const h1 = computeTemplateArchiveHash(mockTemplate(true), makeZip(0xc8));
+        const h2 = computeTemplateArchiveHash(mockTemplate(true), makeZip(0xc9));
+        expect(h1).not.toBe('base-cicero-hash');
+        expect(h1).not.toBe(h2);
     });
 });
