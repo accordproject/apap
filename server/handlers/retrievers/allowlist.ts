@@ -21,41 +21,73 @@ function sanitizeWithAllowlist(input: string, allowedChars: string, label: strin
     return sanitized;
 }
 
-function assertNoPathTraversal(pathname: string): void {
-    // Reject percent-encoded dots/slashes (including double-encoded forms such as %252e)
-    // before decoding, since new URL() does not normalize %2e%2e segments.
-    if (ENCODED_TRAVERSAL_RX.test(pathname)) {
-        throw new Error('SSRF Prevention: Path traversal is not allowed.');
-    }
+// Upper bound on how many times a path is percent-decoded while looking for dot
+// segments. A path that is still encoded after this many passes is rejected.
+const MAX_PATH_DECODE_PASSES = 5;
 
-    const decodedSegments = pathname.split('/').map((segment) => {
-        let decoded: string;
-        try {
-            decoded = decodeURIComponent(segment);
-        } catch {
-            throw new Error('Malformed URL provided.');
-        }
-        if (ENCODED_TRAVERSAL_RX.test(decoded)) {
+/**
+ * Rejects `.` and `..` path segments, including ones hidden by percent-encoding
+ * (`%252e%252e`, `%2e%2e%2f`, `%2e%2e%5c`) and deeper repeated encodings such as
+ * `%25252e%25252e`.
+ *
+ * `new URL()` removes `..`, `.%2e`, `%2e.` and `%2e%2e` segments on its own, but
+ * the `/accordproject/` boundary must not rest on that alone, so the path is
+ * decoded repeatedly here until nothing is left that decodes.
+ */
+function assertNoPathTraversal(pathname: string): void {
+    let segments = pathname.split(/[\\/]/);
+    for (let pass = 0; pass < MAX_PATH_DECODE_PASSES; pass++) {
+        // Reject percent-encoded dots/slashes (including double-encoded forms such as
+        // %252e) at any decoding depth, and any segment that is `.` or `..` after decoding.
+        if (
+            segments.some((segment) => ENCODED_TRAVERSAL_RX.test(segment)) ||
+            segments.includes('.') ||
+            segments.includes('..')
+        ) {
             throw new Error('SSRF Prevention: Path traversal is not allowed.');
         }
-        return decoded;
-    });
 
-    if (decodedSegments.includes('..') || decodedSegments.includes('.')) {
-        throw new Error('SSRF Prevention: Path traversal is not allowed.');
+        let changed = false;
+        const decodedSegments: string[] = [];
+        for (const segment of segments) {
+            let decoded: string;
+            try {
+                decoded = decodeURIComponent(segment);
+            } catch {
+                if (pass === 0) {
+                    throw new Error('Malformed URL provided.');
+                }
+                // A remaining literal `%` (for example from %25) cannot hide a further encoding.
+                decodedSegments.push(segment);
+                continue;
+            }
+            if (decoded !== segment) {
+                changed = true;
+            }
+            decodedSegments.push(...decoded.split(/[\\/]/));
+        }
+        segments = decodedSegments;
+        if (!changed) {
+            return;
+        }
     }
+    // Still decodable after the pass limit is treated as hostile rather than safe.
+    throw new Error('SSRF Prevention: Path traversal is not allowed.');
 }
 
 export function assertAllowedUrl(uri: string): { host: string; pathname: string; search: string } {
-    if (!uri.startsWith('https://')) {
-        throw new Error(`Invalid URI scheme. Only https is allowed.`);
-    }
-
     let safeUrl: URL;
     try {
         safeUrl = new URL(uri);
     } catch (e) {
         throw new Error(`Malformed URL provided.`);
+    }
+
+    // RFC 3986 §3.1: schemes are case-insensitive and `new URL()` lowercases
+    // `protocol`, so any case spelling of https is accepted — the same
+    // parse-then-check pattern as `assertAbsoluteHttpsUrl` in services/lcpService.ts.
+    if (safeUrl.protocol !== 'https:') {
+        throw new Error(`Invalid URI scheme. Only https is allowed.`);
     }
 
     if (safeUrl.username || safeUrl.password) {

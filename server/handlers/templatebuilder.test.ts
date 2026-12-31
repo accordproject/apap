@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, jest } from '@jest/globals';
+import AdmZip from 'adm-zip';
+import { Template as ApTemplate } from '@accordproject/cicero-core';
 import { extractTemplateForDatabase, templateNameFromUri, templateFromDatabase, assertInsideArchiveFolder } from './templatebuilder';
 import { InvalidPayloadError } from '../services/errors';
 
@@ -33,14 +35,16 @@ describe('Template Builder - extractTemplateForDatabase', () => {
                 getModels: () => [{
                     getNamespace: () => 'org.test.model',
                     getDefinitions: () => 'namespace org.test.model\nconcept Data { o String value }'
-                }]
+                }],
+                getNamespaces: () => ['org.accordproject.runtime@0.2.0']
             }),
             getScriptManager: () => ({
                 getScripts: () => [{
                     getIdentifier: () => 'logic/main.ts',
                     contents: 'function execute() { return true; }'
                 }]
-            })
+            }),
+            getStateTypes: () => ['org.test.model@1.0.0.TemplateState']
         };
 
         const testUri = 'https://templates.accordproject.org/full-feature@2.5.0.cta';
@@ -58,10 +62,13 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.displayName).toBe('Full Feature Template');
         expect(result.keywords).toEqual(['test', 'complete', 'logo-included']);
         
-        expect(result.logo).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+        expect(result.logo).toEqual({
+            base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            mimeType: 'image/png',
+        });
         
         expect(result.sampleRequest).toEqual({ $class: 'org.test.Request', value: 100 });
-        expect(result.metadata).toEqual({ runtime: 'typescript', cicero: '^0.25.0' });
+        expect(result.metadata).toEqual({ runtime: 'typescript', template: 'contract', cicero: '^0.25.0' });
         
         expect(result.text.templateText).toBe('The agreed amount is {{amount}}.');
         
@@ -76,6 +83,24 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         expect(result.logic.codes[0].value).toContain('function execute()');
         expect(result.logic.codes[0].type).toBe('TYPESCRIPT');
         expect(result.logic.codes[0].encoding).toBe('PLAIN_TEXT');
+        expect(result.logic.stateType).toBe('org.test.model@1.0.0.TemplateState');
+    });
+
+    it.each([
+        [{ name: 'Accord Project Team', email: 'team@example.com' }, 'Accord Project Team'],
+        [{ email: 'team@example.com' }, 'Unknown'],
+        [{ name: 42 }, 'Unknown'],
+    ])('extracts a string author from package metadata %p', (author, expected) => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({ getPackageJson: () => ({ author }), getRequest: () => null }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => ['org.accordproject.runtime@0.2.0'] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [],
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://example@1.0.0', 'hash').author).toBe(expected);
     });
 
     it('maps JavaScript scripts to ES2015 and wasm scripts to WASM_BYTES/BASE64', () => {
@@ -85,22 +110,88 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             getTemplateModel: () => ({
                 getFullyQualifiedName: () => 'org.test.model@1.0.0.TemplateModel'
             }),
-            getModelManager: () => ({ getModels: () => [] as any[] }),
+            getModelManager: () => ({ getModels: () => [] as any[], getNamespaces: () => ['org.accordproject.runtime@0.2.0'] }),
             getScriptManager: () => ({
                 getScripts: () => [
                     { getIdentifier: () => 'logic/main.js', contents: 'module.exports = {}' },
+                    { getIdentifier: () => 'logic/helper.mjs', contents: 'export const x = 1;' },
+                    { getIdentifier: () => 'logic/common.cjs', contents: 'module.exports = 1;' },
                     { getIdentifier: () => 'logic/main.wasm', contents: 'AGFzbQ==' },
+                    { getIdentifier: () => 'logic/README.md', contents: '# Not executable' },
+                    { getIdentifier: () => 'logic/notes.txt', contents: 'plain text' },
                 ]
-            })
+            }),
+            getStateTypes: () => [] as string[]
         };
 
         const result = extractTemplateForDatabase(mockTemplateInstance as any, 'ap://x@1.0.0#abc', 'abc');
 
+        expect(result.logo).toBeNull();
         expect(result.sampleRequest).toBeNull();
+        expect(result.logic).not.toHaveProperty('stateType');
         expect(result.logic.codes).toEqual([
             expect.objectContaining({ id: 'logic/main.js', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/helper.mjs', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
+            expect.objectContaining({ id: 'logic/common.cjs', type: 'ES2015', encoding: 'PLAIN_TEXT' }),
             expect.objectContaining({ id: 'logic/main.wasm', type: 'WASM_BYTES', encoding: 'BASE64' }),
         ]);
+    });
+
+    it('extracts a template without logic that does not import the runtime model', async () => {
+        const zip = new AdmZip();
+        zip.addFile('package.json', Buffer.from(JSON.stringify({
+            name: 'text-only',
+            version: '1.0.0',
+            accordproject: { template: 'clause', cicero: '^2.0.0' },
+        })));
+        zip.addFile('model/model.cto', Buffer.from(
+            'namespace org.test.textonly@1.0.0\n@template\nconcept TemplateModel { o String name }',
+        ));
+        zip.addFile('text/grammar.tem.md', Buffer.from('Hello {{name}}.'));
+        const apTemplate = await ApTemplate.fromArchive(zip.toBuffer());
+
+        const result = extractTemplateForDatabase(apTemplate as any, 'ap://text-only@1.0.0#abc', 'abc');
+
+        expect(result.logic).toEqual({ codes: [] });
+        expect(result.templateModel.typeName).toBe('org.test.textonly@1.0.0.TemplateModel');
+        expect(result.text.templateText).toBe('Hello {{name}}.');
+    });
+
+    it('extracts the archive logo bytes as a Blob when package.json has no logo', () => {
+        const logoBytes = Buffer.from('archive-logo-png-bytes');
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ accordproject: {} }),
+                getRequest: () => null,
+                getLogo: () => logoBytes,
+            }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [],
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://logo@1.0.0', 'hash').logo).toEqual({
+            base64: logoBytes.toString('base64'),
+            mimeType: 'image/png',
+        });
+    });
+
+    it('drops an unrecognized package.json logo string instead of storing invalid data', () => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ logo: 'logo.png', accordproject: {} }),
+                getRequest: () => null,
+            }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [],
+        };
+
+        expect(extractTemplateForDatabase(template, 'ap://logo@1.0.0', 'hash').logo).toBeNull();
     });
 });
 
@@ -126,6 +217,14 @@ describe('Template Builder - templateNameFromUri', () => {
         // The URI POST /agreements assigns when it fetches a remote template.
         expect(templateNameFromUri('https://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta'))
             .toBe('latedeliveryandpenalty');
+    });
+
+    it.each([
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta?version=2',
+        'https://templates.accordproject.org/archives/late-delivery@1.0.0.cta#release-notes',
+        'https://templates.accordproject.org/archives/late-delivery%401.0.0.cta?ref=archive/preview',
+    ])('derives a remote name from the archive pathname in %s', (uri) => {
+        expect(templateNameFromUri(uri)).toBe('late-delivery');
     });
 
     it('uses the fragment of a resource URI', () => {
@@ -186,6 +285,19 @@ describe('Template Builder - templateFromDatabase code encoding', () => {
 
         expect(scriptContents('logic/encoded.ts')).toBe(base64Source);
         expect(scriptContents('logic/plain.ts')).toBe(plainSource);
+    });
+
+    it.each([{ action: 'example' }, '{"action":"example"}'])(
+        'preserves sampleRequest %p when reconstructing an archive',
+        async (sampleRequest) => {
+            const template = await templateFromDatabase({ ...templateRow([]), sampleRequest });
+            expect(template.getMetadata().getRequest()).toEqual({ action: 'example' });
+        },
+    );
+
+    it('can still reconstruct older templates with a non-JSON sample request', async () => {
+        const template = await templateFromDatabase({ ...templateRow([]), sampleRequest: 'legacy text' });
+        expect(template.getMetadata().getRequest()).toBeNull();
     });
 });
 

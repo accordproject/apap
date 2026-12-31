@@ -67,6 +67,28 @@ async function createLateDeliveryTemplate(): Promise<ApTemplate> {
     return template;
 }
 
+describe('Agreements Router - GET /:id/convert/:format', () => {
+    it.each(['pdf', 'txt'])('rejects %s before resolving an agreement URI', async (format) => {
+        const select = jest.fn(() => {
+            throw new Error('Unsupported conversion must not query the database');
+        });
+        const app = express();
+        app.use((_req, res, next) => {
+            res.locals.db = { select };
+            next();
+        });
+        app.use('/agreements', agreementsRouter);
+        app.use(globalErrorHandler);
+
+        const identifier = encodeURIComponent('https://example.com/agreements/example');
+        const response = await request(app).get(`/agreements/${identifier}/convert/${format}`);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toMatchObject({ error: { code: 'INVALID_PAYLOAD' } });
+        expect(select).not.toHaveBeenCalled();
+    });
+});
+
 describe('Agreements Router - POST /:id/trigger', () => {
     const triggerPath = '/agreements/{agreementId}/trigger';
     const operationId = 'triggerAgreement';
@@ -433,6 +455,40 @@ describe('Agreements Router - POST /:id/trigger', () => {
 
             expect(response.body).toEqual({
                 error: 'Failed to build template from database'
+            });
+        });
+
+        it('should return 409 AGREEMENT_NOT_TRIGGERABLE when the agreement is SUPERSEDED', async () => {
+            const mockAgreementData = {
+                id: 1,
+                template: 'test://template/1',
+                agreementStatus: 'SUPERSEDED',
+            };
+            const mockTemplateData = { id: 1, uri: 'test://template/1' };
+
+            mockDb.limit
+                .mockResolvedValueOnce([mockAgreementData])
+                .mockResolvedValueOnce([mockTemplateData]);
+
+            mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({
+                getRequestTypes: () => ['org.example.Request'],
+                getModelManager: () => ({}),
+            } as any);
+
+            const response = await request(app)
+                .post('/agreements/1/trigger')
+                .send({ $class: 'org.example.Request' })
+                .expect(409);
+
+            expect(response.body).toEqual({
+                error: {
+                    code: 'AGREEMENT_NOT_TRIGGERABLE',
+                    message: 'Agreement 1 cannot be triggered because its status is SUPERSEDED',
+                    details: {
+                        agreementId: 1,
+                        status: 'SUPERSEDED',
+                    },
+                },
             });
         });
     });
@@ -817,6 +873,88 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(agreementInsert.template).toBe(
                 'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(template),
             );
+        });
+
+        it('fetches a bare uppercase HTTPS URL like a lowercase one', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            mockDb.insert = jest.fn().mockReturnThis();
+            mockDb.values = jest.fn().mockReturnThis();
+            mockDb.onConflictDoNothing = jest.fn<any>().mockResolvedValue([]);
+            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 1 }]);
+            mockDb.select.mockReturnValue(mockDb);
+            mockDb.from.mockReturnValue(mockDb);
+            mockDb.where.mockReturnValue(mockDb);
+            mockDb.limit.mockResolvedValueOnce([]);
+
+            const valModule = require('./concertovalidation');
+            const actual = jest.requireActual('./concertovalidation') as any;
+            valModule.concertoValidation.mockReset();
+            valModule.concertoValidation.mockImplementation(actual.concertoValidation);
+
+            const template = 'HTTPS://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta';
+            const response = await request(app)
+                .post('/agreements/')
+                .send({
+                    uri: 'apap://agreement-ldp-upper',
+                    template,
+                    agreementStatus: 'DRAFT',
+                    data: {
+                        $class: 'org.example.TemplateModel',
+                        price: 1,
+                    },
+                });
+
+            expect(response.status).toBe(200);
+            // buildValidatedUrl canonicalizes the outbound request to lowercase https.
+            expect((global as any).fetch).toHaveBeenCalledWith(
+                'https://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta',
+                expect.any(Object)
+            );
+            const agreementInsert = mockDb.values.mock.calls[1][0];
+            expect(agreementInsert.template).toBe(
+                'resource:org.accordproject.protocol@1.0.0.Template#' + encodeURIComponent(template),
+            );
+            expect(agreementInsert.templateHash).toEqual(expect.any(String));
+        });
+
+        it('fetches a wrapped uppercase relationship instead of caching nothing', async () => {
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+            mockDb.insert = jest.fn().mockReturnThis();
+            mockDb.values = jest.fn().mockReturnThis();
+            mockDb.onConflictDoNothing = jest.fn<any>().mockResolvedValue([]);
+            mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 1 }]);
+            mockDb.select.mockReturnValue(mockDb);
+            mockDb.from.mockReturnValue(mockDb);
+            mockDb.where.mockReturnValue(mockDb);
+            mockDb.limit.mockResolvedValueOnce([]);
+
+            const valModule = require('./concertovalidation');
+            const actual = jest.requireActual('./concertovalidation') as any;
+            valModule.concertoValidation.mockReset();
+            valModule.concertoValidation.mockImplementation(actual.concertoValidation);
+
+            const template = 'resource:org.accordproject.protocol@1.0.0.Template#' +
+                encodeURIComponent('HTTPS://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta');
+            const response = await request(app)
+                .post('/agreements/')
+                .send({
+                    uri: 'apap://agreement-ldp-wrapped',
+                    template,
+                    agreementStatus: 'DRAFT',
+                    data: {
+                        $class: 'org.example.TemplateModel',
+                        price: 1,
+                    },
+                });
+
+            expect(response.status).toBe(200);
+            expect((global as any).fetch).toHaveBeenCalledWith(
+                'https://templates.accordproject.org/archives/latedeliveryandpenalty@1.0.0.cta',
+                expect.any(Object)
+            );
+            const agreementInsert = mockDb.values.mock.calls[1][0];
+            expect(agreementInsert.template).toBe(template);
+            expect(agreementInsert.templateHash).toEqual(expect.any(String));
         });
 
         it('should reuse existing template record when template URI already exists in database with a different hash', async () => {
@@ -1580,6 +1718,62 @@ describe('POST / - Agreement Creation with External Template', () => {
                 expect(res.status).toBe(200);
                 expect(putDb.update).toHaveBeenCalled();
                 expect(templateUriFromReference(putDb.set.mock.calls[0][0].template)).toBe(sent.template);
+            },
+        );
+
+        it.each(['DRAFT', 'COMPLETED'])(
+            'keeps the $timestamp of each history entry on PUT while %s',
+            async (agreementStatus) => {
+                useRealConcertoValidation();
+                const entry = { agreementStatus: 'DRAFT', data: '{}', metadata: { values: [] as any[] } };
+                const sent = {
+                    uri: 'apap://agreement-1',
+                    template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
+                    agreementStatus,
+                    data: { price: 10 },
+                    historyEntries: [
+                        { ...entry, $timestamp: '2023-01-05T10:00:00Z' },
+                        { ...entry, $timestamp: '2024-06-01T09:30:00.000+05:30' },
+                        entry,
+                    ],
+                };
+                mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
+                await request(app).post('/agreements/').send(sent);
+                const inserted = mockDb.values.mock.calls[0][0];
+                putDb.limit.mockResolvedValueOnce([{ id: 5, ...inserted }]);
+                putDb.returning.mockResolvedValueOnce([{ id: 5, ...inserted }]);
+
+                const res = await request(putApp).put('/agreements/5').send(sent);
+
+                expect(res.status).toBe(200);
+                const written = putDb.set.mock.calls[0][0].historyEntries;
+                expect(written.map((e: any) => e.$timestamp)).toEqual([
+                    '2023-01-05T10:00:00Z',
+                    '2024-06-01T09:30:00.000+05:30',
+                    undefined,
+                ]);
+            },
+        );
+
+        it.each(['not-a-date', '2024-01-01', '2024-13-45T10:00:00Z', 5])(
+            'rejects the invalid history entry $timestamp %p on POST and PUT',
+            async ($timestamp) => {
+                useRealConcertoValidation();
+                const sent = {
+                    uri: 'apap://agreement-1',
+                    template: 'ap://latedeliveryandpenalty@1.0.0#abc123',
+                    agreementStatus: 'DRAFT',
+                    data: { price: 10 },
+                    historyEntries: [{ agreementStatus: 'DRAFT', data: '{}', metadata: { values: [] as any[] }, $timestamp }],
+                };
+
+                const post = await request(app).post('/agreements/').send(sent);
+                const put = await request(putApp).put('/agreements/5').send(sent);
+
+                expect([post.status, put.status]).toEqual([400, 400]);
+                expect(JSON.stringify(put.body)).toContain('historyEntries[0].$timestamp');
+                expect(mockDb.values).not.toHaveBeenCalled();
+                expect(putDb.set).not.toHaveBeenCalled();
             },
         );
 

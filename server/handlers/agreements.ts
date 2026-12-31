@@ -26,7 +26,7 @@ import {
     templateUriFromReference,
     validateAgreementBody,
 } from '../services/agreementService';
-import { matchAnyUri, templateUriCandidates } from '../services/templateUri';
+import { matchAnyUri, templateUriCandidates, uriStartsWithScheme } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
 import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -68,7 +68,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
         if (templateUri) {
             const matchingRetriever = availableRetrievers.find(r => 
-                r.getURISchemes().some(scheme => templateUri.startsWith(`${scheme}:`))
+                r.getURISchemes().some(scheme => uriStartsWithScheme(templateUri, scheme))
             );
 
             if (matchingRetriever) {
@@ -201,9 +201,9 @@ const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
  * and delegates the conversion to the template engine's draft support for the requested format.
  */
 crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
-    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const format = req.params.format;
     assertSupportedConversionFormat(format);
+    const id = await resolveAgreementId(res.locals.db, req.params.id);
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
     const draftResult = await convertAgreement(context, id, format);
     res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
@@ -315,21 +315,27 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
 // can't have a header added there without threading LCP concerns into a
 // resource-agnostic router. Registered before `router.use('/', crudRouter)` so
-// it runs first; it only decorates GET requests for a bare numeric id (never
-// /:id/terms, /:id/legal-context, /:id/convert/:format, etc.) and only when
-// the crud handler ends up resolving the id (status 200) — the res.json
+// it runs first; it only decorates GET and HEAD requests for a single path segment
+// (never /:id/terms, /:id/legal-context, /:id/convert/:format, etc.) and only
+// when the crud handler ends up resolving the id (status 200) — the res.json
 // override lets it see the status crud.ts already set before deciding whether
 // to add the header, so a 404 for an unknown agreement doesn't get a Link
 // header pointing at documents that don't exist either.
+// The segment is either the integer id or the percent-encoded agreement uri
+// (#410). The sub-routes accept both (#446), so the links reuse the segment
+// exactly as the client sent it. The targets are relative to the request URL
+// (RFC 8288 section 3.1), so they stay correct when a reverse proxy publishes the
+// server under a subpath. The leading `./` keeps a `:` in an agreement uri from
+// being read as a URL scheme.
 router.use((req, res, next) => {
-    if (req.method === 'GET' && /^\/\d+$/.test(req.path)) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+$/.test(req.path)) {
         const id = req.path.slice(1);
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `<${req.baseUrl}/${id}/legal-context>; rel="legal-context"`,
-                    `<${req.baseUrl}/${id}/terms>; rel="terms-of-service"`,
+                    `<./${id}/legal-context>; rel="legal-context"`,
+                    `<./${id}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);

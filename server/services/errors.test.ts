@@ -2,12 +2,16 @@ import {
     ServiceError,
     TemplateNotFoundError,
     TemplateDuplicateError,
+    SharedModelImmutableError,
+    SharedModelInUseError,
     AgreementNotFoundError,
     AgreementConversionError,
     InvalidPayloadError,
     ValidationError,
     UpstreamApiError,
     AgreementTriggerError,
+    AgreementNotTriggerableError,
+    isClientSafeError,
 } from './errors';
 
 describe('ServiceError', () => {
@@ -60,6 +64,22 @@ describe('Template errors', () => {
         expect(err.statusCode).toBe(409);
         expect(err.code).toBe('TEMPLATE_DUPLICATE');
         expect(err.details).toEqual({ uri: 'resource:foo#bar' });
+    });
+
+    it('SharedModelImmutableError -> 409 SHARED_MODEL_IMMUTABLE with identifier in details', () => {
+        const err = new SharedModelImmutableError(7);
+        expect(err.statusCode).toBe(409);
+        expect(err.code).toBe('SHARED_MODEL_IMMUTABLE');
+        expect(err.details).toEqual({ identifier: 7 });
+        expect(err.message).toContain('7');
+    });
+
+    it('SharedModelInUseError -> 409 SHARED_MODEL_IN_USE with identifier in details', () => {
+        const err = new SharedModelInUseError(9);
+        expect(err.statusCode).toBe(409);
+        expect(err.code).toBe('SHARED_MODEL_IN_USE');
+        expect(err.details).toEqual({ identifier: 9 });
+        expect(err.message).toContain('9');
     });
 });
 
@@ -162,5 +182,21 @@ describe('Upstream errors', () => {
         expect(err).toBeInstanceOf(AgreementTriggerError);
         expect(err).toBeInstanceOf(ServiceError);
         expect(err).toBeInstanceOf(Error);
+    });
+
+    it('AgreementNotTriggerableError -> 409 AGREEMENT_NOT_TRIGGERABLE with clientSafe = true', () => {
+        const err = new AgreementNotTriggerableError(42, 'SUPERSEDED');
+        expect(err).toBeInstanceOf(AgreementNotTriggerableError);
+        expect(err).toBeInstanceOf(ServiceError);
+        expect(err.statusCode).toBe(409);
+        expect(err.code).toBe('AGREEMENT_NOT_TRIGGERABLE');
+        expect(isClientSafeError(err)).toBe(true);
+        expect(err.toJSON()).toEqual({
+            error: {
+                code: 'AGREEMENT_NOT_TRIGGERABLE',
+                message: 'Agreement 42 cannot be triggered because its status is SUPERSEDED',
+                details: { agreementId: 42, status: 'SUPERSEDED' },
+            },
+        });
     });
 });

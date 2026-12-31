@@ -15,7 +15,21 @@
 import { eq, inArray, type AnyColumn, type SQL } from 'drizzle-orm';
 
 export const TEMPLATE_RELATIONSHIP_PREFIX = 'resource:org.accordproject.protocol@1.0.0.Template#';
-const BARE_TEMPLATE_SCHEME = /^(?:https?|ap):\/\//;
+export const SHARED_MODEL_RELATIONSHIP_PREFIX = 'resource:org.accordproject.protocol@1.0.0.SharedModel#';
+const BARE_TEMPLATE_SCHEMES = ['http', 'https', 'ap'];
+
+/**
+ * RFC 3986 §3.1: URI schemes are case-insensitive, so scheme matching in APAP
+ * lowercases both sides instead of comparing string prefixes literally —
+ * `HTTPS://…`, `HtTpS://…` and `https://…` all match scheme `https`.
+ *
+ * @param hierarchical require the `scheme://` hierarchical form rather than a
+ *                     bare `scheme:` prefix.
+ */
+export function uriStartsWithScheme(uri: string, scheme: string, hierarchical = false): boolean {
+    const schemePrefix = hierarchical ? `${scheme.toLowerCase()}://` : `${scheme.toLowerCase()}:`;
+    return uri.toLowerCase().startsWith(schemePrefix);
+}
 
 /**
  * Unwraps a Concerto relationship (`resource:{type}#{identifier}`) back to the
@@ -40,21 +54,14 @@ export function templateUriFromReference<T extends string | null | undefined>(re
  */
 export function normalizeAgreementTemplateReference(reference: string): string {
     if (reference.startsWith('resource:')) return reference;
-    if (!BARE_TEMPLATE_SCHEME.test(reference)) return reference;
+    if (!BARE_TEMPLATE_SCHEMES.some((scheme) => uriStartsWithScheme(reference, scheme, true))) return reference;
     return `${TEMPLATE_RELATIONSHIP_PREFIX}${encodeURIComponent(reference)}`;
 }
 
-/**
- * Builds the deduplicated list of equivalent template URI forms in priority
- * order for symmetric lookup between `Template.uri` and `Agreement.template`.
- *
- * Supports:
- * - bare template URIs (`dan2`, `https://...`, `ap://...`),
- * - `resource:...#<id>` template URIs (as emitted by `export-template.js` and
- *   the REST walkthrough), and
- * - `encodeURIComponent` (POST) vs `encodeURI` (PUT Concerto serializer) spellings.
- */
-export function templateUriCandidates(reference: string | null | undefined): string[] {
+function buildUriCandidates(
+    reference: string | null | undefined,
+    relationshipPrefix: string,
+): string[] {
     if (!reference) return [];
 
     const candidates = new Set<string>();
@@ -74,12 +81,47 @@ export function templateUriCandidates(reference: string | null | undefined): str
         }
     } else {
         candidates.add(reference);
-        candidates.add(`${TEMPLATE_RELATIONSHIP_PREFIX}${reference}`);
-        candidates.add(`${TEMPLATE_RELATIONSHIP_PREFIX}${encodeURIComponent(reference)}`);
-        candidates.add(`${TEMPLATE_RELATIONSHIP_PREFIX}${encodeURI(reference)}`);
+        candidates.add(`${relationshipPrefix}${reference}`);
+        candidates.add(`${relationshipPrefix}${encodeURIComponent(reference)}`);
+        candidates.add(`${relationshipPrefix}${encodeURI(reference)}`);
     }
 
     return Array.from(candidates);
+}
+
+/**
+ * Builds the deduplicated list of equivalent template URI forms in priority
+ * order for symmetric lookup between `Template.uri` and `Agreement.template`.
+ *
+ * Supports:
+ * - bare template URIs (`dan2`, `https://...`, `ap://...`),
+ * - `resource:...#<id>` template URIs (as emitted by `export-template.js` and
+ *   the REST walkthrough), and
+ * - `encodeURIComponent` (POST) vs `encodeURI` (PUT Concerto serializer) spellings.
+ */
+export function templateUriCandidates(reference: string | null | undefined): string[] {
+    return buildUriCandidates(reference, TEMPLATE_RELATIONSHIP_PREFIX);
+}
+
+/**
+ * Builds the deduplicated list of equivalent SharedModel URI forms in priority
+ * order for lookup between `SharedModel.uri` and `Template.templateModel.sharedModel`.
+ */
+export function sharedModelUriCandidates(reference: string | null | undefined): string[] {
+    return buildUriCandidates(reference, SHARED_MODEL_RELATIONSHIP_PREFIX);
+}
+
+/**
+ * True when a template's `templateModel` omits inline `model` and supplies a
+ * non-empty `sharedModel` relationship that must be resolved from PostgreSQL.
+ */
+export function templateNeedsSharedModel(template: unknown): boolean {
+    if (!template || typeof template !== 'object') return false;
+    const templateModel = (template as Record<string, unknown>).templateModel;
+    if (!templateModel || typeof templateModel !== 'object') return false;
+    const model = (templateModel as Record<string, unknown>).model;
+    const sharedModel = (templateModel as Record<string, unknown>).sharedModel;
+    return model == null && typeof sharedModel === 'string' && sharedModel.trim().length > 0;
 }
 
 /**

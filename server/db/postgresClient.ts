@@ -8,6 +8,16 @@ const REQUIRED_ENV = [
   'POSTGRES_DATABASE',
 ];
 
+/** Parse a discrete PostgreSQL port consistently for the server and migrations. */
+export function parsePostgresPort(value: string): number {
+  const decimal = value.trim();
+  const port = Number(decimal);
+  if (!/^\d+$/.test(decimal) || port < 1 || port > 65535) {
+    throw new Error('PostgreSQL configuration error: POSTGRES_PORT must be a decimal integer from 1 to 65535.');
+  }
+  return port;
+}
+
 export function createPostgresClient(env: NodeJS.ProcessEnv) {
   if (env.POSTGRES_URL) {
     return postgres(env.POSTGRES_URL);
@@ -24,7 +34,7 @@ export function createPostgresClient(env: NodeJS.ProcessEnv) {
 
   return postgres({
     host: env.POSTGRES_HOST,
-    port: Number(env.POSTGRES_PORT),
+    port: parsePostgresPort(env.POSTGRES_PORT!),
     user: env.POSTGRES_USER,
     password: env.POSTGRES_PASSWORD,
     database: env.POSTGRES_DATABASE,

@@ -21,7 +21,7 @@ import mcpRouter, { startSessionCleanup } from './handlers/mcp';
 import authRouter from './handlers/auth';
 import lcpRouter from './handlers/lcp';
 import { createA2AComponents } from './handlers/a2a';
-import { loadA2AConfig } from './config';
+import { loadA2AConfig, localHttpOrigin, parseHttpPort } from './config';
 import { createLegacyPolicyContext } from './services/policy';
 import { createAuthAdapter } from './auth/registry';
 import { restJsonBodyParser } from './middleware/jsonBodyParser';
@@ -81,9 +81,9 @@ startSessionCleanup();
 app.use(globalErrorHandler);
 
 const HOST = process.env.HOST || 'localhost';
-const PORT = parseInt(process.env.PORT || '9000', 10);
+const PORT = parseHttpPort(process.env.PORT);
 const server = app.listen(PORT, HOST, () => {
-  console.info(`API listening at http://${HOST}:${PORT}`);
+  console.info(`API listening at ${localHttpOrigin(HOST, PORT)}`);
 });
 
 

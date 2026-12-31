@@ -9,7 +9,7 @@ import {
     buildAgreementLegalContext,
     buildServerLegalContext,
 } from './lcpService';
-import { AgreementNotFoundError } from './errors';
+import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
 import { DevelopmentPrincipal } from '../auth/types';
 
 jest.mock('./agreementService', () => ({
@@ -91,6 +91,10 @@ describe('lcpService', () => {
         it('rejects the wrong digest length', () => {
             expect(() => assertAtrHash(`0x${'a'.repeat(63)}`)).toThrow();
         });
+
+        it('throws InvalidConfigurationError on invalid digests', () => {
+            expect(() => assertAtrHash('bad-hash')).toThrow(InvalidConfigurationError);
+        });
     });
 
     describe('assertAbsoluteHttpsUrl', () => {
@@ -110,6 +114,11 @@ describe('lcpService', () => {
 
         it('includes the caller-supplied label in the error', () => {
             expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(/LCP_TERMS_URL/);
+        });
+
+        it('throws InvalidConfigurationError for invalid or non-https URLs', () => {
+            expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
+            expect(() => assertAbsoluteHttpsUrl('http://apap.example', 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
         });
     });
 
@@ -153,6 +162,12 @@ describe('lcpService', () => {
 
         it('throws instead of deriving the base URL from a request (Host is client-controlled)', () => {
             expect(() => resolvePublicBaseUrl()).toThrow(/APAP_PUBLIC_BASE_URL must be set/);
+        });
+
+        it('throws InvalidConfigurationError when unset or containing query/fragment delimiters', () => {
+            expect(() => resolvePublicBaseUrl()).toThrow(InvalidConfigurationError);
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example?foo=bar';
+            expect(() => resolvePublicBaseUrl()).toThrow(InvalidConfigurationError);
         });
     });
 
@@ -309,6 +324,20 @@ describe('lcpService', () => {
             expect(doc.atrHash).toBeUndefined();
             expect(mockedCreateAgreementDrafter).not.toHaveBeenCalled();
             expect(mockedConvertAgreement).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['https://apap.example/api/v1', 'https://apap.example/api/v1/agreements/3/terms', 'https://apap.example/api/v1/agreements/3'],
+            ['https://apap.example/api/v1/', 'https://apap.example/api/v1/agreements/3/terms', 'https://apap.example/api/v1/agreements/3'],
+            ['https://apap.example/api/v1///', 'https://apap.example/api/v1/agreements/3/terms', 'https://apap.example/api/v1/agreements/3'],
+            ['https://apap.example', 'https://apap.example/agreements/3/terms', 'https://apap.example/agreements/3'],
+            ['https://apap.example/', 'https://apap.example/agreements/3/terms', 'https://apap.example/agreements/3'],
+        ])('preserves subpath prefixes in terms and api URLs for base URL %s', async (baseUrl, expectedTerms, expectedApi) => {
+            const db = createMockDb();
+            db._setReturn([{ id: 3, agreementStatus: 'DRAFT', metadata: null }]);
+            const doc = await buildAgreementLegalContext(db, 3, baseUrl);
+            expect(doc.terms).toBe(expectedTerms);
+            expect(doc.api).toBe(expectedApi);
         });
 
         it('includes atrHash from SIGNING onward, hashing exactly the served terms bytes', async () => {

@@ -3,25 +3,31 @@ import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
+    AgreementNotTriggerableError,
     AgreementConversionError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    InvalidIdentifierError,
     InvalidPayloadError,
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
+// Must stay above template-engine, which crashes on load on Node 25 without it.
+import './localStorageGuard';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
+import { isUriIdentifier, parseIntegerId } from './identifiers';
 import { authorize, type PolicyContext } from './policy';
 import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
     templateUriCandidates,
+    templateNeedsSharedModel,
     matchAnyUri,
 } from './templateUri';
 
@@ -99,7 +105,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
         return a.every((item, i) => deepEqual(item, b[i]));
     }
     const aKeys = Object.keys(a as Record<string, unknown>);
-    const bKeys = Object.keys(b as Record<string, unknown>);
+    // Rows stored from untagged input have no nested `$class`; Concerto adds it on PUT.
+    // Skip the incoming one only then. A stored `$class` is still compared.
+    const bKeys = Object.keys(b as Record<string, unknown>).filter((key) => key !== '$class' || aKeys.includes(key));
     if (aKeys.length !== bKeys.length) return false;
     return aKeys.every((key) =>
         Object.prototype.hasOwnProperty.call(b, key) &&
@@ -204,7 +212,7 @@ async function queryAgreements(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
     lookahead: 0 | 1 = 0,
-): Promise<{ rows: AgreementRow[]; limit: number }> {
+): Promise<{ rows: AgreementRow[]; limit: number; offset: number }> {
     await authorize(context, 'agreements:list', { type: 'agreement-collection' });
     const { db } = context;
     const limit = Math.min(100, Math.max(1, opts.limit ?? 100));
@@ -221,7 +229,7 @@ async function queryAgreements(
         .orderBy(asc(Agreement.id))
         .limit(limit + lookahead)
         .offset(offset);
-    return { rows, limit };
+    return { rows, limit, offset };
 }
 
 /**
@@ -244,16 +252,19 @@ export async function listAgreements(
  * Lists agreements with an exact `hasMore` signal using a `limit + 1` lookahead
  * query, avoiding false positives when the total row count is an exact multiple
  * of `limit`. Shares `queryAgreements` with `listAgreements` so authorization,
- * clamping, and ordering stay in one place.
+ * clamping, and ordering stay in one place. `nextOffset` uses the effective
+ * page size and is present only when another page exists.
  */
 export async function listAgreementsWithHasMore(
     context: PolicyContext,
     opts: { limit?: number; offset?: number } = {},
-): Promise<{ items: AgreementRow[]; hasMore: boolean }> {
-    const { rows, limit } = await queryAgreements(context, opts, 1);
+): Promise<{ items: AgreementRow[]; hasMore: boolean; nextOffset?: number }> {
+    const { rows, limit, offset } = await queryAgreements(context, opts, 1);
+    const hasMore = rows.length > limit;
     return {
         items: rows.slice(0, limit),
-        hasMore: rows.length > limit,
+        hasMore,
+        ...(hasMore ? { nextOffset: offset + limit } : {}),
     };
 }
 
@@ -293,6 +304,35 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
 }
 
 /**
+ * Resolves an agreement identifier (integer ID or resource URI) to its numeric row ID
+ * without reading the full row or requiring `agreements:read` authorization.
+ */
+export async function resolveAgreementId(
+    context: PolicyContext,
+    rawId: string,
+    action: 'agreements:convert' | 'agreements:trigger',
+): Promise<number> {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return id;
+    }
+    if (!isUriIdentifier(rawId)) {
+        throw new InvalidIdentifierError('Agreement', rawId);
+    }
+    // Authorize before revealing whether the URI exists. The operation also checks the resolved ID.
+    await authorize(context, action, { type: 'agreement', id: rawId });
+    const rows = await context.db
+        .select({ id: Agreement.id })
+        .from(Agreement)
+        .where(eq(Agreement.uri, rawId))
+        .limit(1);
+    if (rows.length === 0) {
+        throw new AgreementNotFoundError(rawId);
+    }
+    return rows[0].id;
+}
+
+/**
  * Resolves an agreement's `template` field to the template URI it names. The
  * field is either a plain URI or a Concerto relationship,
  * `resource:{ns}.Template#{identifier}`, whose identifier may be
@@ -315,6 +355,13 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
 // unencoded fragment from the bytes they sent. See `./templateUri.ts` for the
 // shared URI normalization and candidate helpers.
 
+// Same format Concerto requires for DateTime fields. It does not check `$timestamp` itself.
+const QUALIFIED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+function isQualifiedDateTime(value: unknown): boolean {
+    return typeof value === 'string' && QUALIFIED_DATE_TIME.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 /**
  * Validates an Agreement create/update body.
  * Intentionally mutates the caller's body: POST inserts that object and relies on
@@ -332,7 +379,21 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
     if (body && typeof body === 'object' && !Array.isArray(body) && typeof body.template === 'string') {
         body.template = normalizeAgreementTemplateReference(body.template);
     }
-    return concertoValidation('Agreement', body);
+    const result = await concertoValidation('Agreement', body);
+    // Concerto stamps transactions with the current time and ignores the `$timestamp` sent.
+    // A history entry must keep its own time, so put back exactly what the caller sent.
+    for (const [index, entry] of (result.data?.historyEntries ?? []).entries()) {
+        const { $timestamp } = body.historyEntries[index];
+        if ($timestamp === undefined) {
+            delete entry.$timestamp;
+        } else if ($timestamp === null || isQualifiedDateTime($timestamp)) {
+            entry.$timestamp = $timestamp;
+        } else {
+            const message = `Expected historyEntries[${index}].$timestamp to be a date-time with a time zone but found ${JSON.stringify($timestamp)}`;
+            return { success: false, error: { errors: [{ message }] } };
+        }
+    }
+    return result;
 }
 
 // Private helper. Both convertAgreement and triggerAgreement need the same
@@ -378,7 +439,9 @@ async function resolveTemplateForAgreement(db: DbExecutor, agreement: typeof Agr
                 .find((row): row is NonNullable<typeof row> => row !== undefined) ?? found[0];
     }
 
-    const apTemplate = await templateFromDatabase(templateRow);
+    const apTemplate = templateNeedsSharedModel(templateRow)
+        ? await templateFromDatabase(templateRow, db)
+        : await templateFromDatabase(templateRow);
     return { template: templateRow, apTemplate };
 }
 
@@ -409,7 +472,25 @@ function mostSpecificRequestTypes(apTemplate: any, requestTypes: string[]): stri
     return requestTypes.filter((fqn) => !extended.has(fqn));
 }
 
-async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<void> {
+/** Fill omitted fields from Concerto without changing supplied values or adding runtime metadata. */
+function applyRequestDefaults(input: unknown, normalized: unknown): unknown {
+    if (Array.isArray(input) && Array.isArray(normalized)) {
+        return input.map((item, index) => applyRequestDefaults(item, normalized[index]));
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+        !normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+        return input;
+    }
+
+    const defaults = Object.entries(normalized).filter(([key]) =>
+        !key.startsWith('$') && !Object.prototype.hasOwnProperty.call(input, key));
+    const normalizedFields = normalized as Record<string, unknown>;
+    const supplied = Object.entries(input).map(([key, value]) =>
+        [key, applyRequestDefaults(value, normalizedFields[key])]);
+    return Object.fromEntries([...defaults, ...supplied]);
+}
+
+async function validateTriggerRequest(apTemplate: any, agreementId: number, requestBody: any): Promise<unknown> {
     if (!requestBody || typeof requestBody !== 'object' || !requestBody.$class) {
         throw new InvalidPayloadError('Request payload must include a $class discriminator', {
             agreementId,
@@ -428,7 +509,7 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
         );
     }
 
-    const { success, error } = await concertoValidation(
+    const { success, error, data } = await concertoValidation(
         requestBody.$class,
         requestBody,
         apTemplate.getModelManager(),
@@ -439,6 +520,7 @@ async function validateTriggerRequest(apTemplate: any, agreementId: number, requ
             errors: error?.errors ?? [],
         });
     }
+    return applyRequestDefaults(requestBody, data);
 }
 
 export const SUPPORTED_CONVERSION_FORMATS = ['html', 'markdown'] as const;
@@ -538,6 +620,15 @@ export async function convertAgreement(
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
+/** Statuses where an agreement has been replaced and can no longer be triggered. */
+const NON_TRIGGERABLE_STATUSES: ReadonlySet<string> = new Set(['SUPERSEDED']);
+
+function assertAgreementTriggerable(agreementId: number, status: string | undefined): void {
+    if (status && NON_TRIGGERABLE_STATUSES.has(status)) {
+        throw new AgreementNotTriggerableError(agreementId, status);
+    }
+}
+
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
@@ -547,8 +638,8 @@ export async function triggerAgreement(
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
-    await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
-    let processor = new TemplateArchiveProcessor(initialApTemplate);
+    assertAgreementTriggerable(agreementId, agreement.agreementStatus);
+    const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
     // SELECT FOR UPDATE blocks a concurrent trigger from reading the agreement's
@@ -569,27 +660,33 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        assertAgreementTriggerable(agreementId, lockedAgreement.agreementStatus);
+        let apTemplate = initialApTemplate;
+        let triggerRequest = initialRequest;
 
+        // Hashes take precedence over URIs. For URI-bound agreements, different
+        // stored spellings can select different exact matches before URI fallback.
         if (
-            templateUriFromReference(lockedAgreement.template) !== templateUriFromReference(agreement.template) ||
-            lockedAgreement.templateHash !== agreement.templateHash
+            lockedAgreement.templateHash !== agreement.templateHash ||
+            (!lockedAgreement.templateHash && lockedAgreement.template !== agreement.template)
         ) {
-            const { apTemplate: refreshedTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement);
-            await validateTriggerRequest(refreshedTemplate, agreementId, requestBody);
-            processor = new TemplateArchiveProcessor(refreshedTemplate);
+            ({ apTemplate } = await resolveTemplateForAgreement(tx, lockedAgreement));
+            triggerRequest = await validateTriggerRequest(apTemplate, agreementId, requestBody);
         }
 
+        const processor = new TemplateArchiveProcessor(apTemplate);
         let triggerResult;
         try {
             const agreementData = parseAgreementJsonObject(lockedAgreement.data, 'data');
-            let currentState = lockedAgreement.state;
-            if (currentState == null) {
-                const initResult = await processor.init(agreementData);
-                currentState = initResult.state;
-            } else {
-                currentState = parseAgreementJsonObject(currentState, 'state');
+            let currentState: unknown;
+            // A stateless template needs neither initialization nor persisted state.
+            if (apTemplate.isStateful()) {
+                const storedState = lockedAgreement.state;
+                currentState = storedState == null
+                    ? (await processor.init(agreementData)).state
+                    : parseAgreementJsonObject(storedState, 'state');
             }
-            triggerResult = await processor.trigger(agreementData, requestBody, currentState);
+            triggerResult = await processor.trigger(agreementData, triggerRequest, currentState);
         } catch (err) {
             const reason = err instanceof Error ? err.message : String(err);
             throw new AgreementTriggerError(String(agreementId), reason);

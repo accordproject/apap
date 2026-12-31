@@ -92,6 +92,19 @@ describe('HttpModelRetriever', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it.each([
+        'https://raw.githubusercontent.com/accordproject/%2e%2e/torvalds/linux/master/README',
+        'https://raw.githubusercontent.com/accordproject/%252e%252e/torvalds/linux/master/README',
+    ])('rejects encoded dot segments before fetching, without attaching the token: %s', async (uri) => {
+        process.env.EXTERNAL_TEMPLATE_TOKEN = 'secret-model-token-456';
+        const fetchMock = jest.fn();
+        globalThis.fetch = fetchMock as any;
+
+        await expect(retriever.fetchModel(uri)).rejects.toThrow('SSRF Prevention:');
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('preserves valid versioned paths and query parameters while rejecting disallowed characters', async () => {
         const mockBytes = new TextEncoder().encode('namespace org.accordproject.v1');
         const fetchMock = jest.fn<any>().mockResolvedValue({

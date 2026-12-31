@@ -1,6 +1,16 @@
 import { createPostgresClient } from './postgresClient';
 
 describe('PostgreSQL connection configuration', () => {
+  it.each(['0', '65536', '5432.5', '0x1538', 'not-a-port'])(
+    'rejects invalid discrete port %s before handing it to the driver',
+    (POSTGRES_PORT) => {
+      expect(() => createPostgresClient({
+        POSTGRES_HOST: 'localhost', POSTGRES_PORT, POSTGRES_USER: 'user',
+        POSTGRES_PASSWORD: 'password', POSTGRES_DATABASE: 'apap',
+      })).toThrow(/POSTGRES_PORT.*1.*65535/);
+    },
+  );
+
   it('passes separate credentials literally to the driver', () => {
     const client = createPostgresClient({
       POSTGRES_HOST: 'localhost',

@@ -38,4 +38,9 @@ describe('Drizzle PostgreSQL configuration', () => {
             POSTGRES_PORT: '5433',
         })).toEqual({ url });
     });
+
+    test.each(['0', '65536', '5432.5', '0x1538'])('rejects invalid port %s for migrations', (POSTGRES_PORT) => {
+        expect(() => loadCredentials({ POSTGRES_HOST: 'localhost', POSTGRES_PORT }))
+            .toThrow(/POSTGRES_PORT.*1.*65535/);
+    });
 });

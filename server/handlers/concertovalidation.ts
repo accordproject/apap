@@ -1,6 +1,7 @@
 import './retrievers/allowlist';
 import { MODEL } from '../db/schema';
 import { ValidationResult } from './crud';
+import { toJsonScalar } from './concertoSerialization';
 import { Factory, ModelManager, Serializer } from '@accordproject/concerto-core';
 
 /**
@@ -50,27 +51,41 @@ export function getDefaultModelManager(): Promise<ModelManager> {
     return pending;
 }
 
+function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /**
  * Normalizes an Agreement JSON scalar field (`data` or `state`) into a single-encoded
- * JSON string. Objects/arrays are stringified once; existing string values are validated
- * as JSON and preserved as-is so pre-serialized OpenAPI/round-trip payloads are not
- * double-encoded.
+ * JSON object string. Plain objects are stringified once; existing string values are
+ * parsed and preserved as-is so pre-serialized OpenAPI/round-trip payloads are not
+ * double-encoded. Non-object JSON values (arrays, primitives, `"null"`) are rejected
+ * because convert/terms/legal-context/trigger all require JSON objects.
  */
 function normalizeAgreementJsonField(value: unknown, fieldName: string): string {
     if (typeof value === 'string') {
+        let parsed: unknown;
         try {
-            JSON.parse(value);
+            parsed = JSON.parse(value);
         } catch {
             throw new Error(`Invalid JSON string for Agreement.${fieldName}`);
         }
+        if (!isPlainJsonObject(parsed)) {
+            throw new Error(`Agreement.${fieldName} must deserialize to a JSON object`);
+        }
         return value;
+    }
+    if (!isPlainJsonObject(value)) {
+        throw new Error(`Agreement.${fieldName} must be a JSON object`);
     }
     return JSON.stringify(value);
 }
 
 /**
- * Validates a request body against a specified Concerto model type using the ModelContextProtocol schema.
- * Stringifies the Agreement model's JSON-valued data and state fields before validation.
+ * Validates a request body against a specified Concerto model type using the
+ * ModelContextProtocol schema. Stringifies the Agreement model's JSON-valued
+ * `data` and `state` fields, and the Template model's JSON-valued
+ * `sampleRequest` field, before validation.
  * 
  * @param typeName - The name of the Concerto type to validate against
  * @param body - The object containing the payload to validate
@@ -96,6 +111,15 @@ export async function concertoValidation(typeName: string, body: any, modelManag
             }
             if (body.state) {
                 body.state = normalizeAgreementJsonField(body.state, 'state');
+            }
+        }
+
+        // The APAP Template model declares sampleRequest as a JSON scalar.
+        // Archive package.json can carry an object; normalize it the same way
+        // templateToConcerto does on output, while preserving existing strings.
+        if (typeName === 'Template' && body && typeof body === 'object') {
+            if (body.sampleRequest !== null && body.sampleRequest !== undefined) {
+                body.sampleRequest = toJsonScalar(body.sampleRequest);
             }
         }
 

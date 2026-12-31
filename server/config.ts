@@ -72,11 +72,21 @@ function positiveInt(
     return value;
 }
 
+/** Parse the HTTP listener port and use the default when it is unset. */
+export function parseHttpPort(value?: string | number): number {
+    const decimal = String(value ?? '').trim() || '9000';
+    const port = Number(decimal);
+    if (!/^\d+$/.test(decimal) || port < 1 || port > 65535) {
+        throw new Error('HTTP configuration error: PORT must be a decimal integer from 1 to 65535.');
+    }
+    return port;
+}
+
 /** Builds the default local HTTP origin for the server's bind address. */
-export function localHttpOrigin(host = 'localhost', port: string | number = 9000): string {
-    const bindHost = host || 'localhost';
+export function localHttpOrigin(host = 'localhost', port?: string | number): string {
+    const bindHost = (host ?? '').trim() || 'localhost';
     const address = isIPv6(bindHost) ? `[${bindHost}]` : bindHost;
-    return `http://${address}:${port === '' ? 9000 : port}`;
+    return `http://${address}:${parseHttpPort(port)}`;
 }
 
 function missingJwtVariables(env: z.infer<typeof envSchema>): string[] {
@@ -125,13 +135,17 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         if (env.PUBLIC_BASE_URL.includes('#')) {
             throw new Error('A2A configuration error: PUBLIC_BASE_URL must not contain a fragment.');
         }
+        const protocol = new URL(env.PUBLIC_BASE_URL).protocol;
+        if (isProduction && protocol !== 'https:') {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
+        }
+        if (protocol !== 'http:' && protocol !== 'https:') {
+            throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTP or HTTPS.');
+        }
     }
 
     const publicBaseUrl = (env.PUBLIC_BASE_URL ?? localHttpOrigin(env.HOST, env.PORT))
         .replace(/\/+$/, '');
-    if (isProduction && new URL(publicBaseUrl).protocol !== 'https:') {
-        throw new Error('A2A configuration error: PUBLIC_BASE_URL must use HTTPS in production.');
-    }
 
     let hs256: A2AHs256Config | undefined;
     if (authAdapter === 'hs256') {
@@ -139,11 +153,15 @@ export function loadA2AConfig(source: NodeJS.ProcessEnv = process.env): A2AConfi
         if (missing.length > 0) {
             throw new Error(`A2A configuration error: AUTH_ADAPTER=hs256 requires ${missing.join(', ')}.`);
         }
-        if ((env.A2A_JWT_SECRET as string).length < 32) {
+        const secret = env.A2A_JWT_SECRET as string;
+        if (secret.trim().length === 0) {
+            throw new Error('A2A configuration error: A2A_JWT_SECRET must not be blank.');
+        }
+        if (secret.length < 32) {
             throw new Error('A2A configuration error: A2A_JWT_SECRET must be at least 32 characters.');
         }
         hs256 = {
-            secret: env.A2A_JWT_SECRET as string,
+            secret,
             issuer: env.A2A_JWT_ISSUER as string,
             audience: env.A2A_JWT_AUDIENCE as string,
         };

@@ -138,13 +138,26 @@ export function templateToConcerto(row: TemplateRow): Record<string, unknown> {
 /**
  * Converts a SharedModel database row into a model-valid Concerto SharedModel
  * representation. `model` is a structure (`DomainModel`/`CtoModel`/`JsonModel`),
- * not a JSON scalar, so it is emitted unchanged.
+ * not a JSON scalar. CtoFile entries inside a CtoModel get their required
+ * discriminator filled when missing, without mutating the row.
  */
 export function sharedModelToConcerto(row: SharedModelRow): Record<string, unknown> {
+    const model = row.model as {
+        $class?: string;
+        ctoFiles?: unknown[];
+    } | null | undefined;
+    const projectedModel = model?.$class === 'org.accordproject.protocol@1.0.0.CtoModel'
+        && Array.isArray(model.ctoFiles)
+        ? {
+            ...model,
+            ctoFiles: model.ctoFiles.map(file => withProtocolClass(file, 'CtoFile')),
+        }
+        : row.model;
+
     return {
         $class: 'org.accordproject.protocol@1.0.0.SharedModel',
         $identifier: row.uri,
         uri: row.uri,
-        model: row.model,
+        model: projectedModel,
     };
 }

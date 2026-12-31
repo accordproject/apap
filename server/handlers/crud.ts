@@ -11,9 +11,38 @@ import { SQL } from 'drizzle-orm';
 // import { getUserRoles } from '../auth0/client';
 import { asyncHandler } from '../middleware/errorHandler';
 import { isUniqueViolation } from '../db/errors';
-import { DuplicateResourceError, InvalidIdentifierError, InvalidQueryParameterError, ServiceError } from '../services/errors';
+import {
+    AgreementNotFoundError,
+    DuplicateResourceError,
+    InvalidIdentifierError,
+    InvalidQueryParameterError,
+    ServiceError,
+    SharedModelNotFoundError,
+    TemplateNotFoundError,
+} from '../services/errors';
 import type { PolicyContext } from '../services/policy';
 import { createLegacyPolicyContext } from '../services/policy';
+import { MAX_INTEGER_ID, parseIntegerId, isUriIdentifier } from '../services/identifiers';
+
+export { MAX_INTEGER_ID, parseIntegerId, isUriIdentifier };
+
+/**
+ * The typed 404 for a `/:id` route that matched no row, so single-resource reads, updates
+ * and deletes answer with the same `{ error: { code, message, details } }` body as the
+ * service routes (for example `GET /agreements/:id/terms` gives `AGREEMENT_NOT_FOUND`).
+ */
+export function resourceNotFoundError(typeName: string, identifier: string): ServiceError {
+    switch (typeName) {
+        case 'Agreement':
+            return new AgreementNotFoundError(identifier);
+        case 'Template':
+            return new TemplateNotFoundError(identifier);
+        case 'SharedModel':
+            return new SharedModelNotFoundError(identifier);
+        default:
+            return new ServiceError('NOT_FOUND', 404, `${typeName} not found: ${identifier}`, { identifier });
+    }
+}
 
 /**
  * Regex that matches only characters safe for a SQL column identifier.
@@ -97,6 +126,13 @@ function defaultWhereClause<T extends PgTable<any>>(
 			throw new InvalidQueryParameterError(key);
 		}
 
+		// Postgres text cannot hold NUL (U+0000), so no row matches a value with
+		// one, and Postgres fails the query (SQLSTATE 22021) with a 500 that
+		// echoes the SQL. Reject it here, like the unusable values above.
+		if (typeof value === 'string' && value.includes('\u0000')) {
+			throw new InvalidQueryParameterError(key, 'a value without NUL (U+0000) characters');
+		}
+
 		const column = sql.raw(`"${snakeKey}"`);
 
 		if (value === null || value === 'null') {
@@ -148,11 +184,16 @@ function defaultWhereClause<T extends PgTable<any>>(
 					continue;
 				}
 
+				const operandRaw = opMatch[2];
+				if ((operator === '!=' || operator === '<>') && operandRaw.trim() === 'null') {
+					conditions.push(sql`${column} IS NOT NULL`);
+					continue;
+				}
+
 				if (isJsonOrArrayColumn(col)) {
 					throw new InvalidQueryParameterError(key, 'null');
 				}
 
-				const operandRaw = opMatch[2];
 				if (isEnumColumn(col)) {
 					if (operator !== '!=' && operator !== '<>') {
 						throw new InvalidQueryParameterError(key, `one of: ${col.enumValues.join(', ')}`);
@@ -168,10 +209,9 @@ function defaultWhereClause<T extends PgTable<any>>(
 					continue;
 				}
 
-				const operand = parseValue(operandRaw);
-				if (isIntegerColumn(col)) {
-					assertInt4(key, operand);
-				}
+				const operand = isIntegerColumn(col)
+					? parseInt4(key, operandRaw)
+					: parseValue(operandRaw);
 				conditions.push(sql`${column} ${sql.raw(operator)} ${operand}`);
 				continue;
 			}
@@ -186,10 +226,9 @@ function defaultWhereClause<T extends PgTable<any>>(
 		}
 
 		// default equality. On an integer column, a value Postgres cannot
-		// store as an integer is a client error, not a failed query (#340).
+		// store as a base-10 integer is a client error, not a failed query (#340, #616).
 		if (typeof value === 'string' && isIntegerColumn(col)) {
-			const parsed = parseValue(value);
-			assertInt4(key, parsed);
+			const parsed = parseInt4(key, value);
 			conditions.push(sql`${column} = ${parsed}`);
 			continue;
 		}
@@ -209,6 +248,7 @@ const JSON_OR_ARRAY_COLUMN_TYPES = ['PgJson', 'PgJsonb', 'PgArray'];
 const INTEGER_COLUMN_TYPES = ['PgSerial', 'PgInteger'];
 const INT4_MIN = -2147483648;
 const INT4_MAX = 2147483647;
+const STRICT_DECIMAL_INT_RX = /^-?\d+$/;
 
 /** True when `col` is a character-based column (`text`, `varchar`, `char`). */
 function isTextColumn(col: AnyColumn): boolean {
@@ -246,18 +286,21 @@ function isIntegerColumn(col: AnyColumn): boolean {
 }
 
 /**
- * Throws a typed 400 unless `operand` is a whole number that fits a Postgres
- * `integer`. Without this, Postgres rejects the query and the client gets a
- * 500 that echoes the SQL (#340).
+ * Parses a strict base-10 integer filter operand that fits a Postgres `integer`
+ * (`int4`). Rejects non-decimal literals (`0x10`, `0b10`, `0o10`, `1e2`, `1.0`,
+ * `+1`) that `Number()` would otherwise coerce (#616), as well as out-of-range
+ * values that Postgres rejects with a 500 (#340).
  */
-function assertInt4(key: string, operand: unknown): void {
-	const valid = typeof operand === 'number'
-		&& Number.isInteger(operand)
-		&& operand >= INT4_MIN
-		&& operand <= INT4_MAX;
-	if (!valid) {
+function parseInt4(key: string, raw: string): number {
+	const trimmed = raw.trim();
+	if (!STRICT_DECIMAL_INT_RX.test(trimmed)) {
 		throw new InvalidQueryParameterError(key, 'an integer');
 	}
+	const value = Number(trimmed);
+	if (!Number.isSafeInteger(value) || value < INT4_MIN || value > INT4_MAX) {
+		throw new InvalidQueryParameterError(key, 'an integer');
+	}
+	return value === 0 ? 0 : value;
 }
 
 /**
@@ -320,7 +363,7 @@ export type ValidationResult = {
 
 export type InsertValidator = {
     schema?: z.ZodSchema,
-    custom?: (body:any) => Promise<ValidationResult>,
+    custom?: (body: any, db?: any, method?: string) => Promise<ValidationResult>,
 }
 
 /**
@@ -372,22 +415,6 @@ interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
     listService: ListService<any>;
 }
 
-/** Largest value of a Postgres `integer` (`serial`) column. */
-export const MAX_INTEGER_ID = 2147483647;
-
-/**
- * Parses a path identifier for an integer-keyed table: a decimal integer from 1 to
- * MAX_INTEGER_ID, or `undefined` for anything else. `parseInt` would read `1abc` as 1,
- * and a larger value reaches Postgres, which rejects it as out of range.
- */
-export function parseIntegerId(raw: string): number | undefined {
-    if (!/^\d+$/.test(raw)) {
-        return undefined;
-    }
-    const id = Number(raw);
-    return id >= 1 && id <= MAX_INTEGER_ID ? id : undefined;
-}
-
 /**
  * Builds the row lookup for a single-resource route from its `:id` path segment.
  * The RI keys rows by integer `id`, but `openapi.json` and the generated client
@@ -408,7 +435,7 @@ export function pathIdentifierCondition<T extends PgTable<any> & TableWithId>(
     if (id !== undefined) {
         return eq(table.id, id);
     }
-    if (table.uri && /^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    if (table.uri && isUriIdentifier(raw)) {
         return eq(table.uri, raw);
     }
     return undefined;
@@ -511,9 +538,11 @@ function isOrderableColumn(col: AnyColumn): boolean {
  * @return A Drizzle order-by wrapper when the field exists on the table, otherwise `null`.
  * @throws {InvalidQueryParameterError} When `sortBy` names a non-orderable column (such as `json` or `json[]`).
  * @details Validates the requested sort field against the table definition and
- * column type, then constructs an ascending or descending order clause for list queries.
+ * column type, then constructs an ascending or descending order clause for list
+ * queries. Non-unique sort columns get `asc(id)` appended as a tie-breaker so
+ * `limit`/`offset` pagination cannot repeat or skip rows across pages.
  */
-function buildOrderClause<T extends PgTable<any>>(
+function buildOrderClause<T extends PgTable<any> & TableWithId>(
     table: T,
     sortBy?: string,
     sortOrder: 'asc' | 'desc' = 'asc'
@@ -525,7 +554,11 @@ function buildOrderClause<T extends PgTable<any>>(
     if (!isOrderableColumn(col)) {
         throw new InvalidQueryParameterError('sortBy', 'an orderable column');
     }
-    return sortOrder === 'desc' ? desc(col) : asc(col);
+    const primaryOrder = sortOrder === 'desc' ? desc(col) : asc(col);
+    if (col === table.id) {
+        return primaryOrder;
+    }
+    return sql`${primaryOrder}, ${asc(table.id)}`;
 }
 
 /**
@@ -671,34 +704,39 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     return res.status(400).json({ error: 'Missing request body' });
                 }
 
-                // Add organization to the request body
-                req.body = {
-                    ...req.body,
-                    organization: res.locals.orgId
-                };
+                const rawBody = req.body;
+                let validatedBody: any = rawBody;
 
-                // Validate body if schema provided
+                // Validate body if schema provided without overwriting rawBody yet,
+                // so Stage 2 (Concerto custom validation) still sees `$class` and
+                // any unrecognized keys that Zod's default strip mode drops.
                 if (validateBody?.schema) {
-                    const result = validateBody.schema.safeParse(req.body);
+                    const result = validateBody.schema.safeParse(rawBody);
                     if (!result.success) {
                         return res.status(400).json({ 
                             error: 'Invalid request body',
                             details: result.error.issues 
                         });
                     }
-                    req.body = result.data;  // Use validated data
+                    validatedBody = result.data;
                 }
 
                 if (validateBody?.custom) {
-                    const result = await validateBody.custom(req.body);
+                    const result = await validateBody.custom(rawBody, res.locals.db, req.method);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: result.error.errors
                         });
                     }
-                    req.body = result.data;  // Use validated data
+                    validatedBody = result.data;
                 }
+
+                // Attach organization after validation so synthetic fields never
+                // interfere with Concerto's strict property checks.
+                req.body = res.locals.orgId !== undefined
+                    ? { ...validatedBody, organization: res.locals.orgId }
+                    : validatedBody;
 
                 if (transformRequest) {
                     req.body = transformRequest(req);
@@ -741,7 +779,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     .limit(1);
 
                 if (!result.length) {
-                    return res.status(404).json({ error: 'Not found' });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
 
                 // Enhance single user response with roles
@@ -772,34 +810,39 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     });
                 }
 
-                req.body = {
-                    ...req.body,
-                    organization: res.locals.orgId
-                };
+                const rawBody = req.body;
+                let validatedBody: any = rawBody;
 
-                // Run schema validation independently
+                // Run schema validation without stripping keys before custom
+                // validation, so Concerto still sees `$class` and unknown fields.
                 if (validateBody?.schema) {
-                    const result = validateBody.schema.safeParse(req.body);
+                    const result = validateBody.schema.safeParse(rawBody);
                     if (!result.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: result.error.issues
                         });
                     }
-                    req.body = result.data;
+                    validatedBody = result.data;
                 }
 
                 // Run custom validation independently (not nested inside schema check)
                 if (validateBody?.custom) {
-                    const customResult = await validateBody.custom(req.body);
+                    const customResult = await validateBody.custom(rawBody, res.locals.db, req.method);
                     if (!customResult.success) {
                         return res.status(400).json({
                             error: 'Invalid request body',
                             details: customResult.error.errors
                         });
                     }
-                    req.body = customResult.data;
+                    validatedBody = customResult.data;
                 }
+
+                // Attach organization after validation so synthetic fields never
+                // interfere with Concerto's strict property checks.
+                req.body = res.locals.orgId !== undefined
+                    ? { ...validatedBody, organization: res.locals.orgId }
+                    : validatedBody;
 
                 if (transformRequest) {
                     req.body = transformRequest(req);
@@ -864,7 +907,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (!updated.length) {
-                    return res.status(404).json({ error: 'Not found' });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
 
                 if (transformResponse) {
@@ -916,10 +959,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                 }
 
                 if (!result.length) {
-                    return res.status(404).json({ 
-                        error: 'Not found',
-                        details: [{ message: `Resource with id ${req.params.id} does not exist` }]
-                    });
+                    throw resourceNotFoundError(typeName, req.params.id);
                 }
                 res.json({ status: 'deleted' });
         }));
