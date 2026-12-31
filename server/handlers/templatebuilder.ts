@@ -37,6 +37,7 @@ interface ApTemplateInstance {
         getModels(): ApModelFile[];
         getNamespaces(): string[];
         getType?(fqn: string): {
+            isAbstract?(): boolean;
             getAllSuperTypeDeclarations(): Array<{ getFullyQualifiedName(): string }>;
         };
     };
@@ -63,17 +64,23 @@ function selectMostSpecificStateType(apTemplate: ApTemplateInstance): string | u
 
     const customStateTypes = stateTypes.filter((fqn) => !RUNTIME_STATE_BASE_RE.test(fqn));
     if (customStateTypes.length === 0) return undefined;
-    if (customStateTypes.length === 1) return customStateTypes[0];
 
     const modelManager = apTemplate.getModelManager();
     if (typeof modelManager?.getType !== 'function') return customStateTypes[0];
 
+    const concreteStateTypes = customStateTypes.filter((fqn) => {
+        const decl = modelManager.getType!(fqn);
+        return typeof decl?.isAbstract === 'function' ? !decl.isAbstract() : true;
+    });
+    if (concreteStateTypes.length === 0) return undefined;
+    if (concreteStateTypes.length === 1) return concreteStateTypes[0];
+
     const extended = new Set(
-        customStateTypes.flatMap((fqn) =>
+        concreteStateTypes.flatMap((fqn) =>
             modelManager.getType!(fqn).getAllSuperTypeDeclarations().map((d) => d.getFullyQualifiedName()),
         ),
     );
-    return customStateTypes.find((fqn) => !extended.has(fqn)) ?? customStateTypes[0];
+    return concreteStateTypes.find((fqn) => !extended.has(fqn)) ?? concreteStateTypes[0];
 }
 
 /**
