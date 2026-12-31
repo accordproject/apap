@@ -10,6 +10,8 @@ import {
     ValidationError,
     UpstreamApiError,
     AgreementTriggerError,
+    AgreementNotTriggerableError,
+    isClientSafeError,
 } from './errors';
 
 describe('ServiceError', () => {
@@ -180,5 +182,21 @@ describe('Upstream errors', () => {
         expect(err).toBeInstanceOf(AgreementTriggerError);
         expect(err).toBeInstanceOf(ServiceError);
         expect(err).toBeInstanceOf(Error);
+    });
+
+    it('AgreementNotTriggerableError -> 409 AGREEMENT_NOT_TRIGGERABLE with clientSafe = true', () => {
+        const err = new AgreementNotTriggerableError(42, 'SUPERSEDED');
+        expect(err).toBeInstanceOf(AgreementNotTriggerableError);
+        expect(err).toBeInstanceOf(ServiceError);
+        expect(err.statusCode).toBe(409);
+        expect(err.code).toBe('AGREEMENT_NOT_TRIGGERABLE');
+        expect(isClientSafeError(err)).toBe(true);
+        expect(err.toJSON()).toEqual({
+            error: {
+                code: 'AGREEMENT_NOT_TRIGGERABLE',
+                message: 'Agreement 42 cannot be triggered because its status is SUPERSEDED',
+                details: { agreementId: 42, status: 'SUPERSEDED' },
+            },
+        });
     });
 });

@@ -1,4 +1,4 @@
-import { loadA2AConfig } from './config';
+import { loadA2AConfig, localHttpOrigin } from './config';
 
 describe('loadA2AConfig', () => {
     test.each(['9000junk', '65536', '0', '9000.5'])('rejects invalid HTTP port %s', (PORT) => {
@@ -168,12 +168,41 @@ describe('loadA2AConfig', () => {
             A2A_JWT_AUDIENCE: 'audience',
         })).toThrow(/at least 32 characters/);
     });
+
+    test.each([
+        ['spaces', ' '.repeat(32)],
+        ['tabs and newlines', '\t\n\r '.repeat(10)],
+    ])('rejects whitespace-only A2A_JWT_SECRET (%s) in production', (_label, A2A_JWT_SECRET) => {
+        expect(() => loadA2AConfig({
+            NODE_ENV: 'production',
+            AUTH_ADAPTER: 'hs256',
+            PUBLIC_BASE_URL: 'https://apap.example.com',
+            A2A_JWT_SECRET,
+            A2A_JWT_ISSUER: 'issuer',
+            A2A_JWT_AUDIENCE: 'audience',
+        })).toThrow(/A2A_JWT_SECRET must not be blank/);
+    });
+
+    test('preserves intentional whitespace in a non-blank A2A_JWT_SECRET', () => {
+        const secret = `  ${'a'.repeat(30)}  `;
+        expect(loadA2AConfig({
+            NODE_ENV: 'production',
+            AUTH_ADAPTER: 'hs256',
+            PUBLIC_BASE_URL: 'https://apap.example.com',
+            A2A_JWT_SECRET: secret,
+            A2A_JWT_ISSUER: 'issuer',
+            A2A_JWT_AUDIENCE: 'audience',
+        }).hs256?.secret).toBe(secret);
+    });
 });
 
 describe('derived A2A public URL', () => {
     it.each([
         ['::1', '9100', 'http://[::1]:9100'],
+        [' ::1 ', '9100', 'http://[::1]:9100'],
         ['127.0.0.1', '9100', 'http://127.0.0.1:9100'],
+        [' 127.0.0.1 ', '9100', 'http://127.0.0.1:9100'],
+        ['   ', '9000', 'http://localhost:9000'],
         ['', '', 'http://localhost:9000'],
     ])('builds a valid URL from HOST=%s and PORT=%s', (host, port, expected) => {
         const config = loadA2AConfig({
@@ -183,5 +212,6 @@ describe('derived A2A public URL', () => {
             PORT: port,
         });
         expect(config.publicBaseUrl).toBe(expected);
+        expect(localHttpOrigin(host, port)).toBe(expected);
     });
 });
