@@ -84,7 +84,7 @@ export function parseHttpPort(value?: string | number): number {
 
 /** Builds the default local HTTP origin for the server's bind address. */
 export function localHttpOrigin(host = 'localhost', port?: string | number): string {
-    const bindHost = host || 'localhost';
+    const bindHost = (host ?? '').trim() || 'localhost';
     const address = isIPv6(bindHost) ? `[${bindHost}]` : bindHost;
     return `http://${address}:${parseHttpPort(port)}`;
 }
