@@ -527,3 +527,72 @@ describe('Template Builder - Validation in templateFromDatabase', () => {
         });
     });
 });
+
+describe('Template Builder - WASM logic script extraction', () => {
+    it('base64-encodes exact .wasm bytes from archiveBuffer without NUL bytes', () => {
+        const wasmBytes = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0xff, 0xfe]);
+        const zip = new AdmZip();
+        zip.addFile('logic/logic.wasm', wasmBytes);
+
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ accordproject: { runtime: 'typescript', template: 'clause' } }),
+                getRequest: () => null,
+            }),
+            getTemplate: () => 'Hello {{name}}.',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({
+                getScripts: () => [{
+                    getIdentifier: () => 'logic/logic.wasm',
+                    // Simulates cicero-core decoding the binary entry as UTF-8
+                    contents: wasmBytes.toString('utf8'),
+                }],
+            }),
+            getStateTypes: () => [],
+        };
+
+        const row = extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', zip.toBuffer());
+
+        expect(row.logic.codes).toEqual([
+            {
+                id: 'logic/logic.wasm',
+                type: 'WASM_BYTES',
+                encoding: 'BASE64',
+                value: wasmBytes.toString('base64'),
+            },
+        ]);
+        expect(row.logic.codes[0].value).not.toContain('\u0000');
+    });
+
+    it('still base64-encodes .wasm script contents when archiveBuffer is omitted', () => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({
+                getPackageJson: () => ({ accordproject: { runtime: 'typescript', template: 'clause' } }),
+                getRequest: () => null,
+            }),
+            getTemplate: () => 'Hello {{name}}.',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({ getModels: () => [], getNamespaces: () => [] }),
+            getScriptManager: () => ({
+                getScripts: () => [{
+                    getIdentifier: () => 'logic/logic.wasm',
+                    contents: '\u0000asm\u0001\u0000\u0000\u0000',
+                }],
+            }),
+            getStateTypes: () => [],
+        };
+
+        const row = extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash');
+
+        expect(row.logic.codes).toEqual([
+            {
+                id: 'logic/logic.wasm',
+                type: 'WASM_BYTES',
+                encoding: 'BASE64',
+                value: Buffer.from('\u0000asm\u0001\u0000\u0000\u0000', 'utf8').toString('base64'),
+            },
+        ]);
+        expect(row.logic.codes[0].value).not.toContain('\u0000');
+    });
+});
