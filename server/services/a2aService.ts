@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { getTemplateById, listTemplates } from './templateService';
-import { getAgreementById, listAgreements, triggerAgreement } from './agreementService';
+import { getTemplateById, getTemplateByUri, listTemplates } from './templateService';
+import { getAgreementById, getAgreementByUri, listAgreements, triggerAgreement } from './agreementService';
 import { InvalidPayloadError } from './errors';
 import { authorize, type PolicyAction, type PolicyContext, type PolicyResource } from './policy';
 import { agreementToConcerto, templateToConcerto } from '../handlers/concertoSerialization';
@@ -19,7 +19,7 @@ export const A2A_SKILLS = [
         id: 'get-template',
         name: 'Get template',
         action: 'templates:read',
-        description: 'Get one APAP template by numeric identifier.',
+        description: 'Get one APAP template by numeric ID or URI.',
         scope: 'apap:templates:read',
         tags: ['apap', 'templates'],
         example: { skillId: 'get-template', input: { id: 1 } },
@@ -37,7 +37,7 @@ export const A2A_SKILLS = [
         id: 'get-agreement',
         name: 'Get agreement',
         action: 'agreements:read',
-        description: 'Get one APAP agreement by numeric identifier.',
+        description: 'Get one APAP agreement by numeric ID or URI.',
         scope: 'apap:agreements:read',
         tags: ['apap', 'agreements'],
         example: { skillId: 'get-agreement', input: { id: 1 } },
@@ -86,7 +86,10 @@ const pageSchema = z.object({
 
 const id = integer().pipe(z.number().positive().max(PG_INT4_MAX));
 
-const idSchema = z.object({ id }).strict();
+// A positive integer ID, or an absolute URI as returned by the list skills.
+const idOrUriSchema = z.object({
+    id: z.union([id, z.string().regex(/^[a-z][a-z0-9+.-]*:/i)]),
+}).strict();
 
 const triggerSchema = z.object({
     id,
@@ -96,16 +99,20 @@ const triggerSchema = z.object({
 type Operations = {
     listTemplates: typeof listTemplates;
     getTemplateById: typeof getTemplateById;
+    getTemplateByUri: typeof getTemplateByUri;
     listAgreements: typeof listAgreements;
     getAgreementById: typeof getAgreementById;
+    getAgreementByUri: typeof getAgreementByUri;
     triggerAgreement: typeof triggerAgreement;
 };
 
 const defaultOperations: Operations = {
     listTemplates,
     getTemplateById,
+    getTemplateByUri,
     listAgreements,
     getAgreementById,
+    getAgreementByUri,
     triggerAgreement,
 };
 
@@ -140,13 +147,15 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
             };
         }
         case 'get-template': {
-            const input = parseInput(idSchema, rawInput, skill.id);
+            const input = parseInput(idOrUriSchema, rawInput, skill.id);
             return {
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'template', id: input.id },
                 invoke: async (operations, context) =>
-                    templateToConcerto(await operations.getTemplateById(context, input.id)),
+                    templateToConcerto(typeof input.id === 'number'
+                        ? await operations.getTemplateById(context, input.id)
+                        : await operations.getTemplateByUri(context, input.id)),
             };
         }
         case 'list-agreements': {
@@ -160,13 +169,15 @@ function prepareSkill(skill: typeof A2A_SKILLS[number], rawInput: unknown): Prep
             };
         }
         case 'get-agreement': {
-            const input = parseInput(idSchema, rawInput, skill.id);
+            const input = parseInput(idOrUriSchema, rawInput, skill.id);
             return {
                 skillId: skill.id,
                 action: skill.action,
                 resource: { type: 'agreement', id: input.id },
                 invoke: async (operations, context) =>
-                    agreementToConcerto(await operations.getAgreementById(context, input.id)),
+                    agreementToConcerto(typeof input.id === 'number'
+                        ? await operations.getAgreementById(context, input.id)
+                        : await operations.getAgreementByUri(context, input.id)),
             };
         }
         case 'trigger-agreement': {

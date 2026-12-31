@@ -116,4 +116,29 @@ describe('JwtAdapter', () => {
         await expect(adapter.authenticate({ authorization: `Bearer ${noSub}` }))
             .rejects.toMatchObject({ code: 'SUBJECT_REQUIRED' });
     });
+
+    test.each([12345, true, ['agent'], { id: 'agent' }])('rejects a non-string sub (%p)', async (sub) => {
+        const nonStringSub = await new SignJWT({ sub } as Record<string, unknown>)
+            .setProtectedHeader({ alg: 'HS256' })
+            .setIssuer(config.issuer)
+            .setAudience(config.audience)
+            .setExpirationTime('5m')
+            .sign(new TextEncoder().encode(config.secret));
+        await expect(adapter.authenticate({ authorization: `Bearer ${nonStringSub}` }))
+            .rejects.toMatchObject({ code: 'SUBJECT_REQUIRED' });
+    });
+
+    test.each(['', '   '])('falls back to scopes when scope is %p', async (scope) => {
+        const principal = await adapter.authenticate({
+            authorization: `Bearer ${await token({ scope, scopes: ['apap:agreements:trigger'] })}`,
+        });
+        expect(principal.scopes).toEqual(['apap:agreements:trigger']);
+    });
+
+    test('prefers a non-empty scope over scopes', async () => {
+        const principal = await adapter.authenticate({
+            authorization: `Bearer ${await token({ scope: 'apap:templates:read', scopes: ['apap:agreements:trigger'] })}`,
+        });
+        expect(principal.scopes).toEqual(['apap:templates:read']);
+    });
 });
