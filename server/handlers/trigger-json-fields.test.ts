@@ -15,6 +15,7 @@ import { JwtAdapter } from '../auth/jwtAdapter';
 import { createA2AComponents } from './a2a';
 import * as templateBuilder from './templatebuilder';
 import { triggerAgreement } from '../services/agreementService';
+import * as agreementService from '../services/agreementService';
 import { createLegacyPolicyContext } from '../services/policy';
 
 jest.setTimeout(60000);
@@ -184,6 +185,9 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         manager.addCTOModel('namespace org.accordproject.protocol@1.0.0\nscalar JSON extends String\nconcept Agreement { o JSON data o JSON state optional o String template optional o String uri optional o String organization optional }', 'agreement.cto');
         const originalValidation = validation.concertoValidation;
         const validationSpy = jest.spyOn(validation, 'concertoValidation').mockImplementation((type, body) => originalValidation(type, body, manager));
+        const dataValidationSpy = jest
+            .spyOn(agreementService, 'validateAgreementDataAgainstTemplate')
+            .mockResolvedValue({ success: true } as any);
         const schema = jest.spyOn(AgreementInsertSchema as any, 'safeParse').mockImplementation((body: any) => ({ success: true, data: body }));
         const db: any = { insert: jest.fn().mockReturnThis(), values: jest.fn().mockReturnThis(), returning: jest.fn().mockImplementation(async () => [{ id: 1 }]), select: jest.fn().mockReturnThis(), from: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), for: jest.fn().mockReturnThis(), limit: jest.fn().mockImplementation(async () => [{ id: 1, agreementStatus: 'DRAFT' }]), update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis() };
         db.transaction = jest.fn((callback: any) => callback(db));
@@ -192,11 +196,17 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         app.use('/agreements', agreementRouter); app.use(globalErrorHandler);
         const body = { uri: 'test://agreement', template: 'local://template', data: { x: 1 }, state: { step: 2 } };
         try {
-            const response = operation === 'create' ? await request(app).post('/agreements').send(body) : await request(app).put('/agreements/1').send(body);
-            expect(response.status).toBe(200);
-            const write = operation === 'create' ? db.values : db.set;
-            expect(write).toHaveBeenCalledWith(expect.objectContaining({ data: '{"x":1}', state: '{"step":2}' }));
-        } finally { validationSpy.mockRestore(); schema.mockRestore(); }
+            const response = operation === 'create'
+        ? await request(app).post('/agreements').send(body)
+        : await request(app).put('/agreements/1').send(body);
+
+
+    expect(response.status).toBe(200);
+    const write = operation === 'create' ? db.values : db.set;
+    expect(write).toHaveBeenCalledWith(
+        expect.objectContaining({ data: '{"x":1}', state: '{"step":2}' })
+    );
+        } finally { validationSpy.mockRestore(); schema.mockRestore(); dataValidationSpy.mockRestore();}
     });
 
     it.each([
@@ -210,6 +220,9 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         manager.addCTOModel('namespace org.accordproject.protocol@1.0.0\nscalar JSON extends String\nconcept Agreement { o JSON data o JSON state optional o String template optional o String uri optional o String organization optional }', 'agreement.cto');
         const originalValidation = validation.concertoValidation;
         const validationSpy = jest.spyOn(validation, 'concertoValidation').mockImplementation((type, body) => originalValidation(type, body, manager));
+        const dataValidationSpy = jest
+            .spyOn(agreementService, 'validateAgreementDataAgainstTemplate')
+            .mockResolvedValue({ success: true } as any);
         const schema = jest.spyOn(AgreementInsertSchema as any, 'safeParse').mockImplementation((body: any) => ({ success: true, data: body }));
         const db: any = { insert: jest.fn().mockReturnThis(), values: jest.fn().mockReturnThis(), returning: jest.fn().mockImplementation(async () => [{ id: 1 }]), select: jest.fn().mockReturnThis(), from: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), for: jest.fn().mockReturnThis(), limit: jest.fn().mockImplementation(async () => [{ id: 1, agreementStatus: 'DRAFT' }]), update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis() };
         db.transaction = jest.fn((callback: any) => callback(db));
@@ -225,7 +238,7 @@ describe('trigger request fields and Agreement JSON normalization', () => {
             expect(response.body.details).toEqual([{ message: expectedMessage }]);
             expect(db.insert).not.toHaveBeenCalled();
             expect(db.update).not.toHaveBeenCalled();
-        } finally { validationSpy.mockRestore(); schema.mockRestore(); }
+        } finally { validationSpy.mockRestore(); schema.mockRestore(); dataValidationSpy.mockRestore(); }
     });
 
     it('leaves empty String request fields unchanged', async () => {

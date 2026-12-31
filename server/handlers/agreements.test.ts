@@ -2072,6 +2072,10 @@ describe('Agreements Router - POST /:id/trigger', () => {
 
         beforeEach(async () => {
             jest.clearAllMocks();
+            (AgreementInsertSchema.safeParse as any) = jest.fn().mockImplementation((data: any) => ({
+        success: true,
+        data,
+    }));
             rtApp = express();
             rtApp.use(express.json());
             rtDb = {
@@ -2082,6 +2086,9 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 limit: jest.fn(),
                 update: jest.fn().mockReturnThis(),
                 set: jest.fn().mockReturnThis(),
+                insert: jest.fn().mockReturnThis(),
+                values: jest.fn().mockReturnThis(),
+                returning: jest.fn(),
             };
             rtDb.transaction = jest.fn((cb: any) => cb(rtDb));
             rtApp.use((req, res, next) => {
@@ -2096,7 +2103,9 @@ describe('Agreements Router - POST /:id/trigger', () => {
         });
 
         it('GET /:id/convert/html resolves a resource-prefixed Template.uri cleanly', async () => {
-            rtDb.limit.mockResolvedValueOnce([sampleAgreement]).mockResolvedValueOnce([sampleTemplate]);
+            rtDb.limit
+            .mockResolvedValueOnce([sampleAgreement])
+            .mockResolvedValueOnce([sampleTemplate]);
 
             const res = await request(rtApp).get('/agreements/20/convert/html');
 
@@ -2107,6 +2116,54 @@ describe('Agreements Router - POST /:id/trigger', () => {
             expect(mockedTemplateBuilder.templateFromDatabase).toHaveBeenCalledWith(sampleTemplate);
             expect(res.text).toContain('Late Delivery and Penalty');
         });
+
+        it('converts an agreement using the data persisted by POST', async () => {
+    const postBody = {
+        uri: 'apap://agreements/21',
+        template: resourceUri,
+        agreementStatus: 'DRAFT',
+        data: sampleAgreement.data,
+    };
+
+    const insertedAgreement: any = {
+        ...postBody,
+        id: 21,
+        templateHash: null,
+        state: null,
+    };
+
+    // POST: template lookup, then template resolution during data validation.
+    // GET: agreement lookup, then template lookup for conversion.
+    rtDb.limit
+        .mockResolvedValueOnce([insertedAgreement])
+        .mockResolvedValueOnce([sampleTemplate]);
+
+    rtDb.returning.mockResolvedValueOnce([insertedAgreement]);
+
+    const created = await request(rtApp)
+        .post('/agreements/')
+        .send(postBody);
+
+    expect(created.status).toBe(200);
+
+    const persisted = rtDb.values.mock.calls.at(-1)?.[0];
+
+    const persistedData =
+    typeof persisted.data === 'string'
+        ? JSON.parse(persisted.data)
+        : persisted.data;
+
+expect(persistedData.$class).toBe(
+    'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel'
+);
+
+    const converted = await request(rtApp)
+        .get('/agreements/21/convert/html');
+
+    expect(converted.status).toBe(200);
+    expect(converted.headers['content-type']).toContain('text/html');
+    expect(converted.text).toContain('Late Delivery and Penalty');
+});
 
         it('POST /:id/trigger resolves a resource-prefixed Template.uri cleanly', async () => {
             rtDb.limit

@@ -469,7 +469,11 @@ describe('guardUpdate / guardDelete hooks (generic mechanism)', () => {
 
         expect(res.status).toBe(409);
         expect(res.body.error.code).toBe('TEST_GUARD_REJECTED');
-        expect(guardUpdate).toHaveBeenCalledWith(existing, expect.objectContaining({ name: 'new' }));
+        expect(guardUpdate).toHaveBeenCalledWith(
+            existing,
+            expect.objectContaining({ name: 'new' }),
+            expect.any(Object)
+);
     });
 
     it('guardUpdate is skipped (and the write proceeds) when no row matches :id', async () => {
