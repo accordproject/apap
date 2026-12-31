@@ -94,7 +94,7 @@ router.post('/', asyncHandler(async (req, res) => {
                     .limit(1);
                 
                 if (existing.length === 0) {
-                    const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
+                    const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash, buffer);
                     await assertTemplateRowIsValid(newDbTemplateRow);
                     try {
                         await db.insert(DbTemplate)
