@@ -282,20 +282,189 @@ async function assertArchiveUncompressedSize(entries: AdmZip.IZipEntry[]): Promi
     }
 }
 
+const EOCD_SIGNATURE = 0x06054b50;
+const EOCD_MIN_BYTES = 22;
+const MAX_ZIP_COMMENT_BYTES = 0xffff;
+const ZIP64_EOCD_LOCATOR_SIGNATURE = 0x07064b50;
+const ZIP64_EOCD_LOCATOR_BYTES = 20;
+const ZIP64_EOCD_SIGNATURE = 0x06064b50;
+const ZIP64_EOCD_MIN_BYTES = 56;
+const ZIP64_EOCD_MIN_SIZE_FIELD = 44n;
+const CENTRAL_HEADER_SIGNATURE = 0x02014b50;
+const CENTRAL_HEADER_FIXED_BYTES = 46;
+
+function invalidArchiveError(reason: string): InvalidPayloadError {
+    return new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
+        reason,
+    });
+}
+
+// `@types/node` in this package predates `Buffer#readBigUInt64LE`, so assemble
+// the unsigned 64-bit little-endian integer from its two 32-bit halves.
+function readUInt64LE(archive: Buffer, offset: number): bigint {
+    const low = BigInt(archive.readUInt32LE(offset));
+    const high = BigInt(archive.readUInt32LE(offset + 4));
+    return (high << 32n) | low;
+}
+
 /**
- * Validates and loads a `.cta` archive buffer, enforcing the uncompressed size
- * ceiling (via both ZIP metadata and bounded streaming decompression) before
- * `cicero-core` loads entries, and mapping version/format failures to typed
- * ServiceErrors.
+ * Verifies that the archive's EOCD record and Central Directory headers agree
+ * before handing the buffer to both `adm-zip` and `cicero-core` (`jszip`).
+ * `adm-zip` reads exactly `diskEntries` headers while `jszip` keeps scanning
+ * until signatures stop and ignores entry-count mismatches, so a lower EOCD
+ * count would otherwise hide trailing entries from `assertArchiveUncompressedSize`.
+ */
+function assertCentralDirectoryConsistent(archive: Buffer): void {
+    if (archive.length < EOCD_MIN_BYTES) {
+        throw invalidArchiveError('Archive is too small to contain an end of central directory record');
+    }
+
+    const searchStart = Math.max(0, archive.length - EOCD_MIN_BYTES - MAX_ZIP_COMMENT_BYTES);
+    let eocdOffset = -1;
+    for (let i = archive.length - EOCD_MIN_BYTES; i >= searchStart; i--) {
+        if (archive.readUInt32LE(i) === EOCD_SIGNATURE) {
+            eocdOffset = i;
+            break;
+        }
+    }
+    if (eocdOffset === -1) {
+        throw invalidArchiveError('End of central directory record not found');
+    }
+
+    const commentLength = archive.readUInt16LE(eocdOffset + 20);
+    if (eocdOffset + EOCD_MIN_BYTES + commentLength !== archive.length) {
+        throw invalidArchiveError('Archive has unexpected trailing bytes after EOCD record');
+    }
+
+    const rawDiskNumber = archive.readUInt16LE(eocdOffset + 4);
+    const rawCdStartDisk = archive.readUInt16LE(eocdOffset + 6);
+    const rawDiskEntries = archive.readUInt16LE(eocdOffset + 8);
+    const rawTotalEntries = archive.readUInt16LE(eocdOffset + 10);
+    const rawCdSize = archive.readUInt32LE(eocdOffset + 12);
+    const rawCdOffset = archive.readUInt32LE(eocdOffset + 16);
+
+    const hasZip64Sentinel =
+        rawDiskNumber === 0xffff ||
+        rawCdStartDisk === 0xffff ||
+        rawDiskEntries === 0xffff ||
+        rawTotalEntries === 0xffff ||
+        rawCdSize === 0xffffffff ||
+        rawCdOffset === 0xffffffff;
+
+    const locatorOffset = eocdOffset - ZIP64_EOCD_LOCATOR_BYTES;
+    const hasZip64Locator =
+        locatorOffset >= 0 &&
+        archive.readUInt32LE(locatorOffset) === ZIP64_EOCD_LOCATOR_SIGNATURE;
+
+    if (hasZip64Sentinel !== hasZip64Locator) {
+        throw invalidArchiveError('Inconsistent ZIP64 end of central directory metadata');
+    }
+
+    let diskNumber = rawDiskNumber;
+    let cdStartDisk = rawCdStartDisk;
+    let diskEntries = rawDiskEntries;
+    let totalEntries = rawTotalEntries;
+    let cdSize = rawCdSize;
+    let cdOffset = rawCdOffset;
+    let expectedCdEnd = eocdOffset;
+
+    if (hasZip64Sentinel) {
+        const locatorDiskNumber = archive.readUInt32LE(locatorOffset + 4);
+        const zip64EocdOffsetBig = readUInt64LE(archive, locatorOffset + 8);
+        const locatorTotalDisks = archive.readUInt32LE(locatorOffset + 16);
+        if (locatorDiskNumber !== 0 || locatorTotalDisks > 1) {
+            throw invalidArchiveError('Multi-disk template archives are not supported');
+        }
+        if (zip64EocdOffsetBig > BigInt(locatorOffset)) {
+            throw invalidArchiveError('Invalid ZIP64 end of central directory offset');
+        }
+        const zip64EocdOffset = Number(zip64EocdOffsetBig);
+        if (
+            zip64EocdOffset + ZIP64_EOCD_MIN_BYTES > locatorOffset ||
+            archive.readUInt32LE(zip64EocdOffset) !== ZIP64_EOCD_SIGNATURE
+        ) {
+            throw invalidArchiveError('ZIP64 end of central directory record not found');
+        }
+        const zip64SizeBig = readUInt64LE(archive, zip64EocdOffset + 4);
+        if (
+            zip64SizeBig < ZIP64_EOCD_MIN_SIZE_FIELD ||
+            BigInt(zip64EocdOffset) + 12n + zip64SizeBig !== BigInt(locatorOffset)
+        ) {
+            throw invalidArchiveError('ZIP64 end of central directory record size mismatch');
+        }
+
+        const diskEntriesBig = readUInt64LE(archive, zip64EocdOffset + 24);
+        const totalEntriesBig = readUInt64LE(archive, zip64EocdOffset + 32);
+        const cdSizeBig = readUInt64LE(archive, zip64EocdOffset + 40);
+        const cdOffsetBig = readUInt64LE(archive, zip64EocdOffset + 48);
+        const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
+        if (
+            diskEntriesBig > maxSafe ||
+            totalEntriesBig > maxSafe ||
+            cdSizeBig > maxSafe ||
+            cdOffsetBig > maxSafe
+        ) {
+            throw invalidArchiveError('ZIP64 central directory metadata exceeds safe integer range');
+        }
+
+        diskNumber = archive.readUInt32LE(zip64EocdOffset + 16);
+        cdStartDisk = archive.readUInt32LE(zip64EocdOffset + 20);
+        diskEntries = Number(diskEntriesBig);
+        totalEntries = Number(totalEntriesBig);
+        cdSize = Number(cdSizeBig);
+        cdOffset = Number(cdOffsetBig);
+        expectedCdEnd = zip64EocdOffset;
+    }
+
+    if (diskNumber !== 0 || cdStartDisk !== 0) {
+        throw invalidArchiveError('Multi-disk template archives are not supported');
+    }
+    if (diskEntries !== totalEntries) {
+        throw invalidArchiveError('Central directory entry counts do not match');
+    }
+    if (cdOffset + cdSize !== expectedCdEnd) {
+        throw invalidArchiveError('Central directory does not end cleanly before EOCD record');
+    }
+
+    let cursor = cdOffset;
+    let entryCount = 0;
+    while (cursor < expectedCdEnd) {
+        if (
+            cursor + CENTRAL_HEADER_FIXED_BYTES > expectedCdEnd ||
+            archive.readUInt32LE(cursor) !== CENTRAL_HEADER_SIGNATURE
+        ) {
+            throw invalidArchiveError('Invalid central directory header');
+        }
+        const fileNameLength = archive.readUInt16LE(cursor + 28);
+        const extraLength = archive.readUInt16LE(cursor + 30);
+        const entryCommentLength = archive.readUInt16LE(cursor + 32);
+        const nextCursor = cursor + CENTRAL_HEADER_FIXED_BYTES + fileNameLength + extraLength + entryCommentLength;
+        if (nextCursor > expectedCdEnd) {
+            throw invalidArchiveError('Central directory entry extends past central directory end');
+        }
+        cursor = nextCursor;
+        entryCount += 1;
+    }
+
+    if (entryCount !== totalEntries) {
+        throw invalidArchiveError('Central directory entry count does not match EOCD record');
+    }
+}
+
+/**
+ * Validates and loads a `.cta` archive buffer, enforcing EOCD/Central Directory
+ * consistency and the uncompressed size ceiling (via both ZIP metadata and
+ * bounded streaming decompression) before `cicero-core` loads entries, and
+ * mapping version/format failures to typed ServiceErrors.
  */
 export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApTemplate> {
+    assertCentralDirectoryConsistent(archive);
+
     let entries;
     try {
         entries = new AdmZip(archive).getEntries();
     } catch (err: any) {
-        throw new InvalidPayloadError('Uploaded file is not a valid .cta template archive', {
-            reason: err?.message ?? 'Unknown error',
-        });
+        throw invalidArchiveError(err?.message ?? 'Unknown error');
     }
 
     await assertArchiveUncompressedSize(entries);
