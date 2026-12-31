@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import {
     McpServer,
     ResourceTemplate,
+    UriTemplate,
     isInitializeRequest,
     isJSONRPCRequest,
     ProtocolError,
@@ -91,9 +92,9 @@ export const SERVER_INSTRUCTIONS = [
 export const PROTOCOL_CTO = Buffer.from(MODEL, 'base64').toString('utf-8');
 
 // Parses `{ limit, offset }` from RFC 6570 form-style template variables into
-// safe integers for the paged resource callbacks (#217). Non-numeric, partial,
-// or absent values become `undefined` so the service layer applies its own
-// default (100 / 0) and clamp ([1, 100]); no double-clamp here.
+// safe integers for the paged resource callbacks (#217). Invalid or missing
+// values become `undefined` so the service layer applies its own defaults
+// (100 / 0) and clamps.
 //
 // Strict-integer regex rejects `parseInt`-friendly garbage that would silently
 // truncate: '50abc' -> undefined (not 50), '50.5' -> undefined (not 50), '1e2'
@@ -108,6 +109,24 @@ export function pageOpts(variables: Record<string, string | string[]> | undefine
         return Number.isSafeInteger(n) ? n : undefined;
     };
     return { limit: pick(variables?.limit), offset: pick(variables?.offset) };
+}
+
+// SDK 2.0 expands templates with an omitted query variable but only matches
+// the multi-variable form when all variables are present. Keep advertising
+// one template and also match its single-parameter expansions.
+class PagedResourceUriTemplate extends UriTemplate {
+    private readonly limitOnly: UriTemplate;
+    private readonly offsetOnly: UriTemplate;
+
+    constructor(uri: string) {
+        super(`${uri}{?limit,offset}`);
+        this.limitOnly = new UriTemplate(`${uri}{?limit}`);
+        this.offsetOnly = new UriTemplate(`${uri}{?offset}`);
+    }
+
+    override match(uri: string) {
+        return super.match(uri) ?? this.limitOnly.match(uri) ?? this.offsetOnly.match(uri);
+    }
 }
 
 // Builds a meaningful error message from a failed API response so that MCP clients
@@ -424,13 +443,7 @@ export const getServer = (context: PolicyContext) => {
         }),
     );
 
-    // register the templates. NOTE (#217 dispatch order): the SDK checks these
-    // exact-string static resources BEFORE iterating the `{?limit,offset}`
-    // templates registered below. Keep them registered; without them, a bare
-    // `apap://templates` read would fall through to the paged template's regex
-    // (which requires both params non-empty) and surface as
-    // ResourceNotFoundError, breaking backwards-compat for clients that page
-    // via the default full-page URI.
+    // Keep the bare URIs available for clients that read with the default page.
     server.registerResource(
         TEMPLATES_RESOURCE.name,
         TEMPLATES_RESOURCE.uri,
@@ -438,7 +451,6 @@ export const getServer = (context: PolicyContext) => {
         (uri: URL) => getTemplates(context, uri),
     );
 
-    // register the agreements (see #217 dispatch-order note on templates above).
     server.registerResource(
         AGREEMENTS_RESOURCE.name,
         AGREEMENTS_RESOURCE.uri,
@@ -446,22 +458,10 @@ export const getServer = (context: PolicyContext) => {
         (uri: URL) => getAgreements(context, uri),
     );
 
-    // Paged variants for #217: RFC 6570 form-style query expansion
-    // (`{?limit,offset}`). The SDK dispatcher (mcp.mjs `resources/read`) checks
-    // exact-string static resources first, then iterates registered templates
-    // and calls `UriTemplate.match(uri)`. Bare `apap://templates` still hits the
-    // static resource above; `apap://templates?limit=50&offset=100` hits the
-    // template below. Callback receives `{ limit, offset }` as string variables;
-    // `pageOpts` coerces to safe integers or `undefined`, and the service layer
-    // applies its own default (100 / 0) and clamp ([1, 100]). Today the SDK's
-    // UriTemplate regex requires both params present + non-empty, so out-of-band
-    // URIs (`?limit=&offset=` or `?limit=50` alone) surface as
-    // ResourceNotFoundError before the callback ever runs (pinned in tests).
-    // `pageOpts` returning `undefined` for empty/absent values is defensive
-    // coverage for the day the SDK loosens that regex.
+    // A paged URI can override either or both service defaults.
     server.registerResource(
         'templates-page',
-        new ResourceTemplate('apap://templates{?limit,offset}', { list: undefined }),
+        new ResourceTemplate(new PagedResourceUriTemplate(TEMPLATES_RESOURCE.uri), { list: undefined }),
         { title: 'Templates (paged)', mimeType: 'application/json' },
         (uri: URL, variables: Record<string, string | string[]>) =>
             getTemplates(context, uri, pageOpts(variables)),
@@ -469,7 +469,7 @@ export const getServer = (context: PolicyContext) => {
 
     server.registerResource(
         'agreements-page',
-        new ResourceTemplate('apap://agreements{?limit,offset}', { list: undefined }),
+        new ResourceTemplate(new PagedResourceUriTemplate(AGREEMENTS_RESOURCE.uri), { list: undefined }),
         { title: 'Agreements (paged)', mimeType: 'application/json' },
         (uri: URL, variables: Record<string, string | string[]>) =>
             getAgreements(context, uri, pageOpts(variables)),
