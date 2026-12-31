@@ -16,9 +16,16 @@ The two are independent npm packages with separate `package.json`, `node_modules
 ## Scope
 
 The RI exists to show how the protocol works, for local development, demos,
-evaluation and conformance. In scope: protocol behaviour (the Concerto model, the
-REST contract, MCP and A2A semantics), correctness bugs, `$class` round-trips, and
-running the RI locally.
+evaluation and conformance. In scope:
+
+- protocol behaviour: the Concerto model, the REST contract, MCP and A2A semantics
+- correctness bugs and `$class` round-trips, including races a single client can
+  cause, such as an agent making parallel calls
+- running the RI on the supported platforms: the Node versions and operating
+  systems that CI tests (`.github/workflows/build.yml`)
+- a deployment people can experiment with and keep up to date: database migrations
+  between releases, `compose.yaml`, the basic authentication proxy in `proxy/`,
+  and the Railway deployment, kept working
 
 The RI isn't a production implementation and doesn't grow into one change by change.
 A production service would need some modules redesigned or rewritten (for example
@@ -27,10 +34,10 @@ server. So these are non-goals for the RI (see "Won't fix" in
 `server/docs/threat-model.md`):
 
 - authentication and authorization, beyond what a protocol needs to work
-- multiple tenants
+- multiple tenants, and consistency under load from many users
 - sandboxing template code, or limiting its time and memory
 - rate limits and quotas
-- production operations: readiness endpoints, metrics, hardening the example
+- production operations: readiness endpoints, metrics, hardening the sample
   deployments
 - defences against inputs the threat model trusts: templates, REST and MCP callers
 
@@ -44,10 +51,18 @@ doesn't work or is easy to misuse. These are in scope:
 - guardrails against easy mistakes when configuring or running the RI, such as
   secrets put in settings that end up published or logged
 
-Any other non-functional change (security hardening, performance, resilience,
-configuration validation) starts from an issue a maintainer has labelled
-`maintainer-accepted`, and the PR links it. A fix that belongs in a dependency such as template-engine or
-Concerto goes to that project instead (#588).
+These start from an issue a maintainer has labelled `maintainer-accepted`, and the
+PR links it:
+
+- any other non-functional change: security hardening, performance, resilience,
+  configuration validation
+- a feature the protocol doesn't define. New behaviour starts in
+  `model/protocol.cto` or `specification.md`, and the RI then implements it
+- a fix for a platform outside the supported list
+- a refactor, or a change only to tests, that doesn't come with an in-scope fix
+
+A fix that belongs in a dependency such as template-engine or Concerto goes to that
+project instead (#588).
 
 ## Generation pipeline (root)
 
