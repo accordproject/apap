@@ -485,6 +485,9 @@ describe('templateService', () => {
             );
             const contract = new OpenAPIBackend({
                 quick: true,
+                // Stopping at the first error nests the generated validator so deeply that
+                // it overflows the default call stack on Node 25, and on Windows on Node 26.
+                ajvOpts: { allErrors: true },
                 definition: {
                     openapi: spec.openapi,
                     info: spec.info,
