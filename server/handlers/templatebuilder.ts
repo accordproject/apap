@@ -260,14 +260,15 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
             });
         }
         domainModel.ctoFiles.forEach((data: any, index: number) => {
-            if (typeof data === 'string') {
-                zip.addFile(`/model/model${index}.cto`, Buffer.from(data, 'utf8'));
-            } else {
-                const filename = data.filename || `model${index}.cto`;
-                const entryPath = `/model/${filename}`;
-                assertInsideArchiveFolder('model', entryPath, filename);
-                zip.addFile(entryPath, Buffer.from(data.contents || '', 'utf8'));
+            const file = typeof data === 'string' ? { contents: data } : data;
+            const filename = file.filename || `model${index}.cto`;
+            const entryPath = `/model/${filename}`;
+            assertInsideArchiveFolder('model', entryPath, filename);
+            const normalizedPath = path.posix.normalize(entryPath).slice(1);
+            if (zip.getEntry(normalizedPath)) {
+                throw new InvalidPayloadError(`Duplicate model file name "${filename}"`, { filename });
             }
+            zip.addFile(normalizedPath, Buffer.from(file.contents || '', 'utf8'));
         });
     } else {
         throw new ValidationError('Model type is not supported', {

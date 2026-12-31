@@ -486,6 +486,42 @@ describe('Template Builder - archive entry names in templateFromDatabase (#402)'
         },
     );
 
+    describe('duplicate model filenames (#727)', () => {
+        const EXTRA = 'namespace org.example.extra@1.0.0\nconcept Extra { o String label }';
+        const OTHER = 'namespace org.example.other@1.0.0\nconcept Other { o String label }';
+
+        it.each(['extra.cto', './extra.cto', 'sub/../extra.cto', '/extra.cto'])(
+            'rejects duplicate normalized model filename %s',
+            async (filename) => {
+                const row = makeRow([
+                    { filename: 'm.cto', contents: MODEL },
+                    { filename: 'extra.cto', contents: EXTRA },
+                    { filename, contents: OTHER },
+                ]);
+                await expect(templateFromDatabase(row as any)).rejects.toThrow(/Duplicate model file name/);
+            },
+        );
+
+        it.each([
+            [MODEL, { filename: 'model0.cto', contents: EXTRA }],
+            [{ filename: 'model1.cto', contents: MODEL }, EXTRA],
+            [{ contents: MODEL }, { filename: 'model0.cto', contents: EXTRA }],
+        ])('rejects collisions with generated model filenames', async (first, second) => {
+            await expect(templateFromDatabase(makeRow([first, second]) as any)).rejects.toThrow(/Duplicate model file name/);
+        });
+
+        it('preserves different model files with the same basename in separate folders', async () => {
+            const template = await templateFromDatabase(makeRow([
+                { filename: 'm.cto', contents: MODEL },
+                { filename: 'one/extra.cto', contents: EXTRA },
+                { filename: 'two/extra.cto', contents: OTHER },
+            ]) as any);
+            expect(template.getModelManager().getNamespaces()).toEqual(
+                expect.arrayContaining(['org.example@1.0.0', 'org.example.extra@1.0.0', 'org.example.other@1.0.0']),
+            );
+        });
+    });
+
     it('still accepts nested model names and plain logic ids', async () => {
         const row = makeRow(
             [
