@@ -417,6 +417,21 @@ describe('GET /agreements/:id/convert/:format', () => {
         );
     });
 
+    it.each(['html', 'markdown'])('stops a browser running scripts from a converted %s draft', async (format) => {
+        mockedConvertAgreement.mockResolvedValue('<script>alert(1)</script>');
+        const app = buildApp({});
+
+        const res = await request(app).get(`/agreements/1/convert/${format}`);
+
+        expect(res.status).toBe(200);
+        const directives = res.headers['content-security-policy'].split(';').map((d) => d.trim());
+        // A bare `sandbox`: no allow-scripts or allow-same-origin.
+        expect(directives).toContain('sandbox');
+        expect(directives).toContain("default-src 'none'");
+        expect(directives.some((d) => d.startsWith('script-src'))).toBe(false);
+        expect(res.headers['x-content-type-options']).toBe('nosniff');
+    });
+
     it('propagates AgreementNotFoundError as a 404', async () => {
         mockedConvertAgreement.mockRejectedValue(new AgreementNotFoundError(999));
         const app = buildApp({});
