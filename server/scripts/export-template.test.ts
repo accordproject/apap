@@ -69,4 +69,31 @@ describe('export-template CLI', () => {
             rmSync(directory, { recursive: true, force: true });
         }
     }, 35_000);
+
+    it('preserves package logo and keywords metadata', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'apap-export-template-'));
+        try {
+            const template = join(directory, 'template');
+            cpSync(join(__dirname, '../test/archives/latedeliveryandpenalty-typescript'), template, {
+                recursive: true,
+            });
+            const packageJsonPath = join(template, 'package.json');
+            const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+            const logo = { base64: 'iVBORw0KGgo=', mimeType: 'image/png' };
+            packageJson.logo = logo;
+            packageJson.keywords = ['test', 'metadata'];
+            writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2));
+            const destination = join(directory, 'template.json');
+
+            execFileSync(process.execPath, [join(__dirname, 'export-template.js'), template, destination], {
+                timeout: 30_000,
+            });
+
+            const exported = JSON.parse(readFileSync(destination, 'utf8'));
+            expect(exported.logo).toEqual(logo);
+            expect(exported.keywords).toEqual(['test', 'metadata']);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    }, 35_000);
 });
