@@ -3,20 +3,25 @@ import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
+    AgreementNotTriggerableError,
     AgreementConversionError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    InvalidIdentifierError,
     InvalidPayloadError,
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
+// Must stay above template-engine, which crashes on load on Node 25 without it.
+import './localStorageGuard';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
+import { isUriIdentifier, parseIntegerId } from './identifiers';
 import { authorize, type PolicyContext } from './policy';
 import {
     templateUriFromReference,
@@ -299,6 +304,35 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
 }
 
 /**
+ * Resolves an agreement identifier (integer ID or resource URI) to its numeric row ID
+ * without reading the full row or requiring `agreements:read` authorization.
+ */
+export async function resolveAgreementId(
+    context: PolicyContext,
+    rawId: string,
+    action: 'agreements:convert' | 'agreements:trigger',
+): Promise<number> {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return id;
+    }
+    if (!isUriIdentifier(rawId)) {
+        throw new InvalidIdentifierError('Agreement', rawId);
+    }
+    // Authorize before revealing whether the URI exists. The operation also checks the resolved ID.
+    await authorize(context, action, { type: 'agreement', id: rawId });
+    const rows = await context.db
+        .select({ id: Agreement.id })
+        .from(Agreement)
+        .where(eq(Agreement.uri, rawId))
+        .limit(1);
+    if (rows.length === 0) {
+        throw new AgreementNotFoundError(rawId);
+    }
+    return rows[0].id;
+}
+
+/**
  * Resolves an agreement's `template` field to the template URI it names. The
  * field is either a plain URI or a Concerto relationship,
  * `resource:{ns}.Template#{identifier}`, whose identifier may be
@@ -565,6 +599,15 @@ export async function convertAgreement(
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
+/** Statuses where an agreement has been replaced and can no longer be triggered. */
+const NON_TRIGGERABLE_STATUSES: ReadonlySet<string> = new Set(['SUPERSEDED']);
+
+function assertAgreementTriggerable(agreementId: number, status: string | undefined): void {
+    if (status && NON_TRIGGERABLE_STATUSES.has(status)) {
+        throw new AgreementNotTriggerableError(agreementId, status);
+    }
+}
+
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
@@ -574,6 +617,7 @@ export async function triggerAgreement(
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
+    assertAgreementTriggerable(agreementId, agreement.agreementStatus);
     const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
@@ -595,6 +639,7 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        assertAgreementTriggerable(agreementId, lockedAgreement.agreementStatus);
         let apTemplate = initialApTemplate;
         let triggerRequest = initialRequest;
 
