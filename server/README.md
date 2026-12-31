@@ -905,7 +905,8 @@ with its `ETag` set to the SHA-256 digest of exactly the bytes returned.
 `GET /agreements/:id` also advertises both via `Link` headers
 (`rel="legal-context"` and the IANA-registered `rel="terms-of-service"`), so a
 client that already holds an agreement id can discover its LCP document without
-needing any well-known convention at all.
+needing any well-known convention at all. The link targets are relative to the
+request URL, so they also work behind a reverse proxy that adds a path prefix.
 
 `atrHash` is included once — and only once — the agreement's `agreementStatus`
 is not `DRAFT` (i.e. `SIGNING`, `COMPLETED`, or `SUPERSEDED`) **and** the
