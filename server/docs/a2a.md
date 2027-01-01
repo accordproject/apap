@@ -139,6 +139,22 @@ A shared agreement-creation service is a prerequisite, not an automatic
 opt-in: adding the skill remains a separate maintainer decision because it
 introduces a higher-impact write capability and authorization scope.
 
+### Paging through templates and agreements
+
+`list-templates` and `list-agreements` return an array in `artifact.parts[0].data`.
+The default `limit` is 100 and the default `offset` is 0. Check `artifact.metadata`
+to decide whether to request another page.
+
+For example, a request with `limit: 20` and `offset: 0` can return this metadata
+when more templates are available.
+
+```json
+{ "skillId": "list-templates", "hasMore": true, "nextOffset": 20 }
+```
+
+Pass `nextOffset` as the next request's `offset`. On the last page, `hasMore`
+is false and `nextOffset` is absent, even if the page contains exactly `limit` items.
+
 ## Task ownership
 
 The SDK's in-memory task store is scoped by authenticated principal. The owner
