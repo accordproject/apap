@@ -132,7 +132,7 @@ unauthenticated requests never enter JSON-RPC dispatch. It also requires
 | `get-template` | `{ id: positive integer, numeric string or URI }` | `apap:templates:read` |
 | `list-agreements` | `{ limit?: 1..100, offset?: >=0 }` (integers or numeric strings) | `apap:agreements:read` |
 | `get-agreement` | `{ id: positive integer, numeric string or URI }` | `apap:agreements:read` |
-| `trigger-agreement` | `{ id: positive integer or numeric string, request: object }` | `apap:trigger:invoke` |
+| `trigger-agreement` | `{ id: positive integer, numeric string or URI, request: object }` | `apap:trigger:invoke` |
 
 `create-agreement` is deliberately not exposed over A2A in this release.
 A shared agreement-creation service is a prerequisite, not an automatic
