@@ -478,6 +478,47 @@ describe('templateService', () => {
             await expect(assertTemplateRowIsValid(missingTypeName)).rejects.toThrow(InvalidPayloadError);
         });
 
+        it('preserves exact .wasm binary bytes as BASE64 when uploading an archive', async () => {
+            db._setReturn([]);
+            let insertedValues: any;
+            db.values = jest.fn((v: any) => { insertedValues = v; return db; });
+            db.returning = jest.fn(() => Promise.resolve([{ id: 100, ...insertedValues }]));
+
+            const wasmBytes = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0xff, 0xfe]);
+            const archive = new AdmZip(buildArchive());
+            archive.addFile('logic/logic.wasm', wasmBytes);
+
+            await createTemplateFromArchive(context(db), archive.toBuffer());
+
+            const wasmCode = insertedValues.logic.codes.find((c: any) => c.id === 'logic/logic.wasm');
+            expect(wasmCode).toEqual({
+                id: 'logic/logic.wasm',
+                type: 'WASM_BYTES',
+                encoding: 'BASE64',
+                value: wasmBytes.toString('base64'),
+            });
+            expect(wasmCode.value).not.toContain('\u0000');
+        });
+
+        it('assigns distinct hashes when two WASM archives differ only in non-UTF-8 bytes', async () => {
+            const uploadWithByte = async (byte: number) => {
+                db._setReturn([]);
+                let insertedValues: any;
+                db.values = jest.fn((v: any) => { insertedValues = v; return db; });
+                db.returning = jest.fn(() => Promise.resolve([{ id: 101, ...insertedValues }]));
+
+                const archive = new AdmZip(buildArchive());
+                archive.addFile('logic/logic.wasm', Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, byte]));
+                return createTemplateFromArchive(context(db), archive.toBuffer());
+            };
+
+            const first = await uploadWithByte(0xc8);
+            const second = await uploadWithByte(0xc9);
+
+            expect(first.hash).not.toBe(second.hash);
+            expect(first.uri).not.toBe(second.uri);
+        });
+
         it('returns an OpenAPI-valid template after uploading or re-uploading an archive', async () => {
             const spec = JSON.parse(
                 fs.readFileSync(path.resolve(__dirname, '../../openapi.json'), 'utf8'),

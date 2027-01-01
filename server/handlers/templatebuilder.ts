@@ -1,6 +1,7 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
 import { CommonMarkTransformer } from '@accordproject/markdown-common';
 import AdmZip from "adm-zip";
+import crypto from 'crypto';
 import path from 'path';
 import type { DbExecutor } from '../db/client';
 import { SharedModel, Template } from '../db/schema';
@@ -351,6 +352,80 @@ function extractTemplateLogo(
     return null;
 }
 
+function normalizeArchivePath(entryPath: string): string {
+    return entryPath.replace(/^(?:\.\/|\/)+/, '');
+}
+
+function readWasmEntryBytes(id: string, archiveZip: AdmZip): Buffer {
+    const normalized = normalizeArchivePath(id);
+    const targets = new Set(
+        normalized.startsWith('logic/') ? [normalized] : [normalized, `logic/${normalized}`],
+    );
+    const entry = archiveZip
+        .getEntries()
+        .find((candidate) => !candidate.isDirectory && targets.has(normalizeArchivePath(candidate.entryName)));
+
+    if (!entry) {
+        throw new InvalidPayloadError(`Missing WASM logic entry in archive: ${id}`, { id });
+    }
+
+    try {
+        return entry.getData();
+    } catch (err) {
+        throw new InvalidPayloadError(`Failed to read WASM logic entry ${id}`, {
+            id,
+            cause: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
+
+/**
+ * Computes the content hash for a template archive. For templates without WASM
+ * scripts this matches `apTemplate.getHash()` directly; for templates with
+ * `.wasm` logic scripts, mixes in the raw `.wasm` bytes from `archiveBuffer`
+ * because `cicero-core` decodes `logic/*` as UTF-8 and collapses distinct
+ * non-UTF-8 bytes into U+FFFD.
+ */
+export function computeTemplateArchiveHash(
+    apTemplate: { getHash(): string; getScriptManager(): { getScripts(): ApScript[] } },
+    archiveBuffer?: Buffer,
+): string {
+    const baseHash = apTemplate.getHash();
+    if (!archiveBuffer) return baseHash;
+
+    const wasmIds = apTemplate
+        .getScriptManager()
+        .getScripts()
+        .map((s) => s.getIdentifier())
+        .filter((id) => codeTypeForScript(id) === 'WASM_BYTES')
+        .sort();
+
+    if (wasmIds.length === 0) return baseHash;
+
+    const archiveZip = new AdmZip(archiveBuffer);
+    const hasher = crypto.createHash('sha256').update(baseHash);
+    for (const id of wasmIds) {
+        hasher.update('\0').update(normalizeArchivePath(id)).update('\0').update(readWasmEntryBytes(id, archiveZip));
+    }
+    return hasher.digest('hex');
+}
+
+/**
+ * Base64-encodes a WASM logic script for storage in `Template.logic.codes`.
+ * Reads raw bytes from `archiveZip` when available because `cicero-core`
+ * decodes `logic/*` scripts as UTF-8 strings, replacing non-UTF-8 bytes.
+ */
+function encodeWasmScriptValue(
+    id: string,
+    fallbackContents: string | undefined,
+    archiveZip: AdmZip | null,
+): string {
+    if (archiveZip) {
+        return readWasmEntryBytes(id, archiveZip).toString('base64');
+    }
+    return Buffer.from(fallbackContents || '', 'utf8').toString('base64');
+}
+
 /**
  * Extracts and structures template components (metadata, text, logic, models) from
  * a Cicero/Accord Project Template instance to prepare it for database storage.
@@ -358,12 +433,18 @@ function extractTemplateLogo(
  * @param apTemplate - The Cicero/Accord Project template instance to extract from
  * @param uri - The identifier URI of the template
  * @param hash - The cryptographic hash of the template archive
+ * @param archiveBuffer - Optional raw `.cta` archive bytes for lossless binary script extraction
  * @returns An object formatted for insertion into the database table
  * 
  * @example
- * const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
+ * const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash, buffer);
  */
-export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: string, hash: string) {
+export function extractTemplateForDatabase(
+    apTemplate: ApTemplateInstance,
+    uri: string,
+    hash: string,
+    archiveBuffer?: Buffer,
+) {
     const metadata = apTemplate.getMetadata();
     const packageJson = metadata.getPackageJson();
     const accordproject = packageJson.accordproject || {};
@@ -390,18 +471,31 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         return { filename, contents };
     });
 
+    let archiveZip: AdmZip | null | undefined;
+    const getArchiveZip = (): AdmZip | null => {
+        if (archiveZip === undefined) {
+            archiveZip = archiveBuffer ? new AdmZip(archiveBuffer) : null;
+        }
+        return archiveZip;
+    };
+
     const logicCodes = apTemplate.getScriptManager().getScripts().flatMap((file: ApScript) => {
         const id = file.getIdentifier();
         const type = codeTypeForScript(id);
         if (!type) return [];
+        const isWasm = type === 'WASM_BYTES';
         return [{
             id,
             // protocol.cto's Code concept requires both fields; the archive
             // paths never set them, which made the stored row fail Concerto
-            // validation. Script contents arrive as source text.
+            // validation. WASM binaries must be base64-encoded so NUL bytes
+            // and non-UTF-8 bytes round-trip through Postgres JSON and
+            // templateFromDatabase().
             type,
-            encoding: type === 'WASM_BYTES' ? 'BASE64' : 'PLAIN_TEXT',
-            value: file.contents || ''
+            encoding: isWasm ? 'BASE64' : 'PLAIN_TEXT',
+            value: isWasm
+                ? encodeWasmScriptValue(id, file.contents, getArchiveZip())
+                : (file.contents || ''),
         }];
     });
     const stateType = stateTypeOf(apTemplate);

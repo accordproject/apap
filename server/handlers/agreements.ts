@@ -2,7 +2,7 @@ import express from 'express';
 import { Agreement, AgreementInsertSchema, Template as DbTemplate } from '../db/schema';
 import type { Database } from '../db/client';
 import { buildCrudRouter, parseIntegerId, pathIdentifierCondition } from './crud';
-import { extractTemplateForDatabase } from './templatebuilder';
+import { computeTemplateArchiveHash, extractTemplateForDatabase } from './templatebuilder';
 import { eq, or } from 'drizzle-orm';
 import { isUniqueViolation } from '../db/errors';
 import { HttpTemplateRetriever } from './retrievers/HttpTemplateRetriever';
@@ -75,7 +75,7 @@ router.post('/', asyncHandler(async (req, res) => {
                 const buffer = await matchingRetriever.fetch(templateUri);
                 
                 const apTemplate = await loadValidatedTemplateArchive(buffer);
-                currentHash = apTemplate.getHash();
+                currentHash = computeTemplateArchiveHash(apTemplate, buffer);
 
                 const uriCondition = matchAnyUri(DbTemplate.uri, templateUriCandidates(req.body.template));
                 const templateLookup = uriCondition
@@ -94,7 +94,7 @@ router.post('/', asyncHandler(async (req, res) => {
                     .limit(1);
                 
                 if (existing.length === 0) {
-                    const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
+                    const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash, buffer);
                     await assertTemplateRowIsValid(newDbTemplateRow);
                     try {
                         await db.insert(DbTemplate)

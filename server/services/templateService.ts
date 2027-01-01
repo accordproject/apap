@@ -5,7 +5,7 @@ import { Template as ApTemplate } from '@accordproject/cicero-core';
 import { Agreement, SharedModel, Template } from '../db/schema';
 import type { DbExecutor } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
-import { extractTemplateForDatabase } from '../handlers/templatebuilder';
+import { computeTemplateArchiveHash, extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import {
     TemplateNotFoundError,
@@ -331,7 +331,7 @@ export async function createTemplateFromArchive(
     const apTemplate = await loadValidatedTemplateArchive(archive);
 
     const packageJson: Record<string, any> = apTemplate.getMetadata().getPackageJson();
-    const hash = apTemplate.getHash();
+    const hash = computeTemplateArchiveHash(apTemplate, archive);
     const existing = await db.select().from(Template).where(eq(Template.hash, hash)).limit(1);
     if (existing.length > 0) {
         return existing[0];
@@ -342,7 +342,7 @@ export async function createTemplateFromArchive(
     // parses. The fragment is the archive's content hash, so the URI a client
     // gets back identifies these exact bytes.
     const uri = `ap://${packageJson.name}@${packageJson.version}#${hash}`;
-    const data = extractTemplateForDatabase(apTemplate, uri, hash) as TemplateInsert;
+    const data = extractTemplateForDatabase(apTemplate, uri, hash, archive) as TemplateInsert;
     await assertTemplateRowIsValid(data);
     try {
         return await createTemplate(context, data);
