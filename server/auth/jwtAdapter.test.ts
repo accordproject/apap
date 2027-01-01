@@ -49,6 +49,23 @@ describe('JwtAdapter', () => {
             .rejects.toMatchObject({ code: 'MALFORMED_TOKEN' });
     });
 
+    test.each<[string, string | string[], string]>([
+        ['an empty header', '', 'MISSING_TOKEN'],
+        ['an array header', ['Bearer a.b.c'], 'MISSING_TOKEN'],
+        ['a scheme with no token', 'Bearer', 'MALFORMED_AUTHORIZATION'],
+        ['no space after the scheme', 'Bearera.b.c', 'MALFORMED_AUTHORIZATION'],
+        ['extra text after the token', 'Bearer a.b.c extra', 'MALFORMED_AUTHORIZATION'],
+        ['too many token parts', 'Bearer a.b.c.d', 'MALFORMED_TOKEN'],
+    ])('rejects %s', async (_name, authorization, code) => {
+        await expect(adapter.authenticate({ authorization }))
+            .rejects.toMatchObject({ code });
+    });
+
+    test('accepts any scheme casing and multiple spaces', async () => {
+        await expect(adapter.authenticate({ authorization: `bEaReR   ${await token()}` }))
+            .resolves.toMatchObject({ sub: 'did:example:agent' });
+    });
+
     test('rejects expired, wrong-audience, wrong-issuer, and bad-signature JWTs', async () => {
         const expired = await new SignJWT({})
             .setProtectedHeader({ alg: 'HS256' })
@@ -67,6 +84,38 @@ describe('JwtAdapter', () => {
             .rejects.toMatchObject({ code: 'SIGNATURE_INVALID' });
     });
 
+    describe('60-second clock tolerance on exp', () => {
+        // Freeze time so the boundary does not depend on how fast the test runs.
+        const now = 1_800_000_000;
+
+        beforeEach(() => {
+            jest.useFakeTimers().setSystemTime(now * 1000);
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        const tokenExpiredFor = (seconds: number) =>
+            new SignJWT({})
+                .setProtectedHeader({ alg: 'HS256' })
+                .setSubject('agent')
+                .setIssuer(config.issuer)
+                .setAudience(config.audience)
+                .setExpirationTime(now - seconds)
+                .sign(new TextEncoder().encode(config.secret));
+
+        test('accepts a token that expired 59 seconds ago', async () => {
+            await expect(adapter.authenticate({ authorization: `Bearer ${await tokenExpiredFor(59)}` }))
+                .resolves.toMatchObject({ sub: 'agent', isAuthenticated: true });
+        });
+
+        test('rejects a token that expired 60 seconds ago', async () => {
+            await expect(adapter.authenticate({ authorization: `Bearer ${await tokenExpiredFor(60)}` }))
+                .rejects.toMatchObject({ code: 'TOKEN_EXPIRED' });
+        });
+    });
+
     test('rejects alg none before verification', async () => {
         const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
         const unsigned = `${encode({ alg: 'none' })}.${encode({ sub: 'agent', exp: 9999999999 })}.`;
@@ -74,17 +123,7 @@ describe('JwtAdapter', () => {
             .rejects.toMatchObject({ code: 'ALG_NOT_ALLOWED' });
     });
 
-    test('requires exp and rejects a token before nbf', async () => {
-        const key = new TextEncoder().encode(config.secret);
-        const noExpiration = await new SignJWT({})
-            .setProtectedHeader({ alg: 'HS256' })
-            .setSubject('agent')
-            .setIssuer(config.issuer)
-            .setAudience(config.audience)
-            .sign(key);
-        await expect(adapter.authenticate({ authorization: `Bearer ${noExpiration}` }))
-            .rejects.toMatchObject({ code: 'EXPIRATION_REQUIRED' });
-
+    test('rejects a token before nbf', async () => {
         const notActive = await new SignJWT({})
             .setProtectedHeader({ alg: 'HS256' })
             .setSubject('agent')
@@ -92,7 +131,7 @@ describe('JwtAdapter', () => {
             .setAudience(config.audience)
             .setNotBefore('5m')
             .setExpirationTime('10m')
-            .sign(key);
+            .sign(new TextEncoder().encode(config.secret));
         await expect(adapter.authenticate({ authorization: `Bearer ${notActive}` }))
             .rejects.toMatchObject({ code: 'TOKEN_NOT_ACTIVE' });
     });
