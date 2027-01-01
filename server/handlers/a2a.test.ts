@@ -239,6 +239,65 @@ describe('A2A Express integration', () => {
         expect(response.body.result).toBeUndefined();
     });
 
+    describe('ListTasks', () => {
+        const setup = async () => {
+            const app = buildApp();
+            const call = async (method: string, params: unknown, subject = 'agent-1') => {
+                const response = await request(app)
+                    .post('/a2a')
+                    .set('Authorization', await bearer(subject))
+                    .set('A2A-Version', '1.0')
+                    .send({ jsonrpc: '2.0', id: 'list-tasks', method, params });
+                return response.body;
+            };
+            const first = (await call('SendMessage', sendMessage.params)).result.task;
+            const second = (await call('SendMessage', sendMessage.params)).result.task;
+            return { call, first, second };
+        };
+        const ids = (body: any) => (body.result.tasks ?? []).map((task: any) => task.id).sort();
+
+        test('returns every task of the caller when no filter is given', async () => {
+            const { call, first, second } = await setup();
+            const body = await call('ListTasks', {});
+
+            expect(ids(body)).toEqual([first.id, second.id].sort());
+            expect(body.result).toMatchObject({ totalSize: 2, nextPageToken: '' });
+        });
+
+        test('filters by contextId without also needing a status', async () => {
+            const { call, first } = await setup();
+            expect(ids(await call('ListTasks', { contextId: first.contextId }))).toEqual([first.id]);
+        });
+
+        test('does not return tasks of another principal', async () => {
+            const { call } = await setup();
+            const body = await call('ListTasks', {}, 'agent-2');
+            expect(ids(body)).toEqual([]);
+            expect(body.result.totalSize).toBe(0);
+        });
+    });
+
+    // The codes come from the error mappings in section 5.4 of the A2A 1.0 specification.
+    test.each([
+        ['GetTask for an unknown task', 'GetTask', () => ({ id: 'missing' }), -32001],
+        ['CancelTask for a finished task', 'CancelTask', (taskId: string) => ({ id: taskId }), -32002],
+        ['SendMessage to a finished task', 'SendMessage',
+            (taskId: string) => ({ message: { ...sendMessage.params.message, taskId } }), -32004],
+        ['ListTasks with an invalid page size', 'ListTasks', () => ({ pageSize: 0 }), -32602],
+    ])('reports the A2A error code for %s', async (_name, method, params, code) => {
+        const app = buildApp();
+        const call = async (rpcMethod: string, rpcParams: unknown) => request(app)
+            .post('/a2a')
+            .set('Authorization', await bearer())
+            .set('A2A-Version', '1.0')
+            .send({ jsonrpc: '2.0', id: 'error-code', method: rpcMethod, params: rpcParams });
+        const created = await call('SendMessage', sendMessage.params);
+
+        const response = await call(method, params(created.body.result.task.id));
+        expect(response.body.result).toBeUndefined();
+        expect(response.body.error.code).toBe(code);
+    });
+
     test('rejects payloads larger than 1MB', async () => {
         const response = await request(buildApp())
             .post('/a2a')
