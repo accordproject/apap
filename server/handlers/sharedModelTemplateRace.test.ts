@@ -133,6 +133,9 @@ class LockAwareTestDb {
             const ref = row.templateModel?.sharedModel;
             return typeof ref === 'string' && params.includes(ref);
         }
+        if (/"(?:template_model|templateModel)"::text\s+like\s+'%"sharedModel"%'/i.test(query)) {
+            return JSON.stringify(row.templateModel ?? null).includes('"sharedModel"');
+        }
         if (/"uri"\s*=\s*\$1/.test(query) && params.length === 1) {
             return row.uri === params[0];
         }
