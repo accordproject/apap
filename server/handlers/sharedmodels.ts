@@ -15,6 +15,7 @@ import {
 } from '../services/templateService';
 import { uriStartsWithScheme } from '../services/templateUri';
 import { sharedModelToConcerto } from './concertoSerialization';
+import { listSharedModelsPaged } from '../services/sharedModelService';
 
 const router = express.Router();
 
@@ -136,6 +137,7 @@ const crudRouter = buildCrudRouter({
     guardUpdate: (existing, body) => assertSharedModelContentImmutable(existing, body),
     guardDelete: (existing, db) => assertSharedModelNotInUse(existing, db),
     transformResponse: sharedModelToConcerto,
+    listService: (context, opts) => listSharedModelsPaged(context, opts),
 });
 
 router.use('/', crudRouter);
