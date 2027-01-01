@@ -491,6 +491,40 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 },
             });
         });
+
+        it('should return 422 TEMPLATE_NOT_TRIGGERABLE when the template has no executable logic', async () => {
+            const mockAgreementData = { id: 1, template: 'test://template/text-only' };
+            const mockTemplateData = { id: 1, uri: 'test://template/text-only' };
+
+            mockDb.limit
+                .mockResolvedValueOnce([mockAgreementData])
+                .mockResolvedValueOnce([mockTemplateData]);
+
+            mockedTemplateBuilder.templateFromDatabase.mockResolvedValue({
+                hasLogic: () => false,
+                getModelManager: () => ({ getNamespaces: () => ['org.example@1.0.0'] }),
+                getRequestTypes: () => {
+                    throw new Error('Namespace is not defined for type "org.accordproject.runtime@0.2.0.Request".');
+                },
+            } as any);
+
+            const response = await request(app)
+                .post('/agreements/1/trigger')
+                .send({ $class: 'org.example.Request' })
+                .expect(422);
+
+            expect(response.body).toEqual({
+                error: {
+                    code: 'TEMPLATE_NOT_TRIGGERABLE',
+                    message: 'Agreement 1 cannot be triggered: template has no executable logic',
+                    details: {
+                        agreementId: 1,
+                        reason: 'template has no executable logic',
+                    },
+                },
+            });
+            expect(mockDb.transaction).not.toHaveBeenCalled();
+        });
     });
 
     describe('Error scenarios - Template trigger execution', () => {

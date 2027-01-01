@@ -29,7 +29,12 @@ class TestLogic extends TemplateLogic<any> {
 }
 export default TestLogic;`;
 
-async function buildTemplate(text: string, logic: string): Promise<Template> {
+const TEXT_ONLY_MODEL = `namespace ${NS}
+@template
+concept TemplateModel { o String name }`;
+
+async function buildTemplate(text: string, logic: string | null, options: { model?: string; bundleRuntime?: boolean } = {}): Promise<Template> {
+    const { model = MODEL, bundleRuntime = true } = options;
     const modelDir = path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript/model');
     const archive = new AdmZip();
     archive.addFile('package.json', Buffer.from(JSON.stringify({
@@ -37,11 +42,15 @@ async function buildTemplate(text: string, logic: string): Promise<Template> {
         accordproject: { runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
     })));
     archive.addFile('text/grammar.tem.md', Buffer.from(text));
-    archive.addFile('model/model.cto', Buffer.from(MODEL));
-    for (const filename of fs.readdirSync(modelDir).filter((name) => name.startsWith('@models'))) {
-        archive.addFile(`model/${filename}`, fs.readFileSync(path.join(modelDir, filename)));
+    archive.addFile('model/model.cto', Buffer.from(model));
+    if (bundleRuntime) {
+        for (const filename of fs.readdirSync(modelDir).filter((name) => name.startsWith('@models'))) {
+            archive.addFile(`model/${filename}`, fs.readFileSync(path.join(modelDir, filename)));
+        }
     }
-    archive.addFile('logic/logic.ts', Buffer.from(logic));
+    if (logic !== null) {
+        archive.addFile('logic/logic.ts', Buffer.from(logic));
+    }
     return Template.fromArchive(archive.toBuffer(), { offline: true });
 }
 
@@ -84,5 +93,53 @@ describe('agreementService with the real template engine', () => {
         const template = await buildTemplate('Hello {{name}}.', logicReturning(output));
         const response = await triggerAgreement(contextFor(template), 1, { $class: `${NS}.MyRequest` });
         expect(response.result).toMatchObject({ output });
+    });
+
+    it('rejects triggering a text-only template that does not import the runtime model', async () => {
+        const template = await buildTemplate('Hello {{name}}.', null, {
+            model: TEXT_ONLY_MODEL,
+            bundleRuntime: false,
+        });
+        const ctx = contextFor(template);
+
+        await expect(
+            triggerAgreement(ctx, 1, { $class: `${NS}.MyRequest` }),
+        ).rejects.toMatchObject({
+            code: 'TEMPLATE_NOT_TRIGGERABLE',
+            statusCode: 422,
+            details: { agreementId: 1, reason: 'template has no executable logic' },
+        });
+        expect((ctx.db as any).transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects triggering a template that imports the runtime model but has no logic scripts', async () => {
+        const template = await buildTemplate('Hello {{name}}.', null);
+        const ctx = contextFor(template);
+
+        await expect(
+            triggerAgreement(ctx, 1, { $class: `${NS}.MyRequest` }),
+        ).rejects.toMatchObject({
+            code: 'TEMPLATE_NOT_TRIGGERABLE',
+            statusCode: 422,
+            details: { agreementId: 1, reason: 'template has no executable logic' },
+        });
+        expect((ctx.db as any).transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects triggering a template with logic scripts that omits the runtime model import', async () => {
+        const template = await buildTemplate('Hello {{name}}.', logicReturning('ok'), {
+            model: TEXT_ONLY_MODEL,
+            bundleRuntime: false,
+        });
+        const ctx = contextFor(template);
+
+        await expect(
+            triggerAgreement(ctx, 1, { $class: `${NS}.MyRequest` }),
+        ).rejects.toMatchObject({
+            code: 'TEMPLATE_NOT_TRIGGERABLE',
+            statusCode: 422,
+            details: { agreementId: 1, reason: 'template does not import org.accordproject.runtime@0.2.0' },
+        });
+        expect((ctx.db as any).transaction).not.toHaveBeenCalled();
     });
 });

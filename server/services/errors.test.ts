@@ -2,6 +2,7 @@ import {
     ServiceError,
     TemplateNotFoundError,
     TemplateDuplicateError,
+    TemplateNotTriggerableError,
     SharedModelImmutableError,
     SharedModelInUseError,
     AgreementNotFoundError,
@@ -80,6 +81,22 @@ describe('Template errors', () => {
         expect(err.code).toBe('SHARED_MODEL_IN_USE');
         expect(err.details).toEqual({ identifier: 9 });
         expect(err.message).toContain('9');
+    });
+
+    it('TemplateNotTriggerableError -> 422 TEMPLATE_NOT_TRIGGERABLE with clientSafe = true', () => {
+        const err = new TemplateNotTriggerableError(12, 'template has no executable logic');
+        expect(err).toBeInstanceOf(TemplateNotTriggerableError);
+        expect(err).toBeInstanceOf(ServiceError);
+        expect(err.statusCode).toBe(422);
+        expect(err.code).toBe('TEMPLATE_NOT_TRIGGERABLE');
+        expect(isClientSafeError(err)).toBe(true);
+        expect(err.toJSON()).toEqual({
+            error: {
+                code: 'TEMPLATE_NOT_TRIGGERABLE',
+                message: 'Agreement 12 cannot be triggered: template has no executable logic',
+                details: { agreementId: 12, reason: 'template has no executable logic' },
+            },
+        });
     });
 });
 
