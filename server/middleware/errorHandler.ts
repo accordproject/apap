@@ -77,8 +77,11 @@ export function globalErrorHandler(
     }
 
     // Handle Express middleware errors (like malformed JSON)
-    const statusCode = (typeof err === 'object' && err !== null && 'status' in err && typeof (err as any).status === 'number') 
-        ? (err as any).status 
+    const rawStatus = (typeof err === 'object' && err !== null && 'status' in err)
+        ? (err as { status?: unknown }).status
+        : undefined;
+    const statusCode = (typeof rawStatus === 'number' && Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599)
+        ? rawStatus
         : 500;
 
     res.status(statusCode).json({
