@@ -18,7 +18,7 @@ function bodyOf(...chunks: Uint8Array[]) {
         cancel() {
             cancelled = true;
         }
-    });
+    }, { highWaterMark: 0 });
     return { stream, pulled: () => pulled, cancelled: () => cancelled };
 }
 
@@ -133,27 +133,37 @@ describe('HttpTemplateRetriever', () => {
     });
 
     it('rejects templates exceeding the 10MB size limit via Content-Length header', async () => {
+        const body = bodyOf(Buffer.from('too-large'));
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
             status: 200,
             headers: new Headers({ 'content-length': String(MAX_TEMPLATE_FILE_SIZE + 1) }),
-            body: bodyOf(Buffer.from('too-large')).stream
+            body: body.stream
         });
 
         await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
             .rejects.toThrow('Template file exceeds the 10MB size limit.');
+        expect(body.cancelled()).toBe(true);
+        expect(body.pulled()).toBe(0);
     });
 
-    it('rejects templates exceeding the 10MB size limit via streamed body length', async () => {
+    it('cancels the response stream as soon as the 10MB size limit is exceeded', async () => {
+        const body = bodyOf(
+            new Uint8Array(MAX_TEMPLATE_FILE_SIZE),
+            new Uint8Array(1),
+            new Uint8Array(1),
+        );
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
             status: 200,
             headers: new Headers(),
-            body: bodyOf(new Uint8Array(MAX_TEMPLATE_FILE_SIZE + 1)).stream
+            body: body.stream
         });
 
         await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
             .rejects.toThrow('Template file exceeds the 10MB size limit.');
+        expect(body.pulled()).toBe(2);
+        expect(body.cancelled()).toBe(true);
     });
 
     it('stops reading a chunked body without Content-Length once it passes the limit', async () => {
