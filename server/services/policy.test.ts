@@ -81,4 +81,32 @@ describe('central authorization policy', () => {
             restore();
         }
     });
+
+    test.each([
+        ['agreements:create', 'apap:agreements:write', { type: 'agreement-collection' as const }],
+        ['agreements:update', 'apap:agreements:write', { type: 'agreement' as const, id: 1 }],
+        ['agreements:delete', 'apap:agreements:write', { type: 'agreement' as const, id: 1 }],
+        ['sharedmodels:list', 'apap:sharedmodels:read', { type: 'sharedmodel-collection' as const }],
+        ['sharedmodels:read', 'apap:sharedmodels:read', { type: 'sharedmodel' as const, id: 1 }],
+        ['sharedmodels:create', 'apap:sharedmodels:write', { type: 'sharedmodel-collection' as const }],
+        ['sharedmodels:update', 'apap:sharedmodels:write', { type: 'sharedmodel' as const, id: 1 }],
+        ['sharedmodels:delete', 'apap:sharedmodels:write', { type: 'sharedmodel' as const, id: 1 }],
+    ])('enforces exact scope %s -> %s', (action, requiredScope, resource) => {
+        const policy = new ScopeAuthorizationPolicy();
+
+        expect(() => policy.authorize(
+            authenticated([requiredScope]),
+            action as any,
+            resource,
+        )).not.toThrow();
+
+        expect(() => policy.authorize(
+            authenticated([]),
+            action as any,
+            resource,
+        )).toThrow(expect.objectContaining({
+            code: 'INSUFFICIENT_SCOPE',
+            details: expect.objectContaining({ action, requiredScope }),
+        }));
+    });
 });

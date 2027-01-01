@@ -1,5 +1,6 @@
 import express from 'express';
 import { buildServerLegalContext } from '../services/lcpService';
+import { createPublicPolicyContext } from '../services/policy';
 import { asyncHandler } from '../middleware/errorHandler';
 
 const router = express.Router();
@@ -16,7 +17,7 @@ const router = express.Router();
  * regardless of this configuration.
  */
 router.get('/.well-known/legal-context.json', asyncHandler(async function (req, res) {
-    const legalContext = await buildServerLegalContext(res.locals.db);
+    const legalContext = await buildServerLegalContext(createPublicPolicyContext(res.locals.db));
     if (!legalContext) {
         res.status(404).json({ error: 'No server-level Legal Context Protocol document is configured' });
         return;

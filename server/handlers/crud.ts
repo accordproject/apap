@@ -11,39 +11,24 @@ import { count } from 'drizzle-orm';
 // identifiers. Column-name safety is enforced by SAFE_IDENTIFIER_RX below.
 // import { getUserRoles } from '../auth0/client';
 import { asyncHandler } from '../middleware/errorHandler';
-import { isUniqueViolation } from '../db/errors';
 import {
-    AgreementNotFoundError,
-    DuplicateResourceError,
     InvalidIdentifierError,
     InvalidQueryParameterError,
-    ServiceError,
-    SharedModelNotFoundError,
-    TemplateNotFoundError,
 } from '../services/errors';
+import {
+    authorizeCrudCreate,
+    authorizeCrudUpdate,
+    createCrudResource,
+    deleteCrudResource,
+    getCrudResource,
+    resourceNotFoundError,
+    updateCrudResource,
+} from '../services/crudService';
 import type { PolicyContext } from '../services/policy';
 import { createLegacyPolicyContext } from '../services/policy';
 import { MAX_INTEGER_ID, parseIntegerId, isUriIdentifier } from '../services/identifiers';
 
-export { MAX_INTEGER_ID, parseIntegerId, isUriIdentifier };
-
-/**
- * The typed 404 for a `/:id` route that matched no row, so single-resource reads, updates
- * and deletes answer with the same `{ error: { code, message, details } }` body as the
- * service routes (for example `GET /agreements/:id/terms` gives `AGREEMENT_NOT_FOUND`).
- */
-export function resourceNotFoundError(typeName: string, identifier: string): ServiceError {
-    switch (typeName) {
-        case 'Agreement':
-            return new AgreementNotFoundError(identifier);
-        case 'Template':
-            return new TemplateNotFoundError(identifier);
-        case 'SharedModel':
-            return new SharedModelNotFoundError(identifier);
-        default:
-            return new ServiceError('NOT_FOUND', 404, `${typeName} not found: ${identifier}`, { identifier });
-    }
-}
+export { MAX_INTEGER_ID, parseIntegerId, isUriIdentifier, resourceNotFoundError };
 
 /**
  * Regex that matches only characters safe for a SQL column identifier.
@@ -595,10 +580,9 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 }: CrudRouterOptions<T>): Router {
     const router = Router();
 
-    // PR 2 blocker: the generic get/create/update/delete implementations below
-    // still access res.locals.db directly. They must move behind shared service
-    // operations (and their authorize(context, action, resource) calls) before
-    // authentication is enabled for REST. See docs/a2a-release-notes.md.
+    // Generic get/create/update/delete delegate to services/crudService.ts so
+    // every database access enforces authorize(context, action, resource).
+    // GET / still retains an inline fallback only for SharedModel until #217.
 
     // router.use(authCheckJwt);
 
@@ -733,6 +717,9 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
     router.post('/',
         // authRequiredPermissions('write:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
+                const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+                await authorizeCrudCreate(context, typeName);
+
                 if (!req.body) {
                     return res.status(400).json({ error: 'Missing request body' });
                 }
@@ -775,66 +762,61 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     req.body = transformRequest(req);
                 }
 
-                let inserted;
-                try {
-                    inserted = await res.locals.db
-                        .insert(table)
-                        .values(req.body)
-                        .returning();
-                } catch (error: any) {
-                    if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
-                        throw new DuplicateResourceError(typeName, error);
-                    }
-                    throw error;
-                }
+                let inserted = await createCrudResource(context, {
+                    table,
+                    typeName,
+                    values: req.body,
+                });
 
                 if (transformResponse) {
-                    inserted[0] = transformResponse(inserted[0]);
+                    inserted = transformResponse(inserted);
                 }
 
-                res.json(inserted[0]);
+                res.json(inserted);
         }));
 
     // GET single item
     router.get('/:id',
         // authRequiredPermissions('read:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
-                const queryParams = parseQueryParams(req);
+                const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
                 const whereConditions = [
                     res.locals.identifierCondition
                         ?? requireIdentifierCondition(table, typeName, req.params.id),
                 ];
 
-                const result = await res.locals.db
-                    .select()
-                    .from(table)
-                    .where(and(...whereConditions))
-                    .limit(1);
-
-                if (!result.length) {
-                    throw resourceNotFoundError(typeName, req.params.id);
-                }
+                let item = await getCrudResource(context, {
+                    table,
+                    typeName,
+                    identifier: req.params.id,
+                    whereConditions,
+                });
 
                 // Enhance single user response with roles
                 if (typeName === 'users') {
-                    const enhancedUser = await enhanceUserData(result[0]);
+                    const enhancedUser = await enhanceUserData(item);
                     if (transformResponse) {
-                        result[0] = transformResponse(enhancedUser);
+                        item = transformResponse(enhancedUser);
+                    } else {
+                        item = enhancedUser;
                     }
-                    return res.json(result[0]);
+                    return res.json(item);
                 }
 
                 if (transformResponse) {
-                    result[0] = transformResponse(result[0]);
+                    item = transformResponse(item);
                 }
 
-                res.json(result[0]);
+                res.json(item);
         }));
 
     // PUT update item
     router.put('/:id',
         // authRequiredPermissions('write:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
+                const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+                await authorizeCrudUpdate(context, typeName, req.params.id);
+
                 // Add organization to the request body
                 if (!req.body || Object.keys(req.body).length === 0) {
                     return res.status(400).json({
@@ -881,119 +863,45 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
                     req.body = transformRequest(req);
                 }
 
-                const queryParams = parseQueryParams(req);
                 const whereConditions = [
                     res.locals.identifierCondition
                         ?? requireIdentifierCondition(table, typeName, req.params.id),
                 ];
 
-                // Deliberately runs after transformRequest (not before): the guard
-                // must see the exact payload that .set(req.body) below is about to
-                // persist, not the pre-transform one — otherwise a transformRequest
-                // that adds/renames a field could slip an unguarded change past the
-                // check. transformRequest output already skips re-validation against
-                // validateBody on this route (true for POST too, not new here); no
-                // current caller of guardUpdate (Agreement, Template) supplies a
-                // transformRequest, so this is inert today, but keep the ordering if
-                // one ever does.
-                //
-                // When a guard is configured, the existence-check select and the
-                // write below share a transaction with a row lock (`FOR UPDATE`),
-                // so a second PUT racing this one can't read the row, pass its own
-                // guard check, and write before this request's write lands — the
-                // lock blocks the second transaction's SELECT ... FOR UPDATE until
-                // this one commits or rolls back, so it always re-checks against
-                // this write's result. Scoped to guarded resources only (Agreement,
-                // Template today): a resource with no guard has nothing a race
-                // could bypass, so it keeps the simpler, non-transactional path.
-                let updated;
-                try {
-                    if (guardUpdate) {
-                        updated = await res.locals.db.transaction(async (tx: any) => {
-                            const existingRows = await tx
-                                .select()
-                                .from(table)
-                                .where(and(...whereConditions))
-                                .for('update')
-                                .limit(1);
-                            if (existingRows.length > 0) {
-                                await guardUpdate(existingRows[0], req.body);
-                            }
-                            return tx
-                                .update(table)
-                                .set(req.body)
-                                .where(and(...whereConditions))
-                                .returning();
-                        });
-                    } else {
-                        updated = await res.locals.db
-                            .update(table)
-                            .set(req.body)
-                            .where(and(...whereConditions))
-                            .returning();
-                    }
-                } catch (error: any) {
-                    if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
-                        throw new DuplicateResourceError(typeName, error);
-                    }
-                    throw error;
-                }
-
-                if (!updated.length) {
-                    throw resourceNotFoundError(typeName, req.params.id);
-                }
+                let updated = await updateCrudResource(context, {
+                    table,
+                    typeName,
+                    identifier: req.params.id,
+                    whereConditions,
+                    values: req.body,
+                    guardUpdate,
+                });
 
                 if (transformResponse) {
-                    updated[0] = transformResponse(updated[0]);
+                    updated = transformResponse(updated);
                 }
 
-                res.json(updated[0]);
+                res.json(updated);
         }));
 
     // DELETE item
     router.delete('/:id',
         // authRequiredPermissions('write:' + typeName),
         asyncHandler(async (req: Request, res: Response) => {
-                const queryParams = parseQueryParams(req);
+                const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
                 const whereConditions = [
                     res.locals.identifierCondition
                         ?? requireIdentifierCondition(table, typeName, req.params.id),
                 ];
 
-                // Same TOCTOU rationale as the guarded PUT path above: the guard's
-                // existence-check and the delete share a transaction with a row
-                // lock, so a concurrent request can't remove or edit the row
-                // between this request's check and its write. guardDelete now
-                // receives the transaction handle (`tx`), not the bare db, so any
-                // cross-table check it runs (e.g. Template's "still referenced by
-                // an agreement" lookup) is consistent with the locked row.
-                let result;
-                if (guardDelete) {
-                    result = await res.locals.db.transaction(async (tx: any) => {
-                        const existingRows = await tx
-                            .select()
-                            .from(table)
-                            .where(and(...whereConditions))
-                            .for('update')
-                            .limit(1);
-                        if (existingRows.length > 0) {
-                            await guardDelete(existingRows[0], tx);
-                        }
-                        return tx
-                            .delete(table)
-                            .where(and(...whereConditions))
-                            .returning();
-                    });
-                } else {
-                    result = await res.locals.db
-                        .delete(table)
-                        .where(and(...whereConditions))
-                        .returning();
-                }
+                await deleteCrudResource(context, {
+                    table,
+                    typeName,
+                    identifier: req.params.id,
+                    whereConditions,
+                    guardDelete,
+                });
 
-                if (!result.length) {
-                    throw resourceNotFoundError(typeName, req.params.id);
-                }
                 res.json({ status: 'deleted' });
         }));
 

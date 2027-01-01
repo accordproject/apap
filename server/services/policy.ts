@@ -10,11 +10,25 @@ export type PolicyAction =
     | 'templates:delete'
     | 'agreements:list'
     | 'agreements:read'
+    | 'agreements:create'
+    | 'agreements:update'
+    | 'agreements:delete'
     | 'agreements:convert'
-    | 'agreements:trigger';
+    | 'agreements:trigger'
+    | 'sharedmodels:list'
+    | 'sharedmodels:read'
+    | 'sharedmodels:create'
+    | 'sharedmodels:update'
+    | 'sharedmodels:delete';
 
 export interface PolicyResource {
-    readonly type: 'template' | 'template-collection' | 'agreement' | 'agreement-collection';
+    readonly type:
+        | 'template'
+        | 'template-collection'
+        | 'agreement'
+        | 'agreement-collection'
+        | 'sharedmodel'
+        | 'sharedmodel-collection';
     readonly id?: string | number;
 }
 
@@ -36,8 +50,16 @@ const REQUIRED_SCOPE: Readonly<Record<PolicyAction, string>> = {
     'templates:delete': 'apap:templates:write',
     'agreements:list': 'apap:agreements:read',
     'agreements:read': 'apap:agreements:read',
+    'agreements:create': 'apap:agreements:write',
+    'agreements:update': 'apap:agreements:write',
+    'agreements:delete': 'apap:agreements:write',
     'agreements:convert': 'apap:agreements:read',
     'agreements:trigger': 'apap:trigger:invoke',
+    'sharedmodels:list': 'apap:sharedmodels:read',
+    'sharedmodels:read': 'apap:sharedmodels:read',
+    'sharedmodels:create': 'apap:sharedmodels:write',
+    'sharedmodels:update': 'apap:sharedmodels:write',
+    'sharedmodels:delete': 'apap:sharedmodels:write',
 };
 
 /**

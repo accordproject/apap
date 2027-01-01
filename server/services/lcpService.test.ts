@@ -10,7 +10,8 @@ import {
     buildServerLegalContext,
 } from './lcpService';
 import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
-import { DevelopmentPrincipal } from '../auth/types';
+import { AuthenticatedPrincipal, DevelopmentPrincipal } from '../auth/types';
+import { createPolicyContext, createPublicPolicyContext } from './policy';
 
 jest.mock('./agreementService', () => ({
     ...(jest.requireActual('./agreementService') as object),
@@ -601,6 +602,49 @@ describe('lcpService', () => {
             expect(doc?.$class).toBe('org.accordproject.protocol@1.0.0.LegalContext');
             expect(doc?.disputeResolution?.$class).toBe('org.accordproject.protocol@1.0.0.DisputeResolution');
             expect(doc?.contact?.$class).toBe('org.accordproject.protocol@1.0.0.Contact');
+        });
+
+        it('rejects an unprivileged PolicyContext on local agreement lookup, while createPublicPolicyContext succeeds', async () => {
+            process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
+            process.env.LCP_ROOT_AGREEMENT_ID = '1';
+            const db = createMockDb();
+            db._setReturn([{ id: 1, agreementStatus: 'DRAFT', metadata: null }]);
+            const deniedContext = createPolicyContext(
+                db,
+                new AuthenticatedPrincipal('agent-1', 'org-1', ['agent'], [], {}),
+            );
+
+            await expect(buildServerLegalContext(deniedContext)).rejects.toMatchObject({
+                code: 'INSUFFICIENT_SCOPE',
+                statusCode: 403,
+            });
+            expect(db.select).not.toHaveBeenCalled();
+
+            const doc = await buildServerLegalContext(createPublicPolicyContext(db));
+            expect(doc?.terms).toBe('https://apap.example/agreements/1/terms');
+            expect(db.select).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('PolicyContext authorization on buildAgreementLegalContext', () => {
+        it('requires agreements:read when given an AuthenticatedPrincipal, and allows createPublicPolicyContext', async () => {
+            const db = createMockDb();
+            db._setReturn([{ id: 4, agreementStatus: 'DRAFT', metadata: null }]);
+            const deniedContext = createPolicyContext(
+                db,
+                new AuthenticatedPrincipal('agent-1', 'org-1', ['agent'], [], {}),
+            );
+
+            await expect(buildAgreementLegalContext(deniedContext, 4, 'https://apap.example')).rejects.toMatchObject({
+                code: 'INSUFFICIENT_SCOPE',
+                statusCode: 403,
+                details: { action: 'agreements:read', requiredScope: 'apap:agreements:read' },
+            });
+            expect(db.select).not.toHaveBeenCalled();
+
+            const doc = await buildAgreementLegalContext(createPublicPolicyContext(db), 4, 'https://apap.example');
+            expect(doc.terms).toBe('https://apap.example/agreements/4/terms');
+            expect(db.select).toHaveBeenCalledTimes(1);
         });
     });
 });

@@ -4,6 +4,8 @@ import { jest } from '@jest/globals';
 import agreementsRouter from './agreements';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import { AgreementNotFoundError, AgreementConversionError } from '../services/errors';
+import { AuthenticatedPrincipal, DevelopmentPrincipal } from '../auth/types';
+import { createPolicyContext } from '../services/policy';
 
 // This file covers the LCP-related additions to the agreements router
 // (/:id/terms, /:id/legal-context, and the Link header on GET /:id) at the
@@ -42,11 +44,14 @@ beforeEach(() => {
     jest.clearAllMocks();
 });
 
-function buildApp(mockDb: any) {
+function buildApp(mockDb: any, policyContext?: any) {
     const app = express();
     app.use(express.json());
     app.use((req, res, next) => {
         res.locals.db = mockDb;
+        if (policyContext !== undefined) {
+            res.locals.policyContext = policyContext;
+        }
         next();
     });
     app.use('/agreements', agreementsRouter);
@@ -458,4 +463,51 @@ describe('GET /agreements/:id/convert/:format', () => {
             expect(mockedConvertAgreement).not.toHaveBeenCalled();
         },
     );
+});
+
+describe('PolicyContext boundaries on agreements router', () => {
+    it('passes an explicit public PolicyContext to LCP endpoints even when res.locals.policyContext lacks scopes', async () => {
+        mockedGetAgreementTerms.mockResolvedValue({
+            body: '# Terms',
+            atrHash: `0x${'a'.repeat(64)}`,
+            contentType: 'text/markdown; charset=utf-8',
+        });
+        mockedBuildAgreementLegalContext.mockResolvedValue({
+            $class: 'org.accordproject.protocol@1.0.0.LegalContext',
+            terms: 'https://apap.example/agreements/1/terms',
+            termsFormat: 'markdown',
+            acceptanceRequired: false,
+            api: 'https://apap.example/agreements/1',
+        });
+        const unprivilegedContext = createPolicyContext(
+            {} as any,
+            new AuthenticatedPrincipal('agent-1', 'org-1', ['agent'], [], {}),
+        );
+        const app = buildApp({}, unprivilegedContext);
+
+        const termsRes = await request(app).get('/agreements/1/terms');
+        expect(termsRes.status).toBe(200);
+        expect((mockedGetAgreementTerms.mock.calls[0][0] as any).principal).toBeInstanceOf(DevelopmentPrincipal);
+
+        const lcpRes = await request(app).get('/agreements/1/legal-context');
+        expect(lcpRes.status).toBe(200);
+        expect((mockedBuildAgreementLegalContext.mock.calls[0][0] as any).principal).toBeInstanceOf(DevelopmentPrincipal);
+    });
+
+    it('rejects POST /agreements without apap:agreements:write before validation or DB access', async () => {
+        const db: any = { insert: jest.fn(), select: jest.fn() };
+        const deniedContext = createPolicyContext(
+            db,
+            new AuthenticatedPrincipal('agent-1', 'org-1', ['agent'], ['apap:agreements:read'], {}),
+        );
+
+        const res = await request(buildApp(db, deniedContext))
+            .post('/agreements')
+            .send({ uri: 'apap://agreement-1', template: 'https://templates.example/a.cta' });
+
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('INSUFFICIENT_SCOPE');
+        expect(db.insert).not.toHaveBeenCalled();
+        expect(db.select).not.toHaveBeenCalled();
+    });
 });

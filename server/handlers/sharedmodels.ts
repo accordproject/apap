@@ -13,6 +13,7 @@ import {
     assertSharedModelContentImmutable,
     assertSharedModelNotInUse,
 } from '../services/templateService';
+import { authorize, createLegacyPolicyContext } from '../services/policy';
 import { uriStartsWithScheme } from '../services/templateUri';
 import { sharedModelToConcerto } from './concertoSerialization';
 
@@ -61,6 +62,8 @@ export const getExternalImports = (modelFile: any): Record<string, string> => {
 };
 
 router.post('/', asyncHandler(async (req, res, next) => {
+    const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
+    await authorize(context, 'sharedmodels:create', { type: 'sharedmodel-collection' });
     const uri: unknown = req.body?.uri;
     if (uri !== undefined && uri !== null && typeof uri !== 'string') {
         throw new InvalidPayloadError('uri must be a string', { field: 'uri', receivedType: Array.isArray(uri) ? 'array' : typeof uri });

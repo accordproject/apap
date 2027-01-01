@@ -4,6 +4,8 @@ import express from 'express';
 import sharedModelsRouter from './sharedmodels';
 import { concertoValidation } from './concertovalidation';
 import { globalErrorHandler } from '../middleware/errorHandler';
+import { AuthenticatedPrincipal } from '../auth/types';
+import { createPolicyContext } from '../services/policy';
 
 jest.mock('./crud', () => ({
     buildCrudRouter: jest.fn(() => {
@@ -246,11 +248,14 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
     });
 
     describe('duplicate external uri pre-fetch check (#624)', () => {
-        function createAppWithDb(db: any) {
+        function createAppWithDb(db: any, policyContext?: any) {
             const dbApp = express();
             dbApp.use(express.json());
             dbApp.use((_req, res, next) => {
                 res.locals.db = db;
+                if (policyContext !== undefined) {
+                    res.locals.policyContext = policyContext;
+                }
                 next();
             });
             dbApp.use('/sharedmodels', sharedModelsRouter);
@@ -337,6 +342,25 @@ describe('SharedModels SSRF Prevention and Retrieval', () => {
 
             expect(response.status).toBe(500);
             expect(db.select).toHaveBeenCalledTimes(1);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('rejects POST /sharedmodels without apap:sharedmodels:write before DB lookup or fetch', async () => {
+            const fetchMock = jest.fn();
+            (global as any).fetch = fetchMock;
+            const db = createMockDb([]);
+            const deniedContext = createPolicyContext(
+                db as any,
+                new AuthenticatedPrincipal('agent-1', 'org-1', ['agent'], ['apap:sharedmodels:read'], {}),
+            );
+
+            const response = await request(createAppWithDb(db, deniedContext))
+                .post('/sharedmodels')
+                .send({ uri: 'https://models.accordproject.org/existing.cto' });
+
+            expect(response.status).toBe(403);
+            expect(response.body.error.code).toBe('INSUFFICIENT_SCOPE');
+            expect(db.select).not.toHaveBeenCalled();
             expect(fetchMock).not.toHaveBeenCalled();
         });
     });
