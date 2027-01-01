@@ -48,9 +48,11 @@ describe('templates given only text.templateMark', () => {
         const app = express();
         app.use(express.json({ limit: '10mb' }));
         app.use((_req, res, next) => {
-            res.locals.db = {
+            const db: any = {
                 insert: () => ({ values: (row: any) => ({ returning: async () => [{ id: 1, ...row }] }) }),
             };
+            db.transaction = (cb: any) => cb(db);
+            res.locals.db = db;
             next();
         });
         app.use('/templates', templatesRouter);

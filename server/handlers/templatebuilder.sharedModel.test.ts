@@ -61,6 +61,7 @@ function createMockDb(seed: { sharedModels?: any[]; templates?: any[]; agreement
             const chain: any = {
                 from: (t: unknown) => { tbl = t; return chain; },
                 where: (c?: SQL) => { cond = c; return chain; },
+                orderBy: () => chain,
                 for: () => chain,
                 limit: async (n: number) => match(rowsFor(tbl), cond).slice(0, n),
             };
