@@ -183,6 +183,19 @@ describe('templateValidation', () => {
     expect(dbSpy).not.toHaveBeenCalled(); // proves ordering is correct
   });
 
+  it('answers a failure to load the default models with 500, not an invalid body', async () => {
+    (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true, data: validTemplateBody });
+    const valModule = require('./concertovalidation');
+    valModule.concertoValidation.mockRejectedValueOnce(new Error('Failed to load model file'));
+    app.use(globalErrorHandler);
+
+    const res = await request(app)
+      .post('/templates')
+      .send(validTemplateBody);
+    expect(res.status).toBe(500);
+    expect(res.body.error).not.toBe('Invalid request body');
+  });
+
   describe('when the query that resolves templateModel.sharedModel fails', () => {
     const reference = 'resource:org.accordproject.protocol@1.0.0.SharedModel#ap://x\u0000y@1.0.0';
     const sharedModelBody = { ...validTemplateBody, templateModel: { typeName: 'Test', sharedModel: reference } };
