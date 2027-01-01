@@ -1,4 +1,5 @@
 import express from 'express';
+import { eq } from 'drizzle-orm';
 import { SharedModel, SharedModelInsertSchema } from '../db/schema';
 import { buildCrudRouter } from './crud';
 import { concertoValidation } from './concertovalidation';
@@ -7,11 +8,12 @@ import { FileDownloader } from '@accordproject/concerto-util';
 import { HttpModelRetriever } from './retrievers/HttpModelRetriever';
 import { assertAllowedUrl } from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
-import { InvalidPayloadError } from '../services/errors';
+import { DuplicateResourceError, InvalidPayloadError } from '../services/errors';
 import {
     assertSharedModelContentImmutable,
     assertSharedModelNotInUse,
 } from '../services/templateService';
+import { uriStartsWithScheme } from '../services/templateUri';
 import { sharedModelToConcerto } from './concertoSerialization';
 
 const router = express.Router();
@@ -65,7 +67,30 @@ router.post('/', asyncHandler(async (req, res, next) => {
     }
     const retriever = new HttpModelRetriever();
 
-    if (typeof uri === 'string' && uri && retriever.getURISchemes().some((scheme) => uri.startsWith(`${scheme}://`))) {
+    if (typeof uri === 'string' && uri && retriever.getURISchemes().some((scheme) => uriStartsWithScheme(uri, scheme, true))) {
+        try {
+            assertAllowedUrl(uri);
+        } catch (error: any) {
+            console.error(`[SharedModels Post Error]:`, error);
+            return res.status(400).json({
+                error: 'Failed to fetch or parse external model safely.',
+                details: error.message
+            });
+        }
+
+        // Check for an existing row after SSRF validation (so disallowed URLs
+        // never probe DB existence) and before any outbound network fetch.
+        if (res.locals.db) {
+            const existing = await res.locals.db
+                .select({ id: SharedModel.id })
+                .from(SharedModel)
+                .where(eq(SharedModel.uri, uri))
+                .limit(1);
+            if (existing.length > 0) {
+                throw new DuplicateResourceError('SharedModel');
+            }
+        }
+
         try {
             const ctoText = await retriever.fetchModel(uri);
 
