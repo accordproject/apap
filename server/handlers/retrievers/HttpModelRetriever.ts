@@ -2,9 +2,11 @@ import { IModelRetriever } from './IModelRetriever';
 import {
     buildValidatedUrl,
     EXTERNAL_FETCH_TIMEOUT_MS,
+    ExternalModelBudget,
     MAX_EXTERNAL_MODEL_BYTES,
     readBoundedTextResponse,
 } from './allowlist';
+import { ServiceError } from '../../services/errors';
 
 export const MAX_FILE_SIZE = MAX_EXTERNAL_MODEL_BYTES; // 1MB limit for CTO models
 
@@ -13,7 +15,7 @@ export class HttpModelRetriever implements IModelRetriever {
         return ['https'];
     }
 
-    async fetchModel(uri: string): Promise<string> {
+    async fetchModel(uri: string, budget?: ExternalModelBudget): Promise<string> {
         const { host, url: validatedUrl } = buildValidatedUrl(uri);
 
         const headers: Record<string, string> = {};
@@ -22,12 +24,20 @@ export class HttpModelRetriever implements IModelRetriever {
             headers['Authorization'] = `Bearer ${process.env.EXTERNAL_TEMPLATE_TOKEN}`;
         }
 
-        return await this.fetchValidatedUrl(validatedUrl, headers);
+        if (budget) {
+            return await budget.getOrLoad(validatedUrl, async () => {
+                budget.reserveFile();
+                return await this.fetchValidatedUrl(validatedUrl, headers, budget);
+            });
+        }
+
+        return await this.fetchValidatedUrl(validatedUrl, headers, budget);
     }
 
     private async fetchValidatedUrl(
         validatedUrl: string,
         headers: Record<string, string>,
+        budget?: ExternalModelBudget,
     ): Promise<string> {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), EXTERNAL_FETCH_TIMEOUT_MS);
@@ -46,9 +56,10 @@ export class HttpModelRetriever implements IModelRetriever {
                 throw new Error(`Failed to fetch model from ${validatedUrl}: ${response.statusText} (${response.status})`);
             }
 
-            return await readBoundedTextResponse(response, MAX_FILE_SIZE);
+            return await readBoundedTextResponse(response, MAX_FILE_SIZE, budget);
         } catch (error: any) {
             if (
+                error instanceof ServiceError ||
                 error?.message?.startsWith('SSRF Prevention:') ||
                 error?.message?.includes('exceeds the 1MB size limit') ||
                 error?.name === 'AbortError' ||

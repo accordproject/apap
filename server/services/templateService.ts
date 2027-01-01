@@ -15,9 +15,11 @@ import {
     TemplateCiceroVersionMismatchError,
     SharedModelImmutableError,
     SharedModelInUseError,
+    ExternalModelLimitError,
     InvalidPayloadError,
     ServiceError,
 } from './errors';
+import { ExternalModelBudget, runWithExternalModelBudget } from '../handlers/retrievers/allowlist';
 import { authorize, type PolicyContext } from './policy';
 import { matchAnyUri, sharedModelUriCandidates, templateUriCandidates } from './templateUri';
 
@@ -300,9 +302,16 @@ export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApT
 
     await assertArchiveUncompressedSize(entries);
 
+    const budget = new ExternalModelBudget();
     try {
-        return await ApTemplate.fromArchive(archive);
+        return await runWithExternalModelBudget(budget, () => ApTemplate.fromArchive(archive));
     } catch (err: any) {
+        if (budget.lastLimitError) {
+            throw budget.lastLimitError;
+        }
+        if (err instanceof ExternalModelLimitError) {
+            throw err;
+        }
         const message: string = err?.message ?? 'Unknown error';
         if (CICERO_VERSION_ERROR_RX.test(message)) {
             const declaredRange = message.match(CICERO_VERSION_RANGE_RX)?.[1];

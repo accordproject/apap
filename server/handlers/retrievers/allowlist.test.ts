@@ -1,11 +1,16 @@
 import {
     assertAllowedUrl,
     buildValidatedUrl,
+    ExternalModelBudget,
     HTTP_FILE_LOADER_TIMEOUT_MS,
     installHttpFileLoaderGuard,
     MAX_EXTERNAL_MODEL_BYTES,
+    MAX_EXTERNAL_MODEL_FILES,
+    MAX_EXTERNAL_MODEL_TOTAL_BYTES,
+    runWithExternalModelBudget,
 } from './allowlist';
-import { GitHubFileLoader, HTTPFileLoader } from '@accordproject/concerto-util';
+import { DefaultFileLoader, FileDownloader, GitHubFileLoader, HTTPFileLoader } from '@accordproject/concerto-util';
+import { ExternalModelLimitError } from '../../services/errors';
 import { jest } from '@jest/globals';
 
 describe('assertAllowedUrl SSRF guard', () => {
@@ -338,5 +343,215 @@ describe('installHttpFileLoaderGuard', () => {
             .rejects.toThrow('SSRF Prevention:');
         await expect(loader.load('https://raw.githubusercontent.com/accordproject/%252e%252e/torvalds/linux/master/README', {}))
             .rejects.toThrow('SSRF Prevention:');
+    });
+});
+
+describe('ExternalModelBudget and operation-scoped fan-out limits', () => {
+    const originalFetch = globalThis.fetch;
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        jest.restoreAllMocks();
+    });
+
+    it('rejects non-positive or non-integer budget limits', () => {
+        expect(() => new ExternalModelBudget({ maxFiles: 0 })).toThrow('maxFiles must be a positive integer');
+        expect(() => new ExternalModelBudget({ maxFiles: -1 })).toThrow('maxFiles must be a positive integer');
+        expect(() => new ExternalModelBudget({ maxFiles: 1.5 })).toThrow('maxFiles must be a positive integer');
+        expect(() => new ExternalModelBudget({ maxTotalBytes: 0 })).toThrow('maxTotalBytes must be a positive integer');
+        expect(() => new ExternalModelBudget({ maxTotalBytes: -10 })).toThrow('maxTotalBytes must be a positive integer');
+        expect(() => new ExternalModelBudget({ maxTotalBytes: 2.5 })).toThrow('maxTotalBytes must be a positive integer');
+    });
+
+    it('bounds file count on HTTPFileLoader.load and stops issuing fetch calls once exhausted', async () => {
+        const fetchMock = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => 'namespace org.example@1.0.0',
+        });
+        globalThis.fetch = fetchMock;
+
+        const loader = new HTTPFileLoader((_name, text) => text);
+        const budget = new ExternalModelBudget({ maxFiles: 3, maxTotalBytes: MAX_EXTERNAL_MODEL_TOTAL_BYTES });
+
+        await runWithExternalModelBudget(budget, async () => {
+            await loader.load('https://models.accordproject.org/a.cto', {});
+            await loader.load('https://models.accordproject.org/b.cto', {});
+            await loader.load('https://models.accordproject.org/c.cto', {});
+
+            await expect(loader.load('https://models.accordproject.org/d.cto', {}))
+                .rejects.toThrow(ExternalModelLimitError);
+        });
+
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('enforces a single shared budget across mixed https:// and github:// imports in FileDownloader', async () => {
+        const fetchMock = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => 'namespace org.example@1.0.0',
+        });
+        globalThis.fetch = fetchMock;
+
+        const defaultLoader = new DefaultFileLoader((name, text) => ({ name, text }));
+        const downloader = new FileDownloader(defaultLoader, (file: any) => file.imports ?? {}, 2);
+        const seed = [{
+            imports: {
+                'org.a@1.0.0': 'https://models.accordproject.org/a.cto',
+                'org.b@1.0.0': 'github://accordproject/models/main/b.cto',
+                'org.c@1.0.0': 'https://models.accordproject.org/c.cto',
+                'org.d@1.0.0': 'github://accordproject/models/main/d.cto',
+            },
+        }];
+
+        const budget = new ExternalModelBudget({ maxFiles: 3, maxTotalBytes: MAX_EXTERNAL_MODEL_TOTAL_BYTES });
+        await expect(
+            runWithExternalModelBudget(budget, () => downloader.downloadExternalDependencies(seed)),
+        ).rejects.toThrow('External model fetch limit exceeded: maximum of 3 files per operation.');
+
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('cancels streamed responses early when cumulative bytes exceed the operation budget', async () => {
+        const cancelMock = jest.fn().mockResolvedValue(undefined as never);
+        let callIndex = 0;
+        globalThis.fetch = jest.fn<any>().mockImplementation(async () => {
+            callIndex += 1;
+            const payload = new Uint8Array(600);
+            let readOnce = false;
+            return {
+                ok: true,
+                status: 200,
+                headers: new Headers(),
+                body: {
+                    getReader() {
+                        return {
+                            read: async () => {
+                                if (!readOnce) {
+                                    readOnce = true;
+                                    return { done: false, value: payload };
+                                }
+                                return { done: true, value: undefined };
+                            },
+                            cancel: cancelMock,
+                        };
+                    },
+                },
+            };
+        });
+
+        const loader = new HTTPFileLoader((_name, text) => text);
+        const budget = new ExternalModelBudget({ maxFiles: 10, maxTotalBytes: 1000 });
+
+        await runWithExternalModelBudget(budget, async () => {
+            await loader.load('https://models.accordproject.org/first.cto', {});
+            await expect(loader.load('https://models.accordproject.org/second.cto', {}))
+                .rejects.toThrow('External model cumulative size limit exceeded: maximum of 1000 bytes per operation.');
+        });
+
+        expect(callIndex).toBe(2);
+        expect(cancelMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects upfront via Content-Length when remaining cumulative byte budget would be exceeded', async () => {
+        const readerMock = jest.fn();
+        globalThis.fetch = jest.fn<any>()
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                headers: new Headers({ 'content-length': '600' }),
+                text: async () => 'a'.repeat(600),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                headers: new Headers({ 'content-length': '500' }),
+                body: { getReader: readerMock },
+            });
+
+        const loader = new HTTPFileLoader((_name, text) => text);
+        const budget = new ExternalModelBudget({ maxFiles: 10, maxTotalBytes: 1000 });
+
+        await runWithExternalModelBudget(budget, async () => {
+            await loader.load('https://models.accordproject.org/first.cto', {});
+            await expect(loader.load('https://models.accordproject.org/second.cto', {}))
+                .rejects.toThrow('External model cumulative size limit exceeded: maximum of 1000 bytes per operation.');
+        });
+
+        expect(readerMock).not.toHaveBeenCalled();
+    });
+
+    it('isolates budgets across concurrent FileDownloader operations', async () => {
+        const fetchMock = jest.fn<any>().mockImplementation(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 2));
+            return {
+                ok: true,
+                status: 200,
+                headers: new Headers(),
+                text: async () => 'namespace org.example@1.0.0',
+            };
+        });
+        globalThis.fetch = fetchMock;
+
+        const makeSeed = (prefix: string, count: number) => {
+            const imports: Record<string, string> = {};
+            for (let i = 0; i < count; i++) {
+                imports[`org.${prefix}${i}@1.0.0`] = `https://models.accordproject.org/${prefix}-${i}.cto`;
+            }
+            return [{ imports }];
+        };
+
+        const perOpCount = Math.floor(MAX_EXTERNAL_MODEL_FILES * 0.6); // 30 each -> 60 total > 50
+        const downloaderA = new FileDownloader(
+            new DefaultFileLoader((name, text) => ({ name, text })),
+            (file: any) => file.imports ?? {},
+            10,
+        );
+        const downloaderB = new FileDownloader(
+            new DefaultFileLoader((name, text) => ({ name, text })),
+            (file: any) => file.imports ?? {},
+            10,
+        );
+
+        const [resA, resB] = await Promise.all([
+            downloaderA.downloadExternalDependencies(makeSeed('reqA', perOpCount)),
+            downloaderB.downloadExternalDependencies(makeSeed('reqB', perOpCount)),
+        ]);
+
+        expect(resA).toHaveLength(perOpCount);
+        expect(resB).toHaveLength(perOpCount);
+        expect(fetchMock).toHaveBeenCalledTimes(perOpCount * 2);
+    });
+
+    it('caches downloaded models per URL within a budget so repeated imports do not re-fetch or re-count', async () => {
+        const fetchMock = jest.fn<any>().mockImplementation(async () => ({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => 'namespace org.example@1.0.0',
+        }));
+        globalThis.fetch = fetchMock;
+
+        const loader = new HTTPFileLoader((_name, text) => text);
+        const budget = new ExternalModelBudget({ maxFiles: 22, maxTotalBytes: 22 * 100 });
+
+        await runWithExternalModelBudget(budget, async () => {
+            // Simulate 20 models each importing the same 2 shared models (60 loads, 22 unique URLs)
+            const urls: string[] = [];
+            for (let i = 0; i < 20; i++) {
+                urls.push(`https://models.accordproject.org/model-${i}.cto`);
+                urls.push('https://models.accordproject.org/shared-a.cto');
+                urls.push('https://models.accordproject.org/shared-b.cto');
+            }
+            await Promise.all(urls.map((u) => loader.load(u, {})));
+            // Second pass (simulating unawaited validate() re-fetching the same 22 URLs)
+            await Promise.all(urls.map((u) => loader.load(u, {})));
+        });
+
+        expect(fetchMock).toHaveBeenCalledTimes(22);
+        expect(budget.fileCount).toBe(22);
     });
 });

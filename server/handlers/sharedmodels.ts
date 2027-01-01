@@ -6,9 +6,14 @@ import { concertoValidation } from './concertovalidation';
 import { ModelManager } from '@accordproject/concerto-core';
 import { FileDownloader } from '@accordproject/concerto-util';
 import { HttpModelRetriever } from './retrievers/HttpModelRetriever';
-import { assertAllowedUrl } from './retrievers/allowlist';
+import {
+    assertAllowedUrl,
+    ExternalModelBudget,
+    getActiveExternalModelBudget,
+    runWithExternalModelBudget,
+} from './retrievers/allowlist';
 import { asyncHandler } from '../middleware/errorHandler';
-import { DuplicateResourceError, InvalidPayloadError } from '../services/errors';
+import { DuplicateResourceError, ExternalModelLimitError, InvalidPayloadError } from '../services/errors';
 import {
     assertSharedModelContentImmutable,
     assertSharedModelNotInUse,
@@ -20,9 +25,11 @@ const router = express.Router();
 
 export class SecureFileLoader {
     private modelManager: ModelManager;
+    private budget: ExternalModelBudget;
 
-    constructor(modelManager: ModelManager) {
+    constructor(modelManager: ModelManager, budget?: ExternalModelBudget) {
         this.modelManager = modelManager;
+        this.budget = budget ?? getActiveExternalModelBudget() ?? new ExternalModelBudget();
     }
 
     accepts(url: string): boolean {
@@ -41,7 +48,7 @@ export class SecureFileLoader {
         }
 
         const retriever = new HttpModelRetriever();
-        const ctoText = await retriever.fetchModel(url);
+        const ctoText = await retriever.fetchModel(url, this.budget);
 
         return this.modelManager.addCTOModel(ctoText, url, true);
     }
@@ -91,24 +98,27 @@ router.post('/', asyncHandler(async (req, res, next) => {
             }
         }
 
+        const budget = new ExternalModelBudget();
         try {
-            const ctoText = await retriever.fetchModel(uri);
+            const ctoFiles = await runWithExternalModelBudget(budget, async () => {
+                const ctoText = await retriever.fetchModel(uri, budget);
 
-            const modelManager = new ModelManager({ addMetamodel: true });
-            modelManager.addCTOModel(ctoText, 'external.cto', true);
+                const modelManager = new ModelManager({ addMetamodel: true });
+                modelManager.addCTOModel(ctoText, 'external.cto', true);
 
-            const fileDownloader = new FileDownloader(new SecureFileLoader(modelManager), getExternalImports);
-            await modelManager.updateExternalModels({}, fileDownloader);
+                const fileDownloader = new FileDownloader(new SecureFileLoader(modelManager, budget), getExternalImports);
+                await modelManager.updateExternalModels({}, fileDownloader);
 
-            const namespaces = modelManager.getNamespaces();
-            const ctoFiles = namespaces
-                .map((ns: string) => modelManager.getModelFile(ns))
-                .filter((mf: any) => mf && !mf.isSystemModelFile() && typeof mf.getDefinitions?.() === 'string')
-                .map((mf: any) => ({
-                    $class: 'org.accordproject.protocol@1.0.0.CtoFile',
-                    filename: mf.getName ? mf.getName() : `${mf.getNamespace()}.cto`,
-                    contents: mf.getDefinitions()
-                }));
+                const namespaces = modelManager.getNamespaces();
+                return namespaces
+                    .map((ns: string) => modelManager.getModelFile(ns))
+                    .filter((mf: any) => mf && !mf.isSystemModelFile() && typeof mf.getDefinitions?.() === 'string')
+                    .map((mf: any) => ({
+                        $class: 'org.accordproject.protocol@1.0.0.CtoFile',
+                        filename: mf.getName ? mf.getName() : `${mf.getNamespace()}.cto`,
+                        contents: mf.getDefinitions()
+                    }));
+            });
 
             req.body.model = {
                 $class: 'org.accordproject.protocol@1.0.0.CtoModel',
@@ -116,6 +126,12 @@ router.post('/', asyncHandler(async (req, res, next) => {
             };
         } catch (error: any) {
             console.error(`[SharedModels Post Error]:`, error);
+            if (budget.lastLimitError) {
+                return res.status(budget.lastLimitError.statusCode).json(budget.lastLimitError.toJSON());
+            }
+            if (error instanceof ExternalModelLimitError) {
+                return res.status(error.statusCode).json(error.toJSON());
+            }
             return res.status(400).json({
                 error: 'Failed to fetch or parse external model safely.',
                 details: error.message

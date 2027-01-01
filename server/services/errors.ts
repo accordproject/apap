@@ -424,6 +424,17 @@ export class AgreementTriggerError extends ServiceError {
 }
 
 /**
+ * Raised when an external-model resolution operation exceeds its per-operation
+ * file-count or cumulative-byte budget.
+ */
+export class ExternalModelLimitError extends ServiceError {
+    constructor(message: string, details?: Record<string, unknown>) {
+        super('EXTERNAL_MODEL_LIMIT_EXCEEDED', 400, message, details);
+        this.name = 'ExternalModelLimitError';
+    }
+}
+
+/**
  * Marks a `ServiceError` whose `message` and `details` are authored for API
  * clients and carry no upstream, template-runtime, or database text. Only
  * these cross the A2A boundary verbatim; everything else is reduced to a

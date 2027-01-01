@@ -1,4 +1,6 @@
-import { HTTPFileLoader } from '@accordproject/concerto-util';
+import * as asyncHooks from 'async_hooks';
+import { FileDownloader, HTTPFileLoader } from '@accordproject/concerto-util';
+import { ExternalModelLimitError } from '../../services/errors';
 
 const SAFE_PATH_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/_.@%~+-';
 const SAFE_QUERY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789&=_.%~+-:@,';
@@ -153,23 +155,206 @@ export function buildValidatedUrl(uri: string): { host: string; url: string } {
 }
 
 export const MAX_EXTERNAL_MODEL_BYTES = 1024 * 1024; // 1MB limit for external CTO models
+export const MAX_EXTERNAL_MODEL_FILES = 50; // Maximum external CTO files fetched per operation
+export const MAX_EXTERNAL_MODEL_TOTAL_BYTES = 10 * 1024 * 1024; // 10MB cumulative limit per operation
 export const EXTERNAL_FETCH_TIMEOUT_MS = 5000;
 // ModelManager.updateExternalModels() fans out multiple concurrent transitive fetches
 // during archive loading and startup; 15s prevents false aborts under parallel load
 // while still bounding stalled connections.
 export const HTTP_FILE_LOADER_TIMEOUT_MS = 15000;
 
+export interface ExternalModelBudgetOptions {
+    maxFiles?: number;
+    maxTotalBytes?: number;
+}
+
 /**
- * Reads an HTTP text response up to `maxBytes`, aborting chunked or oversized
- * streams early to prevent unbounded memory buffering.
+ * Tracks per-operation external model fetch fan-out and cumulative downloaded
+ * bytes so concurrent requests remain isolated while bounding outbound network
+ * calls and heap buffering during `ModelManager.updateExternalModels()`.
+ */
+export class ExternalModelBudget {
+    public readonly maxFiles: number;
+    public readonly maxTotalBytes: number;
+    private filesFetched = 0;
+    private bytesDownloaded = 0;
+    private readonly cachedTexts = new Map<string, Promise<string>>();
+    private limitExceededError: ExternalModelLimitError | null = null;
+
+    constructor(options: ExternalModelBudgetOptions = {}) {
+        const maxFiles = options.maxFiles ?? MAX_EXTERNAL_MODEL_FILES;
+        const maxTotalBytes = options.maxTotalBytes ?? MAX_EXTERNAL_MODEL_TOTAL_BYTES;
+        if (!Number.isInteger(maxFiles) || maxFiles < 1) {
+            throw new Error('ExternalModelBudget maxFiles must be a positive integer.');
+        }
+        if (!Number.isInteger(maxTotalBytes) || maxTotalBytes < 1) {
+            throw new Error('ExternalModelBudget maxTotalBytes must be a positive integer.');
+        }
+        this.maxFiles = maxFiles;
+        this.maxTotalBytes = maxTotalBytes;
+    }
+
+    get fileCount(): number {
+        return this.filesFetched;
+    }
+
+    get totalBytes(): number {
+        return this.bytesDownloaded;
+    }
+
+    get lastLimitError(): ExternalModelLimitError | null {
+        return this.limitExceededError;
+    }
+
+    remainingBytes(): number {
+        return Math.max(0, this.maxTotalBytes - this.bytesDownloaded);
+    }
+
+    /**
+     * Deduplicates concurrent and repeated fetches for the same URL within a
+     * single budget so each unique external model is downloaded and counted once.
+     */
+    getOrLoad(cacheKey: string, loader: () => Promise<string>): Promise<string> {
+        const existing = this.cachedTexts.get(cacheKey);
+        if (existing) {
+            return existing;
+        }
+        let pending: Promise<string>;
+        try {
+            pending = loader();
+        } catch (err) {
+            return Promise.reject(err);
+        }
+        const wrapped = pending.catch((err) => {
+            if (this.cachedTexts.get(cacheKey) === wrapped) {
+                this.cachedTexts.delete(cacheKey);
+            }
+            throw err;
+        });
+        this.cachedTexts.set(cacheKey, wrapped);
+        return wrapped;
+    }
+
+    /**
+     * Synchronously reserves one outbound model fetch slot before `fetch()` is
+     * issued, preventing concurrent workers from exceeding `maxFiles`.
+     */
+    reserveFile(): void {
+        if (this.filesFetched >= this.maxFiles) {
+            const err = new ExternalModelLimitError(
+                `External model fetch limit exceeded: maximum of ${this.maxFiles} files per operation.`,
+                { maxFiles: this.maxFiles, filesFetched: this.filesFetched },
+            );
+            this.limitExceededError = err;
+            throw err;
+        }
+        this.filesFetched += 1;
+    }
+
+    /**
+     * Checks whether `byteLength` fits within the remaining cumulative byte
+     * budget without mutating the counter (used for upfront Content-Length checks).
+     */
+    assertCanAcceptBytes(byteLength: number): void {
+        if (byteLength <= 0) {
+            return;
+        }
+        if (this.bytesDownloaded + byteLength > this.maxTotalBytes) {
+            const err = new ExternalModelLimitError(
+                `External model cumulative size limit exceeded: maximum of ${this.maxTotalBytes} bytes per operation.`,
+                {
+                    maxTotalBytes: this.maxTotalBytes,
+                    bytesDownloaded: this.bytesDownloaded,
+                    attemptedBytes: byteLength,
+                },
+            );
+            this.limitExceededError = err;
+            throw err;
+        }
+    }
+
+    /**
+     * Charges `byteLength` against the cumulative byte budget as response
+     * chunks arrive, aborting immediately if the operation ceiling is crossed.
+     */
+    consumeBytes(byteLength: number): void {
+        if (byteLength <= 0) {
+            return;
+        }
+        if (this.bytesDownloaded + byteLength > this.maxTotalBytes) {
+            const err = new ExternalModelLimitError(
+                `External model cumulative size limit exceeded: maximum of ${this.maxTotalBytes} bytes per operation.`,
+                {
+                    maxTotalBytes: this.maxTotalBytes,
+                    bytesDownloaded: this.bytesDownloaded,
+                    attemptedBytes: byteLength,
+                },
+            );
+            this.limitExceededError = err;
+            throw err;
+        }
+        this.bytesDownloaded += byteLength;
+    }
+}
+
+interface AsyncLocalStorageLike<T> {
+    getStore(): T | undefined;
+    run<R>(store: T, callback: () => R): R;
+}
+
+const AsyncLocalStorageCtor = (asyncHooks as unknown as {
+    AsyncLocalStorage: new <T>() => AsyncLocalStorageLike<T>;
+}).AsyncLocalStorage;
+
+const externalModelBudgetStorage: AsyncLocalStorageLike<ExternalModelBudget> =
+    new AsyncLocalStorageCtor<ExternalModelBudget>();
+const loaderInstanceBudgets = new WeakMap<object, ExternalModelBudget>();
+
+export function runWithExternalModelBudget<T>(
+    budget: ExternalModelBudget,
+    fn: () => T,
+): T {
+    return externalModelBudgetStorage.run(budget, fn);
+}
+
+export function getActiveExternalModelBudget(): ExternalModelBudget | undefined {
+    return externalModelBudgetStorage.getStore();
+}
+
+function getOrCreateLoaderBudget(loaderInstance: object): ExternalModelBudget {
+    const active = externalModelBudgetStorage.getStore();
+    if (active) {
+        return active;
+    }
+    let budget = loaderInstanceBudgets.get(loaderInstance);
+    if (!budget) {
+        budget = new ExternalModelBudget();
+        loaderInstanceBudgets.set(loaderInstance, budget);
+    }
+    return budget;
+}
+
+/**
+ * Reads an HTTP text response up to `maxBytes` (and within an optional
+ * operation-scoped `budget`), aborting chunked or oversized streams early to
+ * prevent unbounded memory buffering.
  */
 export async function readBoundedTextResponse(
     response: globalThis.Response,
     maxBytes: number = MAX_EXTERNAL_MODEL_BYTES,
+    budget?: ExternalModelBudget,
 ): Promise<string> {
     const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
-    if (contentLength && parseInt(contentLength, 10) > maxBytes) {
-        throw new Error('Model file exceeds the 1MB size limit.');
+    if (contentLength) {
+        const parsedLength = parseInt(contentLength, 10);
+        if (!Number.isNaN(parsedLength)) {
+            if (parsedLength > maxBytes) {
+                throw new Error('Model file exceeds the 1MB size limit.');
+            }
+            if (budget) {
+                budget.assertCanAcceptBytes(parsedLength);
+            }
+        }
     }
 
     if (response.body?.getReader) {
@@ -187,6 +372,14 @@ export async function readBoundedTextResponse(
                 await reader.cancel();
                 throw new Error('Model file exceeds the 1MB size limit during download.');
             }
+            if (budget) {
+                try {
+                    budget.consumeBytes(value.byteLength);
+                } catch (err) {
+                    await reader.cancel();
+                    throw err;
+                }
+            }
             text += decoder.decode(value, { stream: true });
         }
         text += decoder.decode();
@@ -196,8 +389,12 @@ export async function readBoundedTextResponse(
     // Fallback for test doubles or runtimes that provide .text() without a ReadableStream body
     if (typeof (response as any).text === 'function') {
         const text: string = await (response as any).text();
-        if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+        const byteLength = Buffer.byteLength(text, 'utf8');
+        if (byteLength > maxBytes) {
             throw new Error('Model file exceeds the 1MB size limit.');
+        }
+        if (budget) {
+            budget.consumeBytes(byteLength);
         }
         return text;
     }
@@ -212,6 +409,19 @@ export async function readBoundedTextResponse(
 // Specifically protects `Template.fromArchive()` in `@accordproject/cicero-core`
 // and `ModelManager.updateExternalModels()`.
 export function installHttpFileLoaderGuard(): void {
+    const downloaderProto = FileDownloader.prototype as any;
+    if (!downloaderProto.__apap_budget_patched) {
+        const originalDownload = downloaderProto.downloadExternalDependencies;
+        downloaderProto.downloadExternalDependencies = function(this: any, files: any, options?: any) {
+            if (externalModelBudgetStorage.getStore()) {
+                return originalDownload.call(this, files, options);
+            }
+            const budget = new ExternalModelBudget();
+            return externalModelBudgetStorage.run(budget, () => originalDownload.call(this, files, options));
+        };
+        downloaderProto.__apap_budget_patched = true;
+    }
+
     const proto = HTTPFileLoader.prototype as any;
     if (proto.__apap_allowlist_patched) {
         return;
@@ -221,6 +431,7 @@ export function installHttpFileLoaderGuard(): void {
             throw new Error('Malformed URL provided.');
         }
         const { url: validatedUrl } = buildValidatedUrl(requestUrl);
+        const budget = getOrCreateLoaderBudget(this);
 
         const callerHeaders = (
             options &&
@@ -232,31 +443,35 @@ export function installHttpFileLoaderGuard(): void {
             ? (options.headers as Record<string, string>)
             : {};
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), HTTP_FILE_LOADER_TIMEOUT_MS);
+        const text = await budget.getOrLoad(validatedUrl, async () => {
+            budget.reserveFile();
 
-        try {
-            const response = await fetch(validatedUrl, {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'text/plain',
-                    ...callerHeaders,
-                },
-                signal: controller.signal,
-                redirect: 'error',
-            });
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), HTTP_FILE_LOADER_TIMEOUT_MS);
 
-            if (!response.ok) {
-                throw new Error(`HTTP request failed with status: ${response.status}`);
+            try {
+                const response = await fetch(validatedUrl, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'text/plain',
+                        ...callerHeaders,
+                    },
+                    signal: controller.signal,
+                    redirect: 'error',
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP request failed with status: ${response.status}`);
+                }
+
+                return await readBoundedTextResponse(response, MAX_EXTERNAL_MODEL_BYTES, budget);
+            } finally {
+                clearTimeout(timeoutId);
             }
-
-            const text = await readBoundedTextResponse(response, MAX_EXTERNAL_MODEL_BYTES);
-            const parsedUrl = new URL(validatedUrl);
-            const name = '@' + (parsedUrl.host + parsedUrl.pathname).replace(/\//g, '.');
-            return this.processFile(name, text);
-        } finally {
-            clearTimeout(timeoutId);
-        }
+        });
+        const parsedUrl = new URL(validatedUrl);
+        const name = '@' + (parsedUrl.host + parsedUrl.pathname).replace(/\//g, '.');
+        return this.processFile(name, text);
     };
     proto.__apap_allowlist_patched = true;
 }
