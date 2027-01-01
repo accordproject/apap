@@ -5,6 +5,7 @@
  */
 const { applyCollectionSchemas } = require('./collection-schemas');
 const { orderSchemas } = require('./schema-order');
+const { applyWriteResponses } = require('./write-responses');
 const fs = require('fs');
 
 const base = fs.readFileSync('./output/openapi.json', 'utf8');
@@ -12,6 +13,10 @@ const baseJson = JSON.parse(base);
 
 const extra = fs.readFileSync('./openapi-extra-paths.json', 'utf8');
 const extraJson = JSON.parse(extra);
+
+// Correct the generated responses first, so that the operations in the fragment
+// still replace them.
+applyWriteResponses(baseJson);
 
 const mergedPaths = {};
 
