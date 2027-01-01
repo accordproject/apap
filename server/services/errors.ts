@@ -423,6 +423,16 @@ export class AgreementTriggerError extends ServiceError {
     }
 }
 
+/** A retained receipt already uses this operation key for a different request. */
+export class TriggerOperationConflictError extends ServiceError implements ClientSafeError {
+    public readonly clientSafe = true as const;
+
+    constructor() {
+        super('TRIGGER_OPERATION_CONFLICT', 409, 'This operation key was already used for a different trigger request.');
+        this.name = 'TriggerOperationConflictError';
+    }
+}
+
 /**
  * Marks a `ServiceError` whose `message` and `details` are authored for API
  * clients and carry no upstream, template-runtime, or database text. Only

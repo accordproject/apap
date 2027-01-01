@@ -14,6 +14,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
     "db:migrateprod": "drizzle-kit migrate --config drizzle.config.ts",
+    "db:prune-trigger-receipts": "node dist/scripts/pruneTriggerReceipts.js",
     "postinstall": "npm run build",
     "drizzle-gen": "tsc --target es2021 --module commonjs --esModuleInterop --skipLibCheck --types node --rootDir . --outDir dist ./scripts/drizzle-gen.ts && node ./dist/scripts/drizzle-gen.js",
     "build": "tsc -p .",
