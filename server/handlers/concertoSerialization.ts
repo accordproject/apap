@@ -30,10 +30,127 @@ export function toJsonScalar(value: unknown): string {
     return JSON.stringify(value ?? {});
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function withProtocolClass(value: unknown, typeName: string): unknown {
+    if (isPlainObject(value) && !('$class' in value)) {
+        return { $class: 'org.accordproject.protocol@1.0.0.' + typeName, ...value };
+    }
+    return value;
+}
+
+function mapIfChanged<T>(items: T[], mapper: (item: T) => T): T[] {
+    let changed = false;
+    const mapped = items.map((item) => {
+        const next = mapper(item);
+        if (next !== item) {
+            changed = true;
+        }
+        return next;
+    });
+    return changed ? mapped : items;
+}
+
+function projectMetadata(value: unknown): unknown {
+    if (!isPlainObject(value)) {
+        return value;
+    }
+    const values = value.values;
+    const projectedValues = Array.isArray(values)
+        ? mapIfChanged(values, (entry) => withProtocolClass(entry, 'KeyValue'))
+        : values;
+    const next = projectedValues !== values
+        ? { ...value, values: projectedValues }
+        : value;
+    return withProtocolClass(next, 'Metadata');
+}
+
+function projectAgreementParty(value: unknown): unknown {
+    if (!isPlainObject(value)) {
+        return value;
+    }
+    const hasAddress = 'address' in value && value.address !== null && value.address !== undefined;
+    const projectedAddress = hasAddress
+        ? withProtocolClass(value.address, 'Address')
+        : value.address;
+    const next = hasAddress && projectedAddress !== value.address
+        ? { ...value, address: projectedAddress }
+        : value;
+    return withProtocolClass(next, 'AgreementParty');
+}
+
+function projectSignature(value: unknown): unknown {
+    if (!isPlainObject(value)) {
+        return value;
+    }
+    const hasSignatory = 'signatory' in value && value.signatory !== null && value.signatory !== undefined;
+    const projectedSignatory = hasSignatory
+        ? projectAgreementParty(value.signatory)
+        : value.signatory;
+
+    const hasMetadata = 'metadata' in value && value.metadata !== null && value.metadata !== undefined;
+    const projectedMetadata = hasMetadata
+        ? projectMetadata(value.metadata)
+        : value.metadata;
+
+    const signatureImage = value.signatureImage;
+    const projectedSignatureImage = Array.isArray(signatureImage)
+        ? mapIfChanged(signatureImage, (blob) => withProtocolClass(blob, 'Blob'))
+        : signatureImage;
+
+    const changed =
+        (hasSignatory && projectedSignatory !== value.signatory) ||
+        (hasMetadata && projectedMetadata !== value.metadata) ||
+        projectedSignatureImage !== signatureImage;
+
+    const next = changed
+        ? {
+            ...value,
+            ...(hasSignatory ? { signatory: projectedSignatory } : {}),
+            ...(hasMetadata ? { metadata: projectedMetadata } : {}),
+            ...(projectedSignatureImage !== signatureImage ? { signatureImage: projectedSignatureImage } : {}),
+        }
+        : value;
+
+    return withProtocolClass(next, 'Signature');
+}
+
+function projectHistoryEntry(value: unknown): unknown {
+    if (!isPlainObject(value)) {
+        return value;
+    }
+    const hasData = 'data' in value && value.data !== null && value.data !== undefined;
+    const projectedData = hasData
+        ? toJsonScalar(value.data)
+        : value.data;
+
+    const hasMetadata = 'metadata' in value && value.metadata !== null && value.metadata !== undefined;
+    const projectedMetadata = hasMetadata
+        ? projectMetadata(value.metadata)
+        : value.metadata;
+
+    const changed =
+        (hasData && projectedData !== value.data) ||
+        (hasMetadata && projectedMetadata !== value.metadata);
+
+    const next = changed
+        ? {
+            ...value,
+            ...(hasData ? { data: projectedData } : {}),
+            ...(hasMetadata ? { metadata: projectedMetadata } : {}),
+        }
+        : value;
+
+    return withProtocolClass(next, 'HistoryEntry');
+}
+
 /**
  * Converts an Agreement database row into a model-valid Concerto Agreement representation.
  * Omits database-only fields (`id`, `templateHash`) and omits null/undefined optional fields.
- * Encodes `data` (and optional `state`) as Concerto JSON scalars (String).
+ * Encodes `data`, optional `state`, and `historyEntries[].data` as Concerto JSON scalars (String),
+ * and fills missing `$class` discriminators on nested concrete protocol concepts without mutating `row`.
  */
 export function agreementToConcerto(row: AgreementRow): Record<string, unknown> {
     const payload: Record<string, unknown> = {
@@ -49,32 +166,33 @@ export function agreementToConcerto(row: AgreementRow): Record<string, unknown> 
         payload.state = toJsonScalar(row.state);
     }
     if (row.agreementParties !== null && row.agreementParties !== undefined) {
-        payload.agreementParties = row.agreementParties;
+        payload.agreementParties = Array.isArray(row.agreementParties)
+            ? mapIfChanged(row.agreementParties, projectAgreementParty)
+            : row.agreementParties;
     }
     if (row.signatures !== null && row.signatures !== undefined) {
-        payload.signatures = row.signatures;
+        payload.signatures = Array.isArray(row.signatures)
+            ? mapIfChanged(row.signatures, projectSignature)
+            : row.signatures;
     }
     if (row.historyEntries !== null && row.historyEntries !== undefined) {
-        payload.historyEntries = row.historyEntries;
+        payload.historyEntries = Array.isArray(row.historyEntries)
+            ? mapIfChanged(row.historyEntries, projectHistoryEntry)
+            : row.historyEntries;
     }
     if (row.attachments !== null && row.attachments !== undefined) {
-        payload.attachments = row.attachments;
+        payload.attachments = Array.isArray(row.attachments)
+            ? mapIfChanged(row.attachments, (attachment) => withProtocolClass(attachment, 'Blob'))
+            : row.attachments;
     }
     if (row.references !== null && row.references !== undefined) {
         payload.references = row.references;
     }
     if (row.metadata !== null && row.metadata !== undefined) {
-        payload.metadata = row.metadata;
+        payload.metadata = projectMetadata(row.metadata);
     }
 
     return payload;
-}
-
-function withProtocolClass(value: unknown, typeName: string): unknown {
-    if (value && typeof value === 'object' && !Array.isArray(value) && !('$class' in value)) {
-        return { $class: 'org.accordproject.protocol@1.0.0.' + typeName, ...value };
-    }
-    return value;
 }
 
 /**
