@@ -248,6 +248,7 @@ jobs:
       - name: Start server and verify healthcheck and database endpoint
         env:
           NODE_ENV: production
+          START_COMMAND: ${{ steps.railway-config.outputs.start_command }}
           HOST: 127.0.0.1
           PORT: "9000"
           TRUST_PROXY: "1"
@@ -280,7 +281,7 @@ jobs:
           }
           trap cleanup EXIT
 
-          setsid bash -c "${{ steps.railway-config.outputs.start_command }}" >"$LOG_FILE" 2>&1 &
+          setsid bash -c "$START_COMMAND" >"$LOG_FILE" 2>&1 &
           SERVER_PID=$!
 
           HEALTH_URL="http://127.0.0.1:${PORT}${{ steps.railway-config.outputs.healthcheck_path }}"
