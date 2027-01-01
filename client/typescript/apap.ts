@@ -1791,35 +1791,6 @@ export interface components {
                 value: string;
             }[];
         };
-        /** @description Template data and agreement properties. */
-        AgreementCreateRequest: {
-            /** @example org.accordproject.protocol@1.0.0.Agreement */
-            $class?: string;
-            uri: string;
-            /**
-             * @description Template-model data as a JSON object or as JSON text encoding that object.
-             * @example {
-             *       "$class": "org.example.contract@1.0.0.Terms",
-             *       "amount": 100
-             *     }
-             */
-            data: {
-                [key: string]: unknown;
-            } | string;
-            /** @description Template URI or Concerto relationship. */
-            template: string;
-            /** @description Optional runtime state as a JSON object or as JSON text encoding that object. Omit this field or pass null when no runtime state is supplied. */
-            state?: ({
-                [key: string]: unknown;
-            } | null) | string;
-            agreementStatus: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementStatusType"];
-            agreementParties?: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementParty"][] | null;
-            signatures?: components["schemas"]["org.accordproject.protocol@1.0.0.Signature"][] | null;
-            historyEntries?: components["schemas"]["org.accordproject.protocol@1.0.0.HistoryEntry"][] | null;
-            attachments?: components["schemas"]["org.accordproject.protocol@1.0.0.Blob"][] | null;
-            references?: string[] | null;
-            metadata?: components["schemas"]["AgreementCreateMetadata"] | (null);
-        };
         /** @description The Concerto Agreement returned after creation. Optional fields with null or absent values are omitted. */
         AgreementCreateResult: {
             /** @enum {string} */
@@ -1856,6 +1827,35 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+        };
+        /** @description Template data and agreement properties. */
+        AgreementPrototype: {
+            /** @example org.accordproject.protocol@1.0.0.Agreement */
+            $class?: string;
+            uri: string;
+            /**
+             * @description Template-model data as a JSON object or as JSON text encoding that object.
+             * @example {
+             *       "$class": "org.example.contract@1.0.0.Terms",
+             *       "amount": 100
+             *     }
+             */
+            data: {
+                [key: string]: unknown;
+            } | string;
+            /** @description Template URI or Concerto relationship. */
+            template: string;
+            /** @description Optional runtime state as a JSON object or as JSON text encoding that object. Omit this field or pass null when no runtime state is supplied. */
+            state?: ({
+                [key: string]: unknown;
+            } | null) | string;
+            agreementStatus: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementStatusType"];
+            agreementParties?: components["schemas"]["org.accordproject.protocol@1.0.0.AgreementParty"][] | null;
+            signatures?: components["schemas"]["org.accordproject.protocol@1.0.0.Signature"][] | null;
+            historyEntries?: components["schemas"]["org.accordproject.protocol@1.0.0.HistoryEntry"][] | null;
+            attachments?: components["schemas"]["org.accordproject.protocol@1.0.0.Blob"][] | null;
+            references?: string[] | null;
+            metadata?: components["schemas"]["AgreementCreateMetadata"] | (null);
         };
     };
     responses: never;
@@ -2139,7 +2139,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgreementCreateRequest"];
+                "application/json": components["schemas"]["AgreementPrototype"];
             };
         };
         responses: {

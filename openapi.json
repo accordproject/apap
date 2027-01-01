@@ -5721,115 +5721,6 @@
           }
         }
       },
-      "AgreementCreateRequest": {
-        "type": "object",
-        "description": "Template data and agreement properties.",
-        "required": [
-          "uri",
-          "data",
-          "template",
-          "agreementStatus"
-        ],
-        "properties": {
-          "$class": {
-            "type": "string",
-            "example": "org.accordproject.protocol@1.0.0.Agreement",
-            "pattern": "^org\\.accordproject\\.protocol@1\\.0\\.0\\.Agreement$"
-          },
-          "uri": {
-            "type": "string"
-          },
-          "data": {
-            "description": "Template-model data as a JSON object or as JSON text encoding that object.",
-            "example": {
-              "$class": "org.example.contract@1.0.0.Terms",
-              "amount": 100
-            },
-            "oneOf": [
-              {
-                "type": "object",
-                "additionalProperties": true
-              },
-              {
-                "type": "string",
-                "minLength": 1,
-                "description": "JSON text that decodes once to an object. Arrays, scalars and double-encoded JSON are invalid."
-              }
-            ]
-          },
-          "template": {
-            "type": "string",
-            "description": "Template URI or Concerto relationship."
-          },
-          "state": {
-            "description": "Optional runtime state as a JSON object or as JSON text encoding that object. Omit this field or pass null when no runtime state is supplied.",
-            "oneOf": [
-              {
-                "type": "object",
-                "additionalProperties": true,
-                "nullable": true
-              },
-              {
-                "type": "string",
-                "minLength": 1,
-                "description": "JSON text that decodes once to an object. Arrays, scalars and double-encoded JSON are invalid."
-              }
-            ]
-          },
-          "agreementStatus": {
-            "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementStatusType"
-          },
-          "agreementParties": {
-            "type": "array",
-            "nullable": true,
-            "items": {
-              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementParty"
-            }
-          },
-          "signatures": {
-            "type": "array",
-            "nullable": true,
-            "items": {
-              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Signature"
-            }
-          },
-          "historyEntries": {
-            "type": "array",
-            "nullable": true,
-            "items": {
-              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.HistoryEntry"
-            }
-          },
-          "attachments": {
-            "type": "array",
-            "nullable": true,
-            "items": {
-              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Blob"
-            }
-          },
-          "references": {
-            "type": "array",
-            "nullable": true,
-            "items": {
-              "type": "string"
-            }
-          },
-          "metadata": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AgreementCreateMetadata"
-              },
-              {
-                "type": "string",
-                "nullable": true,
-                "enum": [
-                  null
-                ]
-              }
-            ]
-          }
-        }
-      },
       "AgreementCreateResult": {
         "type": "object",
         "description": "The Concerto Agreement returned after creation. Optional fields with null or absent values are omitted.",
@@ -5975,6 +5866,115 @@
             }
           }
         ]
+      },
+      "AgreementPrototype": {
+        "type": "object",
+        "description": "Template data and agreement properties.",
+        "required": [
+          "uri",
+          "data",
+          "template",
+          "agreementStatus"
+        ],
+        "properties": {
+          "$class": {
+            "type": "string",
+            "example": "org.accordproject.protocol@1.0.0.Agreement",
+            "pattern": "^org\\.accordproject\\.protocol@1\\.0\\.0\\.Agreement$"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "data": {
+            "description": "Template-model data as a JSON object or as JSON text encoding that object.",
+            "example": {
+              "$class": "org.example.contract@1.0.0.Terms",
+              "amount": 100
+            },
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "JSON text that decodes once to an object. Arrays, scalars and double-encoded JSON are invalid."
+              }
+            ]
+          },
+          "template": {
+            "type": "string",
+            "description": "Template URI or Concerto relationship."
+          },
+          "state": {
+            "description": "Optional runtime state as a JSON object or as JSON text encoding that object. Omit this field or pass null when no runtime state is supplied.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": true,
+                "nullable": true
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "JSON text that decodes once to an object. Arrays, scalars and double-encoded JSON are invalid."
+              }
+            ]
+          },
+          "agreementStatus": {
+            "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementStatusType"
+          },
+          "agreementParties": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.AgreementParty"
+            }
+          },
+          "signatures": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Signature"
+            }
+          },
+          "historyEntries": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.HistoryEntry"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/org.accordproject.protocol@1.0.0.Blob"
+            }
+          },
+          "references": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgreementCreateMetadata"
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        }
       }
     }
   },
@@ -6335,7 +6335,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgreementCreateRequest"
+                "$ref": "#/components/schemas/AgreementPrototype"
               }
             }
           }

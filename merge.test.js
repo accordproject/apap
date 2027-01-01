@@ -116,7 +116,7 @@ test('writes the same openapi.json whatever order the generator emitted the sche
         }));
         fs.writeFileSync(path.join(cwd, 'openapi-extra-paths.json'), JSON.stringify({
             paths: {},
-            components: { schemas: { AgreementCreateRequest: { type: 'object' } } }
+            components: { schemas: { AgreementPrototype: { type: 'object' } } }
         }));
 
         execFileSync(process.execPath, [path.join(__dirname, 'merge.js')], { cwd });
@@ -133,6 +133,6 @@ test('writes the same openapi.json whatever order the generator emitted the sche
 
     assert.equal(first, second);
     assert.deepEqual(Object.keys(JSON.parse(first).components.schemas), [
-        ...protocol, ...metamodel, ...commonmark, ...party, 'AgreementCreateRequest'
+        ...protocol, ...metamodel, ...commonmark, ...party, 'AgreementPrototype'
     ]);
 });
