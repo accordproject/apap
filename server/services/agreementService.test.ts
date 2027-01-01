@@ -12,6 +12,7 @@ import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
     templateUriCandidates,
+    validateAgreementBody,
 } from './agreementService';
 import {
     AgreementConversionError,
@@ -1461,6 +1462,114 @@ describe('agreementService', () => {
             });
             expect(processor.trigger).not.toHaveBeenCalled();
             expect(txDb.update).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('validateAgreementBody historyEntries.$timestamp (#739)', () => {
+        it.each([
+            '2023-01-05T10:00:00Z',
+            '2024-02-29T00:00:00Z',
+            '2000-02-29T23:59:59.999Z',
+            '0050-02-28T00:00:00Z',
+            '2026-01-01T12:00:00+14:00',
+            '2026-01-01T12:00:00-12:00',
+            '2024-06-01T09:30:00.000+05:30',
+        ])('accepts valid qualified date-time %s', async ($timestamp) => {
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValueOnce({
+                    success: true,
+                    data: { historyEntries: [{ agreementStatus: 'DRAFT', $timestamp: '2026-01-01T00:00:00Z' }] },
+                });
+
+            const result = await validateAgreementBody({
+                historyEntries: [{ agreementStatus: 'DRAFT', $timestamp }],
+            });
+
+            expect(result.success).toBe(true);
+            expect(result.data.historyEntries[0].$timestamp).toBe($timestamp);
+        });
+
+        it.each([
+            '2026-02-31T12:00:00Z',
+            '2026-02-29T00:00:00Z',
+            '1900-02-29T00:00:00Z',
+            '0050-02-29T00:00:00Z',
+            '2026-04-31T00:00:00Z',
+            '2026-00-01T00:00:00Z',
+            '2026-01-00T00:00:00Z',
+            '2026-13-01T00:00:00Z',
+            '2026-01-01T24:00:00Z',
+            '2026-01-01T12:60:00Z',
+            '2026-01-01T12:00:60Z',
+            '2026-01-01T12:00:00+23:59',
+            '2026-01-01T12:00:00+14:01',
+            '2026-01-01T12:00:00-12:01',
+            '2026-01-01T12:00:00+05:60',
+        ])('rejects invalid calendar date or out-of-range offset %s', async ($timestamp) => {
+            jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValueOnce({
+                    success: true,
+                    data: { historyEntries: [{ agreementStatus: 'DRAFT', $timestamp: '2026-01-01T00:00:00Z' }] },
+                });
+
+            const result = await validateAgreementBody({
+                historyEntries: [{ agreementStatus: 'DRAFT', $timestamp }],
+            });
+
+            expect(result.success).toBe(false);
+            expect(result.error?.errors[0].message).toContain('historyEntries[0].$timestamp');
+            expect(result.error?.errors[0].message).toContain('real calendar date, offset -12:00 to +14:00');
+        });
+    });
+
+    describe('validateAgreementBody signatures[].signedAt (#739)', () => {
+        beforeEach(() => {
+            jest.clearAllMocks();
+        });
+
+        it.each([
+            '2023-01-05T10:00:00Z',
+            '2024-02-29T00:00:00Z',
+            '2026-01-01T12:00:00+14:00',
+            '2026-01-01T12:00:00-12:00',
+        ])('accepts valid signedAt %s and delegates to concertoValidation', async (signedAt) => {
+            const spy = jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValueOnce({ success: true, data: { signatures: [{ signedAt }] } });
+
+            const result = await validateAgreementBody({ signatures: [{ signedAt }] });
+
+            expect(result.success).toBe(true);
+            expect(spy).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            '2026-02-31T12:00:00Z',
+            '2026-02-29T00:00:00Z',
+            '2026-04-31T00:00:00Z',
+            '2026-01-01T12:00:00+23:59',
+            '2026-01-01T12:00:00+14:01',
+            '2026-01-01T12:00:00-12:01',
+        ])('rejects invalid signedAt %s before concertoValidation runs', async (signedAt) => {
+            const spy = jest.spyOn(concertoValidationModule, 'concertoValidation');
+
+            const result = await validateAgreementBody({ signatures: [{ signedAt }] });
+
+            expect(result.success).toBe(false);
+            expect(result.error?.errors[0].message).toContain('signatures[0].signedAt');
+            expect(result.error?.errors[0].message).toContain('real calendar date, offset -12:00 to +14:00');
+            expect(spy).not.toHaveBeenCalled();
+        });
+
+        it('leaves missing, null, non-string signedAt and non-object signature entries to concertoValidation', async () => {
+            const spy = jest.spyOn(concertoValidationModule, 'concertoValidation')
+                .mockResolvedValueOnce({ success: true, data: {} });
+
+            const result = await validateAgreementBody({
+                signatures: [{}, { signedAt: null }, { signedAt: 123 }, null],
+            });
+
+            expect(result.success).toBe(true);
+            expect(spy).toHaveBeenCalledTimes(1);
         });
     });
 });
