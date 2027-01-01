@@ -162,3 +162,158 @@ jobs:
           RESET ROLE;
           DROP TABLE _rls_smoke;
           SQL
+
+  # Railway deployment smoke test. Exercises the actual build, pre-deploy,
+  # start, and healthcheck configuration from railway.json against a clean
+  # Postgres 18 instance without requiring Railway credentials or secrets.
+  railway-deploy-smoke:
+    name: Railway deploy smoke
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: 1baddeed
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Install root dependencies for Railway IaC validation
+        run: npm ci --ignore-scripts
+
+      - name: Validate Railway configuration consistency
+        run: node .railway/validate-config.js
+
+      - name: Run Railway configuration unit tests
+        run: npm run test:railway
+
+      - name: Read Railway deployment commands
+        id: railway-config
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const { readRailwayJson } = require("./.railway/validate-config");
+            const cfg = readRailwayJson("railway.json");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+              `build_command=${cfg.buildCommand}`,
+              `pre_deploy_command=${cfg.preDeployCommand.join(" && ")}`,
+              `start_command=${cfg.startCommand}`,
+              `healthcheck_path=${cfg.healthcheckPath}`,
+            ].join("\n") + "\n");
+          '
+
+      - name: Wait for PostgreSQL readiness
+        env:
+          PGPASSWORD: 1baddeed
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEADLINE=$((SECONDS + 30))
+          until pg_isready -h localhost -p 5432 -U postgres -d postgres >/dev/null 2>&1; do
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then
+              echo "Timed out waiting for PostgreSQL readiness."
+              exit 1
+            fi
+            sleep 1
+          done
+
+      - name: Execute Railway build command
+        env:
+          NODE_ENV: production
+        shell: bash
+        run: ${{ steps.railway-config.outputs.build_command }}
+
+      - name: Execute Railway pre-deploy command
+        env:
+          NODE_ENV: production
+          POSTGRES_URL: postgres://postgres:1baddeed@localhost:5432/postgres
+        shell: bash
+        run: ${{ steps.railway-config.outputs.pre_deploy_command }}
+
+      - name: Start server and verify healthcheck and database endpoint
+        env:
+          NODE_ENV: production
+          HOST: 127.0.0.1
+          PORT: "9000"
+          TRUST_PROXY: "1"
+          POSTGRES_URL: postgres://postgres:1baddeed@localhost:5432/postgres
+          AUTH_ADAPTER: hs256
+          A2A_JWT_SECRET: ci-smoke-test-jwt-secret-minimum-32-chars
+          A2A_JWT_ISSUER: https://ci.apap.example/
+          A2A_JWT_AUDIENCE: apap-a2a
+          PUBLIC_BASE_URL: https://ci.apap.example
+          APAP_PUBLIC_BASE_URL: https://ci.apap.example
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG_FILE=$(mktemp)
+          RESPONSE_FILE=$(mktemp)
+          SERVER_PID=""
+          cleanup() {
+            local exit_code=$?
+            if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+              # Kill the process group so npm and the child node server both terminate.
+              kill -- -"$SERVER_PID" 2>/dev/null || kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+            if [ "$exit_code" -ne 0 ]; then
+              echo "::group::Server logs (failure diagnostics)"
+              cat "$LOG_FILE" || true
+              echo "::endgroup::"
+            fi
+            rm -f "$LOG_FILE" "$RESPONSE_FILE"
+          }
+          trap cleanup EXIT
+
+          setsid bash -c "${{ steps.railway-config.outputs.start_command }}" >"$LOG_FILE" 2>&1 &
+          SERVER_PID=$!
+
+          HEALTH_URL="http://127.0.0.1:${PORT}${{ steps.railway-config.outputs.healthcheck_path }}"
+          DEADLINE=$((SECONDS + 30))
+          while true; do
+            HTTP_CODE=$(curl --silent --max-time 5 -o /dev/null -w "%{http_code}" "$HEALTH_URL" || echo "000")
+            if [ "$HTTP_CODE" = "200" ]; then
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "Server exited prematurely before passing healthcheck."
+              exit 1
+            fi
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then
+              echo "Timed out waiting for HTTP 200 from $HEALTH_URL (last status: $HTTP_CODE)"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "Healthcheck passed: $HEALTH_URL (HTTP 200)"
+
+          TEMPLATES_URL="http://127.0.0.1:${PORT}/templates"
+          TEMPLATES_STATUS=$(curl --silent --show-error --max-time 10 -o "$RESPONSE_FILE" -w "%{http_code}" "$TEMPLATES_URL")
+          if [ "$TEMPLATES_STATUS" != "200" ]; then
+            echo "GET $TEMPLATES_URL failed with HTTP $TEMPLATES_STATUS"
+            cat "$RESPONSE_FILE" || true
+            exit 1
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (!data || !Array.isArray(data.items)) {
+              throw new Error("Expected paginated items array from GET /templates");
+            }
+          ' "$RESPONSE_FILE"
+          echo "Database-dependent endpoint passed: GET $TEMPLATES_URL (HTTP 200)"
