@@ -599,7 +599,16 @@ describe('Template Builder - WASM logic script extraction', () => {
     it('finds ./logic/logic.wasm entries created by tar --format zip', () => {
         const wasmBytes = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0xc8]);
         const zip = new AdmZip();
-        zip.addFile('./logic/logic.wasm', wasmBytes);
+        zip.addFile('XXlogic/logic.wasm', wasmBytes);
+        const buf = zip.toBuffer();
+        const placeholder = Buffer.from('XXlogic/logic.wasm');
+        const replacement = Buffer.from('./logic/logic.wasm');
+        let idx = buf.indexOf(placeholder);
+        while (idx !== -1) {
+            replacement.copy(buf, idx);
+            idx = buf.indexOf(placeholder, idx + replacement.length);
+        }
+        expect(new AdmZip(buf).getEntries()[0].entryName).toBe('./logic/logic.wasm');
 
         const template: Parameters<typeof extractTemplateForDatabase>[0] = {
             getMetadata: () => ({
@@ -618,7 +627,7 @@ describe('Template Builder - WASM logic script extraction', () => {
             getStateTypes: () => [],
         };
 
-        const row = extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', zip.toBuffer());
+        const row = extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', buf);
         expect(row.logic.codes[0].value).toBe(wasmBytes.toString('base64'));
     });
 
@@ -652,9 +661,10 @@ describe('Template Builder - WASM logic script extraction', () => {
         const zip = new AdmZip();
         zip.addFile('logic/logic.wasm', wasmBytes);
         const buf = zip.toBuffer();
-        // Flip a byte in the compressed payload near the start of the zip entry to break CRC
-        const dataOffset = buf.indexOf(wasmBytes);
-        buf[dataOffset + 4] ^= 0xff;
+        // Flip the stored CRC-32 in both the local file header (offset 14) and central directory (offset +16)
+        buf[14] ^= 0xff;
+        const cdOffset = buf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+        buf[cdOffset + 16] ^= 0xff;
 
         const template: Parameters<typeof extractTemplateForDatabase>[0] = {
             getMetadata: () => ({
@@ -673,8 +683,14 @@ describe('Template Builder - WASM logic script extraction', () => {
             getStateTypes: () => [],
         };
 
-        expect(() => extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', buf))
-            .toThrow(InvalidPayloadError);
+        let caught: unknown;
+        try {
+            extractTemplateForDatabase(template, 'ap://wasm@1.0.0#hash', 'hash', buf);
+        } catch (err) {
+            caught = err;
+        }
+        expect(caught).toBeInstanceOf(InvalidPayloadError);
+        expect((caught as InvalidPayloadError).details?.cause).toMatch(/CRC/i);
     });
 
     it('computes distinct archive hashes for WASM modules differing only in non-UTF-8 bytes', () => {

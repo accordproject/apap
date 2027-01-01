@@ -799,6 +799,57 @@ describe('POST / - Agreement Creation with External Template', () => {
             );
         });
 
+        it('assigns distinct templateHash values when externally fetched WASM archives differ only in non-UTF-8 bytes', async () => {
+            const createForWasmByte = async (byte: number, url: string) => {
+                (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
+                mockDb.insert = jest.fn().mockReturnThis();
+                mockDb.values = jest.fn().mockReturnThis();
+                mockDb.onConflictDoNothing = jest.fn<any>().mockResolvedValue([{ id: 1 }]);
+                mockDb.returning = jest.fn<any>().mockResolvedValue([{ id: 1, status: 'DRAFT' }]);
+                mockDb.select.mockReturnValue(mockDb);
+                mockDb.from.mockReturnValue(mockDb);
+                mockDb.where.mockReturnValue(mockDb);
+                mockDb.limit.mockResolvedValueOnce([]);
+
+                const actualTemplateBuilder = jest.requireActual('../handlers/templatebuilder') as any;
+                mockedTemplateBuilder.extractTemplateForDatabase.mockImplementation(
+                    actualTemplateBuilder.extractTemplateForDatabase
+                );
+                const valModule = require('./concertovalidation');
+                if (valModule.default?.mockResolvedValueOnce) {
+                    valModule.default.mockResolvedValueOnce({ success: true, error: null });
+                }
+                if (valModule.concertoValidation?.mockResolvedValueOnce) {
+                    valModule.concertoValidation.mockResolvedValueOnce({ success: true, error: null });
+                }
+
+                const zip = new AdmZip();
+                zip.addLocalFolder(path.join(__dirname, '../test/archives/latedeliveryandpenalty-typescript'));
+                zip.addFile('logic/logic.wasm', Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, byte]));
+                templateBuffer = zip.toBuffer();
+
+                const res = await request(app).post('/agreements/').send({
+                    template: url,
+                    data: {
+                        $class: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel',
+                        clauseId: 'wasm-1',
+                        forceMajeure: false,
+                        penaltyDuration: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 9, unit: 'days' },
+                        penaltyPercentage: 7.0,
+                        capPercentage: 2.0,
+                        termination: { $class: 'org.accordproject.time@0.3.0.Duration', amount: 2, unit: 'weeks' },
+                        fractionalPart: 'days',
+                    },
+                });
+                expect(res.status).toBe(200);
+                return mockDb.values.mock.calls[0][0].hash as string;
+            };
+
+            const hash1 = await createForWasmByte(0xc8, 'https://templates.accordproject.org/wasm-a.cta');
+            const hash2 = await createForWasmByte(0xc9, 'https://templates.accordproject.org/wasm-b.cta');
+            expect(hash1).not.toBe(hash2);
+        });
+
         it('rejects an external template whose extracted row is missing required Concerto fields', async () => {
             (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
 
