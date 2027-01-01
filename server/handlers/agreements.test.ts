@@ -723,7 +723,8 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]); 
+            mockDb.limit.mockResolvedValueOnce([])
+                .mockResolvedValueOnce([{ id: 1 }]).mockResolvedValueOnce([{ hash: realApTemplate.getHash() }]);
 
             // Utilize actual extraction logic to verify data integrity
             const actualTemplateBuilder = jest.requireActual('../handlers/templatebuilder') as any;
@@ -847,7 +848,8 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]);
+            mockDb.limit.mockResolvedValueOnce([])
+                .mockResolvedValueOnce([{ id: 1 }]).mockResolvedValueOnce([{ hash: realApTemplate.getHash() }]);
 
             const valModule = require('./concertovalidation');
             const actual = jest.requireActual('./concertovalidation') as any;
@@ -884,7 +886,8 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]);
+            mockDb.limit.mockResolvedValueOnce([])
+                .mockResolvedValueOnce([{ id: 1 }]).mockResolvedValueOnce([{ hash: realApTemplate.getHash() }]);
 
             const valModule = require('./concertovalidation');
             const actual = jest.requireActual('./concertovalidation') as any;
@@ -926,7 +929,8 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]);
+            mockDb.limit.mockResolvedValueOnce([])
+                .mockResolvedValueOnce([{ id: 1 }]).mockResolvedValueOnce([{ hash: realApTemplate.getHash() }]);
 
             const valModule = require('./concertovalidation');
             const actual = jest.requireActual('./concertovalidation') as any;
@@ -974,7 +978,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([existingTemplateRow]);
+            mockDb.limit.mockResolvedValueOnce([existingTemplateRow]).mockResolvedValueOnce([existingTemplateRow]);
 
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
@@ -1010,28 +1014,25 @@ describe('POST / - Agreement Creation with External Template', () => {
             expect(agreementInsertPayload.templateHash).toBe('existing-different-hash-123');
         });
 
-        const pgUnique = Object.assign(new Error('duplicate key value violates unique constraint "Template_uri_unique"'), { code: '23505' });
-
-        it.each([
-            ['bare PostgreSQL error', pgUnique],
-            ['Drizzle-wrapped PostgreSQL error', new DrizzleQueryError('sql', [], pgUnique)],
-        ] as const)('should handle concurrent insert unique constraint race (23505) and resolve to persisted template hash: %s', async (_label, failure) => {
+        it('binds to the persisted hash when another insert wins a URI collision', async () => {
             (AgreementInsertSchema.safeParse as any) = jest.fn().mockReturnValue({ success: true });
 
             // 1. Initial select finds no template
-            // 2. Select in catch block finds the template inserted concurrently
+            // 2. The insert does nothing and the retry finds the concurrent winner
+            // 3. The locking select confirms the winning row still exists
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
             mockDb.limit
                 .mockResolvedValueOnce([])
-                .mockResolvedValueOnce([{ id: 15, hash: 'concurrent-hash-456' }]);
+                .mockResolvedValueOnce([{ id: 15, hash: 'concurrent-hash-456' }])
+                .mockResolvedValueOnce([{ hash: 'concurrent-hash-456' }]);
 
             mockDb.insert = jest.fn((table: any) => {
                 if (table === Template) {
                     return {
                         values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(failure)
+                            onConflictDoNothing: (jest.fn() as any).mockResolvedValue(undefined)
                         })
                     };
                 }
@@ -1102,7 +1103,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                 id: 11,
                 uri: 'https://templates.accordproject.org/latedeliveryandpenalty@0.1.0.cta',
                 hash: null,
-            }]);
+            }]).mockResolvedValueOnce([{ hash: null }]);
 
             const valModule = require('./concertovalidation');
             if (valModule.concertoValidation && valModule.concertoValidation.mockResolvedValueOnce) {
@@ -1128,13 +1129,14 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.where.mockReturnValue(mockDb);
             mockDb.limit
                 .mockResolvedValueOnce([])
-                .mockResolvedValueOnce([{ id: 16, hash: null }]);
+                .mockResolvedValueOnce([{ id: 16, hash: null }])
+                .mockResolvedValueOnce([{ hash: null }]);
 
             mockDb.insert = jest.fn((table: any) => {
                 if (table === Template) {
                     return {
                         values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(pgUnique)
+                            onConflictDoNothing: (jest.fn() as any).mockResolvedValue(undefined)
                         })
                     };
                 }
@@ -1287,6 +1289,7 @@ describe('POST / - Agreement Creation with External Template', () => {
         });
 
         it('stores an ap:// template URI as a percent-encoded resource relationship', async () => {
+            mockDb.limit.mockResolvedValueOnce([{ id: 1 }]);
             const response = await request(app)
                 .post('/agreements/')
                 .send({
@@ -1370,6 +1373,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                     driverError,
                     new DrizzleQueryError('insert private_sql', ['private_param'], driverError),
                 ]) {
+                    mockDb.limit.mockResolvedValueOnce([{ id: 1 }]);
                     mockDb.returning.mockRejectedValueOnce(failure);
 
                     const response = await request(app)
@@ -1404,6 +1408,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                     [],
                     Object.assign(new Error('foreign key violation'), { code: '23503' }),
                 );
+                mockDb.limit.mockResolvedValueOnce([{ id: 1 }]);
                 mockDb.returning.mockRejectedValueOnce(fkError);
 
                 const response = await request(app)
@@ -1619,6 +1624,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                 template: 'resource:org.accordproject.protocol@1.0.0.Template#dan2',
                 data: { price: 1 },
             }]);
+            putDb.limit.mockResolvedValueOnce([{ id: 1 }]);
             putDb.returning.mockResolvedValueOnce([{ id: 3 }]);
 
             const res = await request(putApp)
@@ -1648,6 +1654,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                 template: 'resource:org.accordproject.protocol@1.0.0.Template#dan2',
                 data: { price: 1 },
             }]);
+            putDb.limit.mockResolvedValueOnce([{ id: 1 }]);
             putDb.returning.mockResolvedValueOnce([{ id: 4 }]);
 
             const res = await request(putApp)
@@ -1697,6 +1704,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                 };
                 // Capture what POST actually inserts, without serializer-only $class.
                 mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
+                mockDb.limit.mockResolvedValueOnce([{ id: 1 }]);
                 const created = await request(app).post('/agreements/').send(sent);
                 expect(created.status).toBe(200);
                 expect(created.body.$class).toBe(
@@ -1737,8 +1745,9 @@ describe('POST / - Agreement Creation with External Template', () => {
                         entry,
                     ],
                 };
+                mockDb.limit.mockResolvedValueOnce([{ id: 1 }]);
                 mockDb.returning.mockResolvedValueOnce([{ id: 5 }]);
-                await request(app).post('/agreements/').send(sent);
+                await request(app).post('/agreements/').send(sent).expect(200);
                 const inserted = mockDb.values.mock.calls[0][0];
                 putDb.limit.mockResolvedValueOnce([{ id: 5, ...inserted }]);
                 putDb.returning.mockResolvedValueOnce([{ id: 5, ...inserted }]);
