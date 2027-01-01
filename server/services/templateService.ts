@@ -1,4 +1,5 @@
 import { eq, or, asc, gt, sql, SQL, SQLWrapper, count } from 'drizzle-orm';
+import { isDeepStrictEqual } from 'util';
 import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
@@ -426,6 +427,23 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * Compares the stored `sampleRequest` with an incoming one. Validation keeps it as
+ * JSON text, but Drizzle parses that text when the row is read, so an unchanged
+ * value arrives here as an object on one side and as text on the other.
+ * It is arbitrary JSON that Concerto never adds fields to, so unlike deepEqual
+ * every key counts, including `$class`.
+ */
+function sameSampleRequest(stored: unknown, incoming: unknown): boolean {
+    if (isDeepStrictEqual(stored, incoming)) return true;
+    if (typeof incoming !== 'string') return false;
+    try {
+        return isDeepStrictEqual(stored, JSON.parse(incoming));
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Guard for the generic CRUD PUT route (see crud.ts's `guardUpdate` hook).
  * Templates have no first-class versioning: `version` is a free-text field
  * with no relational meaning, and there is no endpoint to list or resolve
@@ -447,7 +465,10 @@ export function assertTemplateContentImmutable(existing: TemplateRow, updates: R
         // skip a no-op resend would look like it changed `$class` and every
         // PUT would 409. Mirrors agreementService.ts's immutability guard.
         if (key === '$class' || key === '$identifier') continue;
-        if (deepEqual((existing as Record<string, unknown>)[key], updates[key])) continue;
+        const unchanged = key === 'sampleRequest'
+            ? sameSampleRequest(existing.sampleRequest, updates.sampleRequest)
+            : deepEqual((existing as Record<string, unknown>)[key], updates[key]);
+        if (unchanged) continue;
         throw new TemplateImmutableError(existing.id);
     }
 }
