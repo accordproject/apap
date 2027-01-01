@@ -205,7 +205,11 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         ['create', 'state', ['pending'], 'Agreement.state must be a JSON object'],
         ['update', 'data', 'null', 'Agreement.data must deserialize to a JSON object'],
         ['update', 'state', '[]', 'Agreement.state must deserialize to a JSON object'],
-    ])('rejects non-object JSON %s.%s (%j) with 400 without writing to DB', async (operation, field, value, expectedMessage) => {
+        ['create', 'data', '', 'Invalid JSON string for Agreement.data'],
+        ['create', 'state', '', 'Invalid JSON string for Agreement.state'],
+        ['update', 'data', '', 'Invalid JSON string for Agreement.data'],
+        ['update', 'state', '', 'Invalid JSON string for Agreement.state'],
+    ])('rejects invalid JSON %s.%s (%j) with 400 without writing to DB', async (operation, field, value, expectedMessage) => {
         const manager = new ModelManager({ addMetamodel: true });
         manager.addCTOModel('namespace org.accordproject.protocol@1.0.0\nscalar JSON extends String\nconcept Agreement { o JSON data o JSON state optional o String template optional o String uri optional o String organization optional }', 'agreement.cto');
         const originalValidation = validation.concertoValidation;
@@ -244,7 +248,7 @@ describe('trigger request fields and Agreement JSON normalization', () => {
         expect(result.success).toBe(value === '');
     });
 
-    it.each([undefined, null, '', 0, false])('preserves existing falsy Agreement normalization behavior for %p', async (value) => {
+    it.each([undefined, null, 0, false])('preserves existing falsy Agreement normalization behavior for %p', async (value) => {
         const manager = new ModelManager({ addMetamodel: true });
         manager.addCTOModel('namespace org.accordproject.protocol@1.0.0\nscalar JSON extends String\nconcept Agreement { o JSON data optional o JSON state optional }', 'agreement.cto');
         const body: any = value === undefined ? {} : { data: value, state: value };

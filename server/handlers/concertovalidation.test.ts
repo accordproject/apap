@@ -152,16 +152,25 @@ describe('Agreement JSON scalar normalization', () => {
         });
     });
 
-    it('leaves falsy data and state values unchanged and handles non-object bodies', async () => {
-        const modelManager = createAgreementModelManager();
+    it.each(['data', 'state'])('rejects empty JSON text in Agreement.%s', async (field) => {
+        const body = { data: { price: 10 }, [field]: '' };
+        const result = await concertoValidation('Agreement', body, createAgreementModelManager());
 
-        const emptyStringBody: Record<string, unknown> = { data: '', state: null };
-        await concertoValidation('Agreement', emptyStringBody, modelManager);
-        expect(emptyStringBody.data).toBe('');
-        expect(emptyStringBody.state).toBeNull();
+        expect(result.success).toBe(false);
+        expect(result.error).toEqual({ errors: [{ message: `Invalid JSON string for Agreement.${field}` }] });
+    });
 
-        const nullBodyResult = await concertoValidation('Agreement', null, modelManager);
-        expect(nullBodyResult.success).toBe(false);
+    it.each([{}, { state: null }])('accepts optional state %p', async (optionalFields) => {
+        const body = { data: { price: 10 }, ...optionalFields };
+        const result = await concertoValidation('Agreement', body, createAgreementModelManager());
+
+        expect(result.success).toBe(true);
+        expect(body).toEqual({ data: '{"price":10}', ...optionalFields });
+    });
+
+    it('rejects a non-object Agreement body', async () => {
+        const result = await concertoValidation('Agreement', null, createAgreementModelManager());
+        expect(result.success).toBe(false);
     });
 });
 
