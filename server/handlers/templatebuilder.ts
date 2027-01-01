@@ -419,7 +419,7 @@ export function extractTemplateForDatabase(apTemplate: ApTemplateInstance, uri: 
         // Cicero reads request.json separately from package.json. Concerto's
         // JSON scalar expects serialized JSON.
         sampleRequest: request == null
-            ? (packageJson.sampleRequest || null)
+            ? (packageJson.sampleRequest ?? null)
             : JSON.stringify(request),
         // Cicero supplies these defaults when loading the template. APAP's
         // TemplateMetadata requires both values in the stored representation.
