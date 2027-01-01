@@ -15,6 +15,7 @@ import {
     TemplateCiceroVersionMismatchError,
     SharedModelImmutableError,
     SharedModelInUseError,
+    DuplicateResourceError,
     InvalidPayloadError,
     ServiceError,
 } from './errors';
@@ -360,42 +361,21 @@ export async function createTemplateFromArchive(
     }
 }
 
-// Not called from the REST route today -- templates.ts's PUT goes through
-// crud.ts's generic router directly against the table, with its own
-// guardUpdate pre-check. This function enforces the same content-immutable
-// guard itself so any *other* caller (a future MCP tool, a slice-3 REST
-// unification) can't reach the table and silently skip it -- the freeze
-// belongs at the mutation chokepoint, not only at the current HTTP entry
-// point. See assertTemplateContentImmutable.
+// Delegates to updateTemplateByCondition so URI-based and REST updates share
+// one transactional, row-locked mutation path (including immutability checks
+// and unique-violation mapping).
 export async function updateTemplate(
     context: PolicyContext,
     uri: string,
     data: Partial<TemplateInsert>,
 ): Promise<TemplateRow> {
-    await authorize(context, 'templates:update', { type: 'template', id: uri });
-    const { db } = context;
-    const existingRows = await db.select().from(Template).where(eq(Template.uri, uri)).limit(1);
-    if (existingRows.length === 0) throw new TemplateNotFoundError(uri);
-    assertTemplateContentImmutable(existingRows[0], data);
-
-    const rows = await db.update(Template).set(data).where(eq(Template.uri, uri)).returning();
-    if (rows.length === 0) throw new TemplateNotFoundError(uri);
-    return rows[0];
+    return updateTemplateByCondition(context, uri, eq(Template.uri, uri), data);
 }
 
-// Same rationale as updateTemplate above: enforces assertTemplateNotInUse
-// itself rather than relying solely on crud.ts's guardDelete, so a caller
-// that bypasses the HTTP route still can't orphan an agreement's template
-// lookup.
+// Delegates to deleteTemplateByCondition so URI-based and REST deletes share
+// one transactional, row-locked mutation path (including assertTemplateNotInUse).
 export async function deleteTemplate(context: PolicyContext, uri: string): Promise<void> {
-    await authorize(context, 'templates:delete', { type: 'template', id: uri });
-    const { db } = context;
-    const existingRows = await db.select().from(Template).where(eq(Template.uri, uri)).limit(1);
-    if (existingRows.length === 0) throw new TemplateNotFoundError(uri);
-    await assertTemplateNotInUse(existingRows[0], db);
-
-    const rows = await db.delete(Template).where(eq(Template.uri, uri)).returning();
-    if (rows.length === 0) throw new TemplateNotFoundError(uri);
+    return deleteTemplateByCondition(context, uri, eq(Template.uri, uri));
 }
 
 /**
@@ -590,4 +570,86 @@ export async function listTemplatesPaged(
         .offset(offset);
 
     return { items, total: totalRow };
+}
+
+/**
+ * Looks up a single template using a pre-validated identifier condition
+ * (integer `id` or resource `uri` from `pathIdentifierCondition`).
+ */
+export async function getTemplateByCondition(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+): Promise<TemplateRow> {
+    await authorize(context, 'templates:read', { type: 'template', id: identifier });
+    const rows = await context.db.select().from(Template).where(condition).limit(1);
+    if (rows.length === 0) throw new TemplateNotFoundError(identifier);
+    return rows[0];
+}
+
+/**
+ * Updates a template matching `condition` inside a transaction with a row lock,
+ * enforcing `assertTemplateContentImmutable` before writing.
+ */
+export async function updateTemplateByCondition(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+    data: Partial<TemplateInsert>,
+): Promise<TemplateRow> {
+    await authorize(context, 'templates:update', { type: 'template', id: identifier });
+    let updated: TemplateRow[];
+    try {
+        updated = await context.db.transaction(async (tx) => {
+            const existingRows = await tx
+                .select()
+                .from(Template)
+                .where(condition)
+                .for('update')
+                .limit(1);
+            if (existingRows.length > 0) {
+                assertTemplateContentImmutable(existingRows[0], data as Record<string, unknown>);
+            }
+            return tx
+                .update(Template)
+                .set(data)
+                .where(condition)
+                .returning();
+        });
+    } catch (err: unknown) {
+        if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+            throw new DuplicateResourceError('Template', err);
+        }
+        throw err;
+    }
+    if (updated.length === 0) throw new TemplateNotFoundError(identifier);
+    return updated[0];
+}
+
+/**
+ * Deletes a template matching `condition` inside a transaction with a row lock,
+ * enforcing `assertTemplateNotInUse` with the transaction handle before removal.
+ */
+export async function deleteTemplateByCondition(
+    context: PolicyContext,
+    identifier: string,
+    condition: SQL,
+): Promise<void> {
+    await authorize(context, 'templates:delete', { type: 'template', id: identifier });
+    const result = await context.db.transaction(async (tx) => {
+        const existingRows = await tx
+            .select()
+            .from(Template)
+            .where(condition)
+            .for('update')
+            .limit(1);
+        if (existingRows.length > 0) {
+            await assertTemplateNotInUse(existingRows[0], tx);
+        }
+        return tx
+            .delete(Template)
+            .where(condition)
+            .returning();
+    });
+    if (result.length === 0) throw new TemplateNotFoundError(identifier);
 }
