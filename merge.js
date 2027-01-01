@@ -35,6 +35,15 @@ merged.paths = mergedPaths;
 merged.info.title = 'Accord Protocol';
 merged.info.description = 'API for document generation and agreement automation';
 
+for (const [name, schema] of Object.entries(extraJson.components?.schemas ?? {})) {
+    merged.components ??= {};
+    merged.components.schemas ??= {};
+    if (Object.hasOwn(merged.components.schemas, name)) {
+        throw new Error(`Additional OpenAPI schema already exists: ${name}`);
+    }
+    merged.components.schemas[name] = schema;
+}
+
 applyCollectionSchemas(merged);
 
 if (merged.components?.schemas) {

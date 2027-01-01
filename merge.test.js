@@ -114,7 +114,10 @@ test('writes the same openapi.json whatever order the generator emitted the sche
             },
             components: { schemas: Object.fromEntries(schemaNames.map((name) => [name, { title: name }])) }
         }));
-        fs.writeFileSync(path.join(cwd, 'openapi-extra-paths.json'), JSON.stringify({ paths: {} }));
+        fs.writeFileSync(path.join(cwd, 'openapi-extra-paths.json'), JSON.stringify({
+            paths: {},
+            components: { schemas: { AgreementCreateRequest: { type: 'object' } } }
+        }));
 
         execFileSync(process.execPath, [path.join(__dirname, 'merge.js')], { cwd });
         return fs.readFileSync(path.join(cwd, 'openapi.json'), 'utf8');
@@ -130,6 +133,6 @@ test('writes the same openapi.json whatever order the generator emitted the sche
 
     assert.equal(first, second);
     assert.deepEqual(Object.keys(JSON.parse(first).components.schemas), [
-        ...protocol, ...metamodel, ...commonmark, ...party
+        ...protocol, ...metamodel, ...commonmark, ...party, 'AgreementCreateRequest'
     ]);
 });
