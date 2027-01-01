@@ -166,6 +166,17 @@ When reviewing a pull request here, human or agent, check in particular that it:
     Changes to Jest flags or workflows inside a feature or fix PR need a PR of their
     own (#317, #323).
 
+12. **Checks for overlapping PRs.** Contributors often open PRs for the same issue
+    within hours of each other. Before reviewing the details, search open and recently
+    merged PRs for the same issue, files or title, and name the overlap. A PR whose fix
+    is already on `main` should be closed as a duplicate (#531 and #535).
+
+13. **Updates every test fake when a class or interface gains a method.** When a PR
+    adds a method to something that handler tests fake (for example
+    `getStateTypes()` on `ApTemplateInstance`), search the `*.test.ts` files for
+    hand-written fakes of it. A missing method fails `ts-jest` compilation, and two PRs
+    that each pass CI can break `main` once both merge (#497 and #491, fixed in #504).
+
 ## Commits and pull requests
 
 - Commit messages and PR titles use the
