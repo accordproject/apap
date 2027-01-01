@@ -677,14 +677,15 @@ describe('POST / - Agreement Creation with External Template', () => {
         let realApTemplate: ApTemplate;
         let templateBuffer: Buffer;
         let originalFetch: any;
+        let fetchPatched = false;
 
         beforeEach(async () => {
+            originalFetch = (global as any).fetch;
+            fetchPatched = false;
+
             realApTemplate = await createLateDeliveryTemplate();
             // Save the archive targeting the template's own declared runtime (typescript).
             templateBuffer = await realApTemplate.toArchive('typescript');
-
-            // Save a reference to the real Node.js fetch
-            originalFetch = (global as any).fetch;
 
             (global as any).fetch = jest.fn(async (url: any, options: any) => {
                 const urlString = url.toString();
@@ -695,10 +696,14 @@ describe('POST / - Agreement Creation with External Template', () => {
 
                 return originalFetch(url, options);
             });
+            fetchPatched = true;
         });
 
         afterEach(() => {
-            (global as any).fetch = originalFetch;
+            if (fetchPatched) {
+                (global as any).fetch = originalFetch;
+                fetchPatched = false;
+            }
             const valModule = require('./concertovalidation');
             const actualValidation = jest.requireActual('./concertovalidation') as any;
             valModule.concertoValidation.mockReset();
