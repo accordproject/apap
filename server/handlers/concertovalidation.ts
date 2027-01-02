@@ -51,6 +51,10 @@ export function getDefaultModelManager(): Promise<ModelManager> {
     return pending;
 }
 
+function isPresent(value: unknown): boolean {
+    return value !== undefined && value !== null;
+}
+
 function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -58,9 +62,11 @@ function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
 /**
  * Normalizes an Agreement JSON scalar field (`data` or `state`) into a single-encoded
  * JSON object string. Plain objects are stringified once; existing string values are
- * parsed and preserved as-is so pre-serialized OpenAPI/round-trip payloads are not
- * double-encoded. Non-object JSON values (arrays, primitives, `"null"`) are rejected
- * because convert/terms/legal-context/trigger all require JSON objects.
+ * parsed and preserved as-is when they decode to an object, so pre-serialized
+ * OpenAPI/round-trip payloads are not double-encoded. Other JSON values (arrays,
+ * primitives such as falsy `0`/`false`, and `"null"`) are rejected because
+ * convert/terms/legal-context/trigger all require JSON objects. `null` and
+ * `undefined` are treated as absent by the caller.
  */
 function normalizeAgreementJsonField(value: unknown, fieldName: string): string {
     if (typeof value === 'string') {
@@ -106,10 +112,10 @@ export async function concertoValidation(typeName: string, body: any, modelManag
         // The APAP Agreement model declares data and state as JSON scalars.
         // Template-defined request fields with these names may have other types.
         if (typeName === 'Agreement' && body && typeof body === 'object') {
-            if (body.data) {
+            if (isPresent(body.data)) {
                 body.data = normalizeAgreementJsonField(body.data, 'data');
             }
-            if (body.state) {
+            if (isPresent(body.state)) {
                 body.state = normalizeAgreementJsonField(body.state, 'state');
             }
         }
@@ -118,7 +124,7 @@ export async function concertoValidation(typeName: string, body: any, modelManag
         // Archive package.json can carry an object; normalize it the same way
         // templateToConcerto does on output, while preserving existing strings.
         if (typeName === 'Template' && body && typeof body === 'object') {
-            if (body.sampleRequest !== null && body.sampleRequest !== undefined) {
+            if (isPresent(body.sampleRequest)) {
                 body.sampleRequest = toJsonScalar(body.sampleRequest);
             }
         }
