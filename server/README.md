@@ -9,6 +9,9 @@ This is the reference implementation (RI) of an Accord Project Agreement Protoco
 
 # Running using Docker
 
+> **Windows:** these examples use Bash syntax. In PowerShell, use
+> `Invoke-RestMethod`, or run them in WSL or Git Bash.
+
 ## Create a .env file
 Clone the `.env_example` file, and save it as `.env`. The contents of the file should be:
 ```env
@@ -833,6 +836,40 @@ curl --request POST \
 }'
 ```
 
+Or in PowerShell:
+
+```powershell
+$body = @{
+    uri             = "apap://agreement2"
+    template        = "resource:org.accordproject.protocol@1.0.0.Template#dan"
+    agreementStatus = "DRAFT"
+    data            = @{
+        '$class'         = "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel"
+        '$identifier'    = "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
+        clauseId          = "c88e5ed7-c3e0-4249-a99c-ce9278684ac8"
+        forceMajeure      = $true
+        penaltyDuration   = @{
+            '$class' = "org.accordproject.time@0.3.0.Duration"
+            amount   = 2
+            unit     = "days"
+        }
+        penaltyPercentage = 10.5
+        capPercentage     = 55
+        termination       = @{
+            '$class' = "org.accordproject.time@0.3.0.Duration"
+            amount   = 15
+            unit     = "days"
+        }
+        fractionalPart    = "days"
+    }
+} | ConvertTo-Json -Depth 10
+
+Invoke-RestMethod -Method POST `
+  -Uri "http://localhost:9000/agreements" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
 Response:
 
 ```json
@@ -855,6 +892,14 @@ their fields. Optional fields that are not set are left out.
 curl --request GET \
   --url http://localhost:9000/agreements/1/convert/html \
   --header 'Content-Type: application/json'
+```
+
+Or in PowerShell:
+
+```powershell
+Invoke-WebRequest `
+  -Uri "http://localhost:9000/agreements/1/convert/html" `
+  -OutFile "agreement.html"
 ```
 
 Reponse:

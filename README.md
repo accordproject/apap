@@ -53,6 +53,9 @@ It is meant for development, demos and evaluation, and is not hardened for produ
 
 Install Docker with Compose and Node.js 22.12 or newer with npm.
 
+> **Windows:** these examples use Bash syntax. In PowerShell, use
+> `Invoke-RestMethod`, or run them in WSL or Git Bash.
+
 ```bash
 git clone https://github.com/accordproject/apap.git
 cd apap/server
