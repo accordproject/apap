@@ -7,6 +7,7 @@ import { InvalidPayloadError } from '../../services/errors';
 function bodyOf(...chunks: Uint8Array[]) {
     let pulled = 0;
     let cancelled = false;
+    let cancelError: Error | undefined;
     const stream = new ReadableStream<Uint8Array>({
         pull(controller: ReadableStreamDefaultController<Uint8Array>) {
             if (pulled < chunks.length) {
@@ -17,9 +18,19 @@ function bodyOf(...chunks: Uint8Array[]) {
         },
         cancel() {
             cancelled = true;
+            if (cancelError) {
+                throw cancelError;
+            }
         }
-    });
-    return { stream, pulled: () => pulled, cancelled: () => cancelled };
+    }, { highWaterMark: 0 });
+    return {
+        stream,
+        pulled: () => pulled,
+        cancelled: () => cancelled,
+        failCancellation(error: Error) {
+            cancelError = error;
+        }
+    };
 }
 
 describe('HttpTemplateRetriever', () => {
@@ -133,27 +144,51 @@ describe('HttpTemplateRetriever', () => {
     });
 
     it('rejects templates exceeding the 10MB size limit via Content-Length header', async () => {
+        const body = bodyOf(Buffer.from('too-large'));
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
             status: 200,
             headers: new Headers({ 'content-length': String(MAX_TEMPLATE_FILE_SIZE + 1) }),
-            body: bodyOf(Buffer.from('too-large')).stream
+            body: body.stream
         });
 
         await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
             .rejects.toThrow('Template file exceeds the 10MB size limit.');
+        expect(body.cancelled()).toBe(true);
+        expect(body.pulled()).toBe(0);
     });
 
-    it('rejects templates exceeding the 10MB size limit via streamed body length', async () => {
+    it('preserves the size-limit error when cancelling an oversized Content-Length body fails', async () => {
+        const body = bodyOf(Buffer.from('too-large'));
+        body.failCancellation(new Error('cancel failed'));
+        (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-length': String(MAX_TEMPLATE_FILE_SIZE + 1) }),
+            body: body.stream
+        });
+
+        await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
+            .rejects.toBeInstanceOf(InvalidPayloadError);
+    });
+
+    it('cancels the response stream as soon as the 10MB size limit is exceeded', async () => {
+        const body = bodyOf(
+            new Uint8Array(MAX_TEMPLATE_FILE_SIZE),
+            new Uint8Array(1),
+            new Uint8Array(1),
+        );
         (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
             ok: true,
             status: 200,
             headers: new Headers(),
-            body: bodyOf(new Uint8Array(MAX_TEMPLATE_FILE_SIZE + 1)).stream
+            body: body.stream
         });
 
         await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
             .rejects.toThrow('Template file exceeds the 10MB size limit.');
+        expect(body.pulled()).toBe(2);
+        expect(body.cancelled()).toBe(true);
     });
 
     it('stops reading a chunked body without Content-Length once it passes the limit', async () => {
@@ -173,6 +208,23 @@ describe('HttpTemplateRetriever', () => {
         // 11 x 1MB is the first point past 10MB; the rest of the stream is never read.
         expect(body.pulled()).toBeLessThanOrEqual(12);
         expect(body.cancelled()).toBe(true);
+    });
+
+    it('preserves the size-limit error when cancelling an oversized streamed body fails', async () => {
+        const body = bodyOf(
+            new Uint8Array(MAX_TEMPLATE_FILE_SIZE),
+            new Uint8Array(1),
+        );
+        body.failCancellation(new Error('cancel failed'));
+        (globalThis as any).fetch = jest.fn<any>().mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            body: body.stream
+        });
+
+        await expect(retriever.fetch('https://templates.accordproject.org/huge.cta'))
+            .rejects.toBeInstanceOf(InvalidPayloadError);
     });
 
     it('accepts a body that is exactly at the size limit', async () => {

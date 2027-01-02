@@ -4,6 +4,45 @@ import { InvalidPayloadError } from '../../services/errors';
 
 export const MAX_TEMPLATE_FILE_SIZE = 10 * 1024 * 1024; // 10MB limit (matches POST /templates/archive)
 
+async function readTemplateBody(response: Response): Promise<Buffer> {
+    const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
+    if (contentLength && Number(contentLength) > MAX_TEMPLATE_FILE_SIZE) {
+        await response.body?.cancel().catch((): void => undefined);
+        throw templateTooLarge();
+    }
+
+    if (!response.body) {
+        return Buffer.alloc(0);
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let byteCount = 0;
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+                break;
+            }
+            if (!value) {
+                continue;
+            }
+
+            byteCount += value.byteLength;
+            if (byteCount > MAX_TEMPLATE_FILE_SIZE) {
+                await reader.cancel().catch((): void => undefined);
+                throw templateTooLarge();
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    return Buffer.concat(chunks, byteCount);
+}
+
 export class HttpTemplateRetriever implements ITemplateRetriever {
     public getURISchemes(): string[] {
         return ['https'];
@@ -41,33 +80,7 @@ export class HttpTemplateRetriever implements ITemplateRetriever {
                 throw new Error(`Failed to fetch template from ${finalUrl}: ${response.statusText} (${response.status})`);
             }
 
-            const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
-            if (contentLength && parseInt(contentLength, 10) > MAX_TEMPLATE_FILE_SIZE) {
-                throw templateTooLarge();
-            }
-
-            if (!response.body) {
-                return Buffer.alloc(0);
-            }
-
-            // Count bytes as they arrive so an oversized body (e.g. chunked, with no
-            // Content-Length) is cut off at the limit instead of being buffered in full.
-            const reader = response.body.getReader();
-            const chunks: Uint8Array[] = [];
-            let received = 0;
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (!value) continue;
-                received += value.byteLength;
-                if (received > MAX_TEMPLATE_FILE_SIZE) {
-                    await reader.cancel();
-                    throw templateTooLarge();
-                }
-                chunks.push(value);
-            }
-
-            return Buffer.concat(chunks);
+            return await readTemplateBody(response);
         } finally {
             clearTimeout(timeoutId);
         }
