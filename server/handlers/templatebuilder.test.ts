@@ -581,4 +581,29 @@ describe('Template Builder - Validation in templateFromDatabase', () => {
             details: { modelClass: 'org.example.UnsupportedModel' },
         });
     });
+
+    it('skips abstract state types when selecting the most specific custom stateType', () => {
+        const template: Parameters<typeof extractTemplateForDatabase>[0] = {
+            getMetadata: () => ({ getPackageJson: () => ({}), getRequest: () => null }),
+            getTemplate: () => 'text',
+            getTemplateModel: () => ({ getFullyQualifiedName: () => 'org.test@1.0.0.Model' }),
+            getModelManager: () => ({
+                getModels: () => [],
+                getNamespaces: () => ['org.accordproject.runtime@0.2.0', 'org.test@1.0.0'],
+                getType: (fqn: string) => ({
+                    isAbstract: () => fqn === 'org.test@1.0.0.AbstractState',
+                    getAllSuperTypeDeclarations: () => [],
+                }),
+            }),
+            getScriptManager: () => ({ getScripts: () => [] }),
+            getStateTypes: () => [
+                'org.accordproject.runtime@0.2.0.State',
+                'org.test@1.0.0.AbstractState',
+                'org.test@1.0.0.ConcreteState',
+            ],
+        };
+
+        const extracted = extractTemplateForDatabase(template, 'ap://abstract-state@1.0.0', 'hash');
+        expect(extracted.logic.stateType).toBe('org.test@1.0.0.ConcreteState');
+    });
 });
