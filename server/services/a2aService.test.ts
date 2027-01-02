@@ -14,9 +14,35 @@ function context(scopes: string[]) {
 }
 
 describe('ApapA2AService', () => {
+    test.each(['templates', 'agreements'])('distinguishes full and final pages of %s', async (collection) => {
+        const rows = [1, 2, 3, 4, 5, 6].map(id => ({ id, uri: `apap://${collection}/${id}` }));
+        const query = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            orderBy: jest.fn().mockReturnThis(),
+            limit: (limit: number) => ({
+                offset: (offset: number) => rows.slice(offset, offset + limit),
+            }),
+        };
+        const ctx = createPolicyContext(query as unknown as Database, principal([`apap:${collection}:read`]));
+        const service = new ApapA2AService();
+        const page = (offset: number) => service.execute(ctx, {
+            skillId: `list-${collection}`, input: { limit: 2, offset },
+        });
+
+        const middle = await page(2);
+        expect(middle).toMatchObject({
+            result: [{ uri: rows[2].uri }, { uri: rows[3].uri }],
+            pagination: { hasMore: true, nextOffset: 4 },
+        });
+        const last = await page(middle.pagination.nextOffset);
+        expect(last).toMatchObject({ result: [{ uri: rows[4].uri }, { uri: rows[5].uri }] });
+        expect(last.pagination).toStrictEqual({ hasMore: false });
+    });
+
     test('maps a read skill to the shared service operation', async () => {
         const row = { id: 1, uri: 'apap://templates/1' };
-        const listTemplates = jest.fn().mockResolvedValue([row]);
+        const listTemplates = jest.fn().mockResolvedValue({ items: [row], hasMore: false });
         const service = new ApapA2AService({ listTemplates } as any);
 
         const result = await service.execute(
@@ -25,6 +51,7 @@ describe('ApapA2AService', () => {
         );
         expect(result).toEqual({
             skillId: 'list-templates',
+            pagination: { hasMore: false },
             result: [expect.objectContaining({
                 $class: 'org.accordproject.protocol@1.0.0.Template',
                 $identifier: row.uri,
@@ -142,7 +169,7 @@ describe('ApapA2AService', () => {
             ['limit', ''], ['limit', 'abc'], ['limit', 0], ['limit', 101], ['limit', 1.5],
             ['offset', true], ['offset', [5]], ['offset', null], ['offset', {}], ['offset', ''], ['offset', ' '], ['offset', 'abc'], ['offset', -1], ['offset', 1.5], ['offset', 2147483648], ['offset', '2147483648'],
         ])('rejects %s %p before the operation', async (field, value) => {
-            const operation = jest.fn().mockResolvedValue([]);
+            const operation = jest.fn().mockResolvedValue({ items: [], hasMore: false });
             const service = new ApapA2AService({ [operationName]: operation } as any);
             await expect(service.execute(context([scope]), { skillId, input: { [field]: value } }))
                 .rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
@@ -154,7 +181,7 @@ describe('ApapA2AService', () => {
             [{ limit: '100', offset: '5' }, { limit: 100, offset: 5 }],
             [{ limit: '1e1', offset: '2.0' }, { limit: 10, offset: 2 }],
         ])('accepts %p as %p', async (input, expected) => {
-            const operation = jest.fn().mockResolvedValue([]);
+            const operation = jest.fn().mockResolvedValue({ items: [], hasMore: false });
             const service = new ApapA2AService({ [operationName]: operation } as any);
             await service.execute(context([scope]), { skillId, input });
             expect(operation).toHaveBeenCalledTimes(1);
@@ -170,7 +197,7 @@ describe('Explicit null skill input', () => {
         ['list-agreements', 'apap:agreements:read', 'listAgreements'],
     ])('%s rejects null before invoking its operation',
         async (skillId, scope, operationName) => {
-            const operation = jest.fn().mockResolvedValue([]);
+            const operation = jest.fn().mockResolvedValue({ items: [], hasMore: false });
             const service = new ApapA2AService({
                 [operationName]: operation,
             });
@@ -191,7 +218,7 @@ describe('Explicit null skill input', () => {
         ['list-agreements', 'apap:agreements:read', 'listAgreements'],
     ])('%s still accepts omitted input',
         async (skillId, scope, operationName) => {
-            const operation = jest.fn().mockResolvedValue([]);
+            const operation = jest.fn().mockResolvedValue({ items: [], hasMore: false });
             const service = new ApapA2AService({
                 [operationName]: operation,
             });
@@ -202,6 +229,7 @@ describe('Explicit null skill input', () => {
             )).resolves.toEqual({
                 skillId,
                 result: [],
+                pagination: { hasMore: false },
             });
 
             expect(operation).toHaveBeenCalledTimes(1);

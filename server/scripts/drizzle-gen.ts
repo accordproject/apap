@@ -86,6 +86,7 @@ import {
     uuid,
     serial,
     integer,
+    bigint,
     doublePrecision,
     pgTable,
     pgEnum,
@@ -199,7 +200,16 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
             parameters.fileWriter.writeLine(1, `${scalar.getName()}: text().unique().notNull(),`);
         }
         else {
-            const line = `${scalar.getName()}: ${this.toDrizzleType(scalar.getType(), false)}${scalar.isArray() ? '.array()' : ''}${scalar.isOptional() ? '' : '.notNull()'},`;
+            const declaredType = scalar.getType();
+            const underlyingType = (scalar as any).getScalarField?.()?.getType?.() ?? declaredType;
+            // Keep JSON and DateTime scalars as json(): JSON carries arbitrary
+            // structured payloads, and mapping DateTime scalars to timestamp()
+            // would cause drizzle-zod insert schemas to reject ISO-8601 strings
+            // (expecting Date instances instead).
+            const scalarType = declaredType === 'JSON' || underlyingType === 'DateTime'
+                ? 'JSON'
+                : underlyingType;
+            const line = `${scalar.getName()}: ${this.toDrizzleType(scalarType, false)}${scalar.isArray() ? '.array()' : ''}${scalar.isOptional() ? '' : '.notNull()'},`;
             parameters.fileWriter.writeLine(1, line);
         }
         return null;
@@ -276,7 +286,7 @@ import { createSelectSchema, createInsertSchema, createUpdateSchema } from 'driz
             case 'Double':
                 return 'doublePrecision()';
             case 'Long':
-                return 'bigint()';
+                return "bigint({ mode: 'number' })";
             case 'Integer':
                 return 'integer()';
             case 'JSON':

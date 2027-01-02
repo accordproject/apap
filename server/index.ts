@@ -17,6 +17,7 @@ import templatesRouter from './handlers/templates';
 import agreementsRouter from './handlers/agreements';
 import sharedModelsRouter from './handlers/sharedmodels';
 import capabilitiesRouter from './handlers/capabilities';
+import healthRouter from './handlers/health';
 import mcpRouter, { startSessionCleanup } from './handlers/mcp';
 import authRouter from './handlers/auth';
 import lcpRouter from './handlers/lcp';
@@ -64,7 +65,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.use('/', healthRouter);
 
 app.use('/templates', templatesRouter);
 app.use('/agreements', agreementsRouter);
