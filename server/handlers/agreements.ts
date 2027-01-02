@@ -311,31 +311,59 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
     res.json(legalContext);
 }));
 
+/**
+ * Validates and sanitizes the single-segment `:id` identifier from a `GET`/`HEAD`
+ * `/:id` path so LCP `Link` headers cover both numeric IDs and URI identifiers
+ * without allowing malformed escapes or raw `<`/`>` delimiters into the header.
+ */
+function extractAgreementLinkIdentifier(reqPath: string): string | undefined {
+    const match = /^\/([^/]+)$/.exec(reqPath);
+    if (!match) {
+        return undefined;
+    }
+
+    let decoded: string;
+    try {
+        decoded = decodeURIComponent(match[1]);
+    } catch {
+        return undefined;
+    }
+
+    if (!pathIdentifierCondition(Agreement, decoded)) {
+        return undefined;
+    }
+
+    // Preserve safe URI characters such as raw colons in `apap:1` while ensuring
+    // RFC 8288 link-target delimiters (`<`, `>`) stay percent-encoded.
+    return match[1].replace(/[<>]/g, (char) => encodeURIComponent(char));
+}
+
 // Advertises per-agreement LCP discovery via Link headers on the CRUD GET /:id
 // route, which is defined generically inside crud.ts's buildCrudRouter and so
 // can't have a header added there without threading LCP concerns into a
 // resource-agnostic router. Registered before `router.use('/', crudRouter)` so
-// it runs first; it only decorates GET and HEAD requests for a single path segment
-// (never /:id/terms, /:id/legal-context, /:id/convert/:format, etc.) and only
-// when the crud handler ends up resolving the id (status 200) — the res.json
+// it runs first; it only decorates GET and HEAD requests for a single agreement
+// identifier — numeric id or percent-encoded URI — (never /, /:id/terms,
+// /:id/legal-context, /:id/convert/:format, etc.) and only when the crud
+// handler ends up resolving the agreement (status 200) — the res.json
 // override lets it see the status crud.ts already set before deciding whether
 // to add the header, so a 404 for an unknown agreement doesn't get a Link
 // header pointing at documents that don't exist either.
-// The segment is either the integer id or the percent-encoded agreement uri
-// (#410). The sub-routes accept both (#446), so the links reuse the segment
-// exactly as the client sent it. The targets are relative to the request URL
-// (RFC 8288 section 3.1), so they stay correct when a reverse proxy publishes the
-// server under a subpath. The leading `./` keeps a `:` in an agreement uri from
-// being read as a URL scheme.
+// The segment is either the integer id or the agreement uri (#410). The
+// sub-routes accept both (#446), so the validated identifier is preserved as
+// a relative target (RFC 8288 section 3.1) for reverse-proxy subpaths (#679).
+// The leading `./` keeps a `:` in an agreement uri from being read as a URL scheme.
 router.use((req, res, next) => {
-    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+$/.test(req.path)) {
-        const id = req.path.slice(1);
+    const identifier = (req.method === 'GET' || req.method === 'HEAD')
+        ? extractAgreementLinkIdentifier(req.path)
+        : undefined;
+    if (identifier) {
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `<./${id}/legal-context>; rel="legal-context"`,
-                    `<./${id}/terms>; rel="terms-of-service"`,
+                    `<./${identifier}/legal-context>; rel="legal-context"`,
+                    `<./${identifier}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);
