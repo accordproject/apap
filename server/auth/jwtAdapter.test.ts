@@ -128,6 +128,29 @@ describe('JwtAdapter', () => {
             .rejects.toMatchObject({ code: 'SUBJECT_REQUIRED' });
     });
 
+    test.each(['', ' ', '   ', '\t\n'])('rejects an empty or whitespace-only sub (%p)', async (sub) => {
+        const blankSub = await new SignJWT({ sub })
+            .setProtectedHeader({ alg: 'HS256' })
+            .setIssuer(config.issuer)
+            .setAudience(config.audience)
+            .setExpirationTime('5m')
+            .sign(new TextEncoder().encode(config.secret));
+        await expect(adapter.authenticate({ authorization: `Bearer ${blankSub}` }))
+            .rejects.toMatchObject({ code: 'SUBJECT_REQUIRED' });
+    });
+
+    test('preserves a valid non-blank sub verbatim without trimming', async () => {
+        const paddedSub = await new SignJWT({ sub: ' agent ' })
+            .setProtectedHeader({ alg: 'HS256' })
+            .setIssuer(config.issuer)
+            .setAudience(config.audience)
+            .setExpirationTime('5m')
+            .sign(new TextEncoder().encode(config.secret));
+        const principal = await adapter.authenticate({ authorization: `Bearer ${paddedSub}` });
+        expect(principal.sub).toBe(' agent ');
+        expect(principal.userName).toBe(' agent ');
+    });
+
     test.each(['', '   '])('falls back to scopes when scope is %p', async (scope) => {
         const principal = await adapter.authenticate({
             authorization: `Bearer ${await token({ scope, scopes: ['apap:agreements:trigger'] })}`,
