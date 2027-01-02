@@ -106,7 +106,7 @@ export class JwtAdapter implements AuthAdapter {
             }
             // The JWT payload is decoded JSON, so `sub` can hold any type at runtime.
             const sub: unknown = payload.sub;
-            if (typeof sub !== 'string' || sub.length === 0) {
+            if (typeof sub !== 'string' || sub.trim().length === 0) {
                 throw new A2AAuthError('SUBJECT_REQUIRED', 'JWT subject is required.');
             }
 
