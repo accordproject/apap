@@ -17,6 +17,7 @@ import {
     getTemplateByUri,
     createTemplate,
     createTemplateFromArchive,
+    loadValidatedTemplateArchive,
     updateTemplate,
     deleteTemplate,
     assertTemplateContentImmutable,
@@ -92,6 +93,15 @@ function buildSpoofedZipBomb(): Buffer {
     const reParsed = new AdmZip(zip.toBuffer());
     reParsed.getEntries()[0].header.size = 10;
     return reParsed.toBuffer();
+}
+
+function findEocdOffset(archive: Buffer): number {
+    for (let i = archive.length - 22; i >= 0; i--) {
+        if (archive.readUInt32LE(i) === 0x06054b50) {
+            return i;
+        }
+    }
+    throw new Error('EOCD not found in test archive');
 }
 
 // Minimal Template fixtures. The service only touches `uri` and `id`, but
@@ -618,6 +628,96 @@ describe('templateService', () => {
 
             expect(db.select).not.toHaveBeenCalled();
         });
+
+        it('throws InvalidPayloadError when EOCD entry counts hide a trailing Central Directory entry', async () => {
+            const zip = new AdmZip(buildArchive());
+            zip.addFile('z-uncounted-sentinel.txt', Buffer.from('benign sentinel bytes\n', 'utf8'));
+            const archive = Buffer.from(zip.toBuffer());
+            const eocdOffset = findEocdOffset(archive);
+            const totalEntries = archive.readUInt16LE(eocdOffset + 10);
+
+            archive.writeUInt16LE(totalEntries - 1, eocdOffset + 8);
+            archive.writeUInt16LE(totalEntries - 1, eocdOffset + 10);
+
+            await expect(
+                createTemplateFromArchive(context(db), archive),
+            ).rejects.toThrow(InvalidPayloadError);
+            await expect(
+                loadValidatedTemplateArchive(archive),
+            ).rejects.toThrow(InvalidPayloadError);
+
+            expect(db.select).not.toHaveBeenCalled();
+        });
+
+        it('throws InvalidPayloadError when EOCD diskEntries and totalEntries disagree', async () => {
+            const archive = Buffer.from(buildArchive());
+            const eocdOffset = findEocdOffset(archive);
+            const diskEntries = archive.readUInt16LE(eocdOffset + 8);
+
+            archive.writeUInt16LE(diskEntries - 1, eocdOffset + 8);
+
+            await expect(
+                loadValidatedTemplateArchive(archive),
+            ).rejects.toThrow(InvalidPayloadError);
+        });
+
+        it('throws InvalidPayloadError when Central Directory size stops before EOCD to hide trailing entries', async () => {
+            const zip = new AdmZip(buildArchive());
+            zip.addFile('z-uncounted-sentinel.txt', Buffer.from('benign sentinel bytes\n', 'utf8'));
+            const archive = Buffer.from(zip.toBuffer());
+            const eocdOffset = findEocdOffset(archive);
+            const totalEntries = archive.readUInt16LE(eocdOffset + 10);
+            const cdSize = archive.readUInt32LE(eocdOffset + 12);
+
+            archive.writeUInt16LE(totalEntries - 1, eocdOffset + 8);
+            archive.writeUInt16LE(totalEntries - 1, eocdOffset + 10);
+            archive.writeUInt32LE(cdSize - 46, eocdOffset + 12);
+
+            await expect(
+                loadValidatedTemplateArchive(archive),
+            ).rejects.toThrow(InvalidPayloadError);
+        });
+
+        it('throws InvalidPayloadError when unexpected trailing bytes follow the EOCD record', async () => {
+            const archive = Buffer.concat([buildArchive(), Buffer.from([0x00])]);
+
+            await expect(
+                loadValidatedTemplateArchive(archive),
+            ).rejects.toThrow(InvalidPayloadError);
+        });
+
+        it('throws InvalidPayloadError on inconsistent ZIP64 EOCD sentinel or locator metadata', async () => {
+            const sentinelArchive = Buffer.from(buildArchive());
+            const sentinelEocd = findEocdOffset(sentinelArchive);
+            sentinelArchive.writeUInt16LE(0xffff, sentinelEocd + 10);
+
+            await expect(
+                loadValidatedTemplateArchive(sentinelArchive),
+            ).rejects.toThrow(InvalidPayloadError);
+
+            // Insert a synthetic ZIP64 EOCD locator right before a standard EOCD (shifting nothing in CD).
+            const base = Buffer.from(buildArchive());
+            const baseEocd = findEocdOffset(base);
+            const fakeLocator = Buffer.alloc(20);
+            fakeLocator.writeUInt32LE(0x07064b50, 0);
+            const withLocator = Buffer.concat([
+                base.subarray(0, baseEocd),
+                fakeLocator,
+                base.subarray(baseEocd),
+            ]);
+
+            await expect(
+                loadValidatedTemplateArchive(withLocator),
+            ).rejects.toThrow(InvalidPayloadError);
+        });
+
+        it('accepts a valid archive with a ZIP file comment', async () => {
+            const zip = new AdmZip(buildArchive());
+            zip.addZipComment('valid archive comment');
+
+            const loaded = await loadValidatedTemplateArchive(zip.toBuffer());
+            expect(loaded.getHash()).toBeTruthy();
+        }, 45_000);
 
         it.each([
             ['bare PostgreSQL error', { code: '23505' }],
