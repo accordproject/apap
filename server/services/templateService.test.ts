@@ -556,6 +556,20 @@ describe('templateService', () => {
             ).rejects.toThrow(InvalidPayloadError);
         });
 
+        it('throws InvalidPayloadError when the text names a field the model does not have', async () => {
+            const archive = new AdmZip(buildArchive());
+            archive.updateFile('text/grammar.tem.md', Buffer.from('Penalty: {{penaltyPercentge}}%', 'utf8'));
+
+            await expect(
+                createTemplateFromArchive(context(db), archive.toBuffer()),
+            ).rejects.toMatchObject({
+                code: 'INVALID_PAYLOAD',
+                statusCode: 400,
+                details: { reason: expect.stringContaining('penaltyPercentge') },
+            });
+            expect(db.insert).not.toHaveBeenCalled();
+        });
+
         it('throws TemplateCiceroVersionMismatchError when the declared range is not satisfied', async () => {
             const archive = buildArchive({ cicero: '^99.0.0' });
 
