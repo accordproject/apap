@@ -25413,6 +25413,77 @@ This operation does not require authentication
 <td>Successful response - returns a single <code>template</code>.</td>
 <td><a href="#schemaorg.accordproject.protocol@1.0.0.template">org.accordproject.protocol@1.0.0.Template</a></td>
 </tr>
+<tr>
+<td>404</td>
+<td><a href="https://tools.ietf.org/html/rfc7231#section-6.5.4">Not Found</a></td>
+<td>Template not found</td>
+<td>Inline</td>
+</tr>
+</tbody>
+</table>
+<h3 id="gettemplate-responseschema">Response Schema</h3>
+<p>Status Code <strong>404</strong></p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Required</th>
+<th>Restrictions</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>» error</td>
+<td>object</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»» code</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»» message</td>
+<td>string</td>
+<td>true</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»» details</td>
+<td>object</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>»»» identifier</td>
+<td>string</td>
+<td>false</td>
+<td>none</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<h4 id="enumerated-values-1">Enumerated Values</h4>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>code</td>
+<td>TEMPLATE_NOT_FOUND</td>
+</tr>
 </tbody>
 </table>
 <aside class="success">

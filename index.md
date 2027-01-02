@@ -8017,6 +8017,25 @@ Gets the details of a single instance of a `template`.
 |Status|Meaning|Description|Schema|
 |---|---|---|---|
 |200|[OK](https://tools.ietf.org/html/rfc7231#section-6.3.1)|Successful response - returns a single `template`.|[org.accordproject.protocol@1.0.0.Template](#schemaorg.accordproject.protocol@1.0.0.template)|
+|404|[Not Found](https://tools.ietf.org/html/rfc7231#section-6.5.4)|Template not found|Inline|
+
+<h3 id="gettemplate-responseschema">Response Schema</h3>
+
+Status Code **404**
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|» error|object|true|none|none|
+|»» code|string|true|none|none|
+|»» message|string|true|none|none|
+|»» details|object|false|none|none|
+|»»» identifier|string|false|none|none|
+
+#### Enumerated Values
+
+|Property|Value|
+|---|---|
+|code|TEMPLATE_NOT_FOUND|
 
 <aside class="success">
 This operation does not require authentication
