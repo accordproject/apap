@@ -4,7 +4,7 @@ import type { Database } from '../db/client';
 import { Agreement } from '../db/schema';
 import { AgreementNotFoundError, InvalidConfigurationError } from './errors';
 import { convertAgreement, createAgreementDrafter } from './agreementService';
-import { createPublicPolicyContext } from './policy';
+import { authorize, createPublicPolicyContext, type PolicyContext } from './policy';
 
 // Statuses under which `Agreement.data` — what /agreements/:id/terms
 // renders from — is guaranteed not to change, per
@@ -171,13 +171,27 @@ export function resolvePublicBaseUrl(): string {
  * bytes — see `reproducibleTermsDigest`, which is what decides whether the
  * digest is safe to promote into the `legal-context` document's `atrHash`.
  */
+function isPolicyContext(value: unknown): value is PolicyContext {
+    return (
+        typeof value === 'object' &&
+        value !== null &&
+        'db' in value &&
+        'principal' in value
+    );
+}
+
+function toPublicPolicyContext(contextOrDb: PolicyContext | Database): PolicyContext {
+    return isPolicyContext(contextOrDb) ? contextOrDb : createPublicPolicyContext(contextOrDb);
+}
+
 export async function getAgreementTerms(
-    db: Database,
+    contextOrDb: PolicyContext | Database,
     agreementId: number,
     format: string = DEFAULT_TERMS_FORMAT,
     currentTime?: string,
 ): Promise<AgreementTerms> {
-    const body = await convertAgreement(createPublicPolicyContext(db), agreementId, format, currentTime);
+    const context = toPublicPolicyContext(contextOrDb);
+    const body = await convertAgreement(context, agreementId, format, currentTime);
     return {
         body,
         atrHash: sha256AtrHash(body),
@@ -209,10 +223,10 @@ export async function getAgreementTerms(
  * supply a persisted render timestamp instead.
  */
 async function reproducibleTermsDigest(
-    db: Database,
+    context: PolicyContext,
     agreement: typeof Agreement.$inferSelect,
 ): Promise<string | undefined> {
-    const draft = await createAgreementDrafter(createPublicPolicyContext(db), agreement);
+    const draft = await createAgreementDrafter(context, agreement);
     const [firstBody, secondBody] = await Promise.all(
         TERMS_REPRODUCIBILITY_PROBE_TIMES.map((currentTime) =>
             draft(DEFAULT_TERMS_FORMAT, currentTime),
@@ -323,11 +337,13 @@ export function advisoryLegalContextFromMetadata(metadata: unknown): AdvisoryFie
  * change out from under a byte-pinned terms document.
  */
 export async function buildAgreementLegalContext(
-    db: Database,
+    contextOrDb: PolicyContext | Database,
     agreementId: number,
     baseUrl: string,
 ): Promise<LegalContextDocument> {
-    const rows = await db.select().from(Agreement).where(eq(Agreement.id, agreementId)).limit(1);
+    const context = toPublicPolicyContext(contextOrDb);
+    await authorize(context, 'agreements:read', { type: 'agreement', id: agreementId });
+    const rows = await context.db.select().from(Agreement).where(eq(Agreement.id, agreementId)).limit(1);
     if (rows.length === 0) {
         throw new AgreementNotFoundError(String(agreementId));
     }
@@ -335,7 +351,7 @@ export async function buildAgreementLegalContext(
     const advisory = advisoryLegalContextFromMetadata(agreement.metadata);
 
     const atrHash = agreement.agreementStatus !== DRAFT_STATUS
-        ? await reproducibleTermsDigest(db, agreement)
+        ? await reproducibleTermsDigest(context, agreement)
         : undefined;
 
     // Normalize with a single trailing slash and use relative paths so
@@ -380,8 +396,9 @@ export async function buildAgreementLegalContext(
  * When neither is set, callers should respond 404 — see handlers/lcp.ts.
  */
 export async function buildServerLegalContext(
-    db: Database,
+    contextOrDb: PolicyContext | Database,
 ): Promise<LegalContextDocument | undefined> {
+    const context = toPublicPolicyContext(contextOrDb);
     const termsUrl = process.env.LCP_TERMS_URL;
     if (termsUrl) {
         const termsHash = process.env.LCP_TERMS_HASH;
@@ -418,7 +435,7 @@ export async function buildServerLegalContext(
                 'LCP_ROOT_AGREEMENT_ID must be a non-negative integer agreement id no greater than 2147483647',
             );
         }
-        return buildAgreementLegalContext(db, agreementId, resolvePublicBaseUrl());
+        return buildAgreementLegalContext(context, agreementId, resolvePublicBaseUrl());
     }
 
     return undefined;

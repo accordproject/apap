@@ -3,11 +3,16 @@ import express from 'express';
 import { jest } from '@jest/globals';
 import lcpRouter from './lcp';
 import { globalErrorHandler } from '../middleware/errorHandler';
+import { AuthenticatedPrincipal, DevelopmentPrincipal } from '../auth/types';
+import { createPolicyContext, registerAuthorizationPolicy } from '../services/policy';
 
-function buildApp() {
+function buildApp(opts: { db?: any; policyContext?: any } = {}) {
     const app = express();
     app.use((req, res, next) => {
-        res.locals.db = {};
+        res.locals.db = opts.db ?? {};
+        if (opts.policyContext !== undefined) {
+            res.locals.policyContext = opts.policyContext;
+        }
         next();
     });
     app.use('/', lcpRouter);
@@ -66,5 +71,42 @@ describe('GET /.well-known/legal-context.json', () => {
         const res = await request(buildApp()).get('/.well-known/legal-context.json');
 
         expect(res.status).toBe(500);
+    });
+
+    it('uses an explicit public PolicyContext even when res.locals.policyContext lacks scopes', async () => {
+        process.env.APAP_PUBLIC_BASE_URL = 'https://apap.example';
+        process.env.LCP_ROOT_AGREEMENT_ID = '1';
+        const db: any = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue([{
+                id: 1,
+                agreementStatus: 'DRAFT',
+                metadata: null,
+            }]),
+        };
+        const unprivilegedContext = createPolicyContext(
+            db,
+            new AuthenticatedPrincipal('agent-1', 'org-1', ['agent'], [], {}),
+        );
+        const seenPrincipals: unknown[] = [];
+        const restore = registerAuthorizationPolicy({
+            authorize(context) {
+                seenPrincipals.push(context.principal);
+            },
+        });
+
+        try {
+            const res = await request(buildApp({ db, policyContext: unprivilegedContext }))
+                .get('/.well-known/legal-context.json');
+
+            expect(res.status).toBe(200);
+            expect(res.body.terms).toBe('https://apap.example/agreements/1/terms');
+            expect(seenPrincipals).toHaveLength(1);
+            expect(seenPrincipals[0]).toBeInstanceOf(DevelopmentPrincipal);
+        } finally {
+            restore();
+        }
     });
 });

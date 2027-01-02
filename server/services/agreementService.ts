@@ -1,6 +1,7 @@
 import { eq, asc, gt, SQL, SQLWrapper, count } from 'drizzle-orm';
 import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
+import { isUniqueViolation } from '../db/errors';
 import {
     AgreementNotFoundError,
     AgreementNotTriggerableError,
@@ -10,8 +11,10 @@ import {
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    DuplicateResourceError,
     InvalidIdentifierError,
     InvalidPayloadError,
+    ServiceError,
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
@@ -49,6 +52,7 @@ export {
 // utility directory is a follow-up refactor.
 
 type AgreementRow = typeof Agreement.$inferSelect;
+type AgreementInsert = typeof Agreement.$inferInsert;
 
 // Once signing has finished (COMPLETED) or the agreement has been
 // superseded (SUPERSEDED), the agreement's record is frozen: deal terms
@@ -711,6 +715,29 @@ export async function triggerAgreement(
 
         return triggerResult;
     });
+}
+
+/**
+ * Creates a new Agreement row after checking `agreements:create` authorization
+ * and translating unique-constraint collisions to `DuplicateResourceError`.
+ */
+export async function createAgreement(
+    context: PolicyContext,
+    data: AgreementInsert,
+): Promise<AgreementRow> {
+    await authorize(context, 'agreements:create', {
+        type: 'agreement',
+        ...(data.uri ? { id: data.uri } : {}),
+    });
+    try {
+        const inserted = await context.db.insert(Agreement).values(data).returning();
+        return inserted[0];
+    } catch (err: unknown) {
+        if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
+            throw new DuplicateResourceError('Agreement', err);
+        }
+        throw err;
+    }
 }
 
 /**

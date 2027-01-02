@@ -9,10 +9,8 @@ import { HttpTemplateRetriever } from './retrievers/HttpTemplateRetriever';
 import {
     AgreementNotFoundError,
     AgreementTriggerError,
-    DuplicateResourceError,
     InvalidIdentifierError,
     InvalidPayloadError,
-    ServiceError,
     ValidationError,
 } from '../services/errors';
 import {
@@ -21,6 +19,7 @@ import {
     assertSupportedConversionFormat,
     type ConversionFormat,
     convertAgreement,
+    createAgreement,
     listAgreementsPaged,
     triggerAgreement,
     templateUriFromReference,
@@ -30,7 +29,7 @@ import { matchAnyUri, templateUriCandidates, uriStartsWithScheme } from '../serv
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
 import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
-import { createLegacyPolicyContext } from '../services/policy';
+import { authorize, createLegacyPolicyContext, createPublicPolicyContext } from '../services/policy';
 import { agreementToConcerto } from './concertoSerialization';
 
 const router = express.Router();
@@ -45,6 +44,8 @@ const router = express.Router();
  */
 router.post('/', asyncHandler(async (req, res) => {
         const db = res.locals.db;
+        const context = res.locals.policyContext ?? createLegacyPolicyContext(db);
+        await authorize(context, 'agreements:create', { type: 'agreement-collection' });
         
         // ponytail: cast schema to any due to zod v3 -> v4 upgrade depth-instantiation
         // issue with drizzle-zod. Runtime unaffected.
@@ -141,16 +142,8 @@ router.post('/', asyncHandler(async (req, res) => {
             organization: res.locals.orgId !== undefined ? res.locals.orgId : req.body.organization
         };
 
-        let inserted;
-        try {
-            inserted = await db.insert(Agreement).values(insertData).returning();
-        } catch (err: unknown) {
-            if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
-                throw new DuplicateResourceError('Agreement', err);
-            }
-            throw err;
-        }
-        res.json(agreementToConcerto(inserted[0]));
+        const inserted = await createAgreement(context, insertData);
+        res.json(agreementToConcerto(inserted));
 }));
 
 const crudRouter = buildCrudRouter({
@@ -292,7 +285,7 @@ crudRouter.post('/:id/trigger', asyncHandler(async function (req, res) {
  */
 crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
     const id = await resolveAgreementId(res.locals.db, req.params.id);
-    const terms = await getAgreementTerms(res.locals.db, id);
+    const terms = await getAgreementTerms(createPublicPolicyContext(res.locals.db), id);
     res.setHeader('Content-Type', terms.contentType);
     res.setHeader('ETag', `"${terms.atrHash}"`);
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -317,7 +310,7 @@ crudRouter.get('/:id/terms', asyncHandler(async function (req, res) {
 crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
     const id = await resolveAgreementId(res.locals.db, req.params.id);
     const baseUrl = resolvePublicBaseUrl();
-    const legalContext = await buildAgreementLegalContext(res.locals.db, id, baseUrl);
+    const legalContext = await buildAgreementLegalContext(createPublicPolicyContext(res.locals.db), id, baseUrl);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.json(legalContext);
 }));

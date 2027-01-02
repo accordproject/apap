@@ -12,6 +12,8 @@ import { buildCrudRouter, parseQueryParams, pathIdentifierCondition } from './cr
 import { Template as RealTemplate, TemplateInsertSchema } from '../db/schema';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import { DuplicateResourceError, ServiceError } from '../services/errors';
+import { AuthenticatedPrincipal } from '../auth/types';
+import { createPolicyContext } from '../services/policy';
 import { DrizzleQueryError } from 'drizzle-orm';
 
 jest.mock('../db/schema', () => {
@@ -1897,5 +1899,73 @@ describe('two-stage validation preserves $class and unknown keys for custom vali
         expect(putRes.status).toBe(200);
         expect(customMock.mock.calls[1][0]).not.toHaveProperty('organization');
         expect(updateSet).toHaveBeenCalledWith(validated);
+    });
+});
+
+describe('PolicyContext authorization on CRUD single-resource routes', () => {
+    function buildAuthApp(typeName: 'Template' | 'Agreement' | 'SharedModel', scopes: string[]) {
+        const db: any = {
+            select: jest.fn().mockReturnThis(),
+            from: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue([{ id: 1, uri: 'apap://item/1' }]),
+            insert: jest.fn().mockReturnThis(),
+            values: jest.fn().mockReturnThis(),
+            update: jest.fn().mockReturnThis(),
+            set: jest.fn().mockReturnThis(),
+            delete: jest.fn().mockReturnThis(),
+            returning: jest.fn<any>().mockResolvedValue([{ id: 1, uri: 'apap://item/1' }]),
+        };
+        const customValidator = jest.fn<any>().mockResolvedValue({ success: true, data: { uri: 'apap://item/1' } });
+        const app = express();
+        app.use(express.json());
+        app.use((_req, res, next) => {
+            res.locals.db = db;
+            res.locals.policyContext = createPolicyContext(
+                db,
+                new AuthenticatedPrincipal('agent-1', 'org-1', ['agent'], scopes, {}),
+            );
+            next();
+        });
+        app.use('/items', buildCrudRouter({
+            table: RealTemplate,
+            typeName,
+            validateBody: { custom: customValidator },
+        }));
+        app.use(globalErrorHandler);
+        return { app, db, customValidator };
+    }
+
+    it.each([
+        ['Template', 'apap:templates:read', 'apap:templates:write'],
+        ['Agreement', 'apap:agreements:read', 'apap:agreements:write'],
+        ['SharedModel', 'apap:sharedmodels:read', 'apap:sharedmodels:write'],
+    ] as const)('rejects unprivileged GET/POST/PUT/DELETE for %s before DB or custom validation', async (typeName, readScope, writeScope) => {
+        const { app: noScopesApp, db: noScopesDb, customValidator } = buildAuthApp(typeName, []);
+
+        for (const reqTest of [
+            request(noScopesApp).get('/items/1'),
+            request(noScopesApp).post('/items').send({ uri: 'apap://item/1' }),
+            request(noScopesApp).put('/items/1').send({ uri: 'apap://item/1' }),
+            request(noScopesApp).delete('/items/1'),
+        ]) {
+            const res = await reqTest;
+            expect(res.status).toBe(403);
+            expect(res.body.error.code).toBe('INSUFFICIENT_SCOPE');
+        }
+        expect(noScopesDb.select).not.toHaveBeenCalled();
+        expect(noScopesDb.insert).not.toHaveBeenCalled();
+        expect(noScopesDb.update).not.toHaveBeenCalled();
+        expect(noScopesDb.delete).not.toHaveBeenCalled();
+        expect(customValidator).not.toHaveBeenCalled();
+
+        const { app: readApp } = buildAuthApp(typeName, [readScope]);
+        expect((await request(readApp).get('/items/1')).status).toBe(200);
+        expect((await request(readApp).post('/items').send({ uri: 'apap://item/1' })).status).toBe(403);
+
+        const { app: writeApp } = buildAuthApp(typeName, [writeScope]);
+        expect((await request(writeApp).post('/items').send({ uri: 'apap://item/1' })).status).toBe(200);
+        expect((await request(writeApp).put('/items/1').send({ uri: 'apap://item/1' })).status).toBe(200);
+        expect((await request(writeApp).delete('/items/1')).status).toBe(200);
     });
 });
