@@ -407,7 +407,7 @@ describe('unique-violation compatibility', () => {
             const response = await request(app)[method](method === 'post' ? '/test' : '/test/1').send({ uri: 'urn:test' });
             expect(forwarded).toHaveBeenCalledWith(failure);
             expect(response.status).toBe(failure instanceof ServiceError ? failure.statusCode : 500);
-            expect(response.body).toEqual(failure instanceof ServiceError ? failure.toJSON() : { error: failure.message });
+            expect(response.body).toEqual(failure instanceof ServiceError ? failure.toJSON() : { error: 'Internal server error' });
         }
     });
 });

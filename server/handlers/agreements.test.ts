@@ -432,7 +432,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 .expect(500);
 
             expect(response.body).toEqual({
-                error: 'Database connection failed'
+                error: 'Internal server error'
             });
         });
 
@@ -454,7 +454,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
                 .expect(500);
 
             expect(response.body).toEqual({
-                error: 'Failed to build template from database'
+                error: 'Internal server error'
             });
         });
 

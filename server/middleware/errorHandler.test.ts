@@ -148,7 +148,19 @@ describe('globalErrorHandler', () => {
     ] as const)('does not reinterpret unrelated failures: %s', async (_label, error) => {
         const response = await request(appFor(error)).get('/');
         expect(response.status).toBe(500);
-        expect(response.body).toEqual({ error: error.message });
+        expect(response.body).toEqual({ error: 'Internal server error' });
+    });
+
+    it.each([
+        ['an Error', new DrizzleQueryError(query, [parameter], new Error('invalid byte sequence'))],
+        ['an Error with a 5xx status', Object.assign(new Error(`${query} ${parameter}`), { status: 503 })],
+        ['a string', `${query} ${parameter}`],
+    ])('hides the message of %s from the client but logs it', async (_label, error) => {
+        const response = await request(appFor(error)).get('/');
+        expect(response.status).toBe((error as any).status ?? 500);
+        expect(response.body).toEqual({ error: 'Internal server error' });
+        expect(JSON.stringify(log.mock.calls)).toContain(query);
+        expect(JSON.stringify(log.mock.calls)).toContain(parameter);
     });
 
     it.each([
@@ -166,14 +178,14 @@ describe('globalErrorHandler', () => {
         const error = Object.assign(new Error('middleware error'), { status });
         const response = await request(appFor(error)).get('/');
         expect(response.status).toBe(status);
-        expect(response.body).toEqual({ error: 'middleware error' });
+        expect(response.body).toEqual({ error: status < 500 ? 'middleware error' : 'Internal server error' });
     });
 
     it.each([NaN, 999, 400.5, 0, -1, 200, 302])('falls back to 500 for invalid or non-error status code %p', async (status) => {
         const error = Object.assign(new Error('bad status'), { status });
         const response = await request(appFor(error)).get('/');
         expect(response.status).toBe(500);
-        expect(response.body).toEqual({ error: 'bad status' });
+        expect(response.body).toEqual({ error: 'Internal server error' });
     });
 
     it.each(['23505', '22021'])('forwards the original %s failure when headers have already been sent', (code) => {
