@@ -2448,9 +2448,9 @@ describe('MCP Handler', () => {
         //
         // These tests pin the SDK dispatch shape: an exact-string static URI
         // hits the bare-URI callback (backwards compat with clients that don't
-        // know about the paging surface); a URI with both `?limit=X&offset=Y`
-        // hits the ResourceTemplate callback with the values threaded through
-        // to the service.
+        // know about the paging surface); a URI with one or both pagination
+        // parameters hits the ResourceTemplate callback and forwards the
+        // supplied values to the service.
         //
         // Service-layer clamping ([1, 100]) is verified in the service test
         // files; here we only verify what the mockDb chain was asked for, so
@@ -2572,30 +2572,38 @@ describe('MCP Handler', () => {
                 expect(result.contents).toHaveLength(1);
             });
 
-            // Empty query-string values (`?limit=&offset=`): the SDK's
-            // UriTemplate regex requires `=([^&]+)` per param — non-empty is
-            // mandatory. So this URI matches NEITHER the static exact-URI
-            // resource nor the template, and the SDK raises
-            // ResourceNotFoundError. Pin the behavior so we notice if the SDK
-            // ever loosens it (in which case pageOpts' empty-string branch
-            // would take over and default to full-page).
-            it('apap://templates?limit=&offset= surfaces the SDK ResourceNotFoundError', async () => {
-                await expect(
-                    client.readResource({ uri: 'apap://templates?limit=&offset=' }),
-                ).rejects.toThrow(/apap:\/\/templates\?limit=&offset=/);
+            it.each([
+                ['apap://templates?limit=2', 3, 0],
+                ['apap://templates?offset=2', 101, 2],
+                ['apap://agreements?limit=2', 3, 0],
+                ['apap://agreements?offset=2', 101, 2],
+                ['apap://templates?limit=%32', 3, 0],
+                ['apap://agreements?offset=%32', 101, 2],
+                ['apap://templates?limit=%32&offset=%34', 3, 4],
+            ])('%s forwards pagination values and applies defaults', async (uri, queryLimit, offset) => {
+                mockDb._setReturn([]);
+                const result = await client.readResource({ uri });
+
+                expect(result.contents).toEqual([]);
+                expect(result._meta).toEqual({ hasMore: false });
+                expect(mockDb.limit).toHaveBeenCalledWith(queryLimit);
+                expect(mockDb.offset).toHaveBeenCalledWith(offset);
             });
 
-            // Partial URI (offset param entirely absent, not empty). The SDK's
-            // UriTemplate regex for `{?limit,offset}` compiles both params as
-            // required and non-empty, so this URI matches NEITHER the static
-            // exact-URI resource nor the template — the SDK raises
-            // ResourceNotFoundError. Same failure shape as the empty-string
-            // case above; pinned separately because "param absent" and "param
-            // empty" are different SDK code paths.
-            it('apap://templates?limit=50 (partial URI, offset absent) surfaces ResourceNotFoundError', async () => {
-                await expect(
-                    client.readResource({ uri: 'apap://templates?limit=50' }),
-                ).rejects.toThrow(/apap:\/\/templates\?limit=50/);
+            it.each([
+                'apap://templates?limit=&offset=',
+                'apap://templates?limit=',
+                'apap://agreements?offset=',
+                'apap://agreements?offset=2&other=1',
+                'apap://templates?limit=2#page',
+                'apap://agreements?offset=2#page',
+                'apap://templates?limit=2&offset=4#',
+            ])('%s surfaces the SDK ResourceNotFoundError', async uri => {
+                await expect(client.readResource({ uri })).rejects.toMatchObject({
+                    code: ProtocolErrorCode.InvalidParams,
+                    message: `Resource not found: ${uri}`,
+                });
+                expect(mockDb.select).not.toHaveBeenCalled();
             });
 
             // #244: paged reads carry `_meta.hasMore` using a `limit + 1`
