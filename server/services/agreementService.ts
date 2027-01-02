@@ -3,20 +3,25 @@ import type { DbExecutor } from '../db/client';
 import { Agreement, Template } from '../db/schema';
 import {
     AgreementNotFoundError,
+    AgreementNotTriggerableError,
     AgreementConversionError,
     AgreementRecordImmutableError,
     AgreementTemplateBindingImmutableError,
     AgreementNotDeletableError,
     AgreementStatusTransitionError,
     AgreementTriggerError,
+    InvalidIdentifierError,
     InvalidPayloadError,
     TemplateNotFoundError,
     ValidationError,
 } from './errors';
+// Must stay above template-engine, which crashes on load on Node 25 without it.
+import './localStorageGuard';
 import { TemplateArchiveProcessor } from '@accordproject/template-engine';
 import { templateFromDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import type { ValidationResult } from '../handlers/crud';
+import { isUriIdentifier, parseIntegerId } from './identifiers';
 import { authorize, type PolicyContext } from './policy';
 import {
     templateUriFromReference,
@@ -65,8 +70,8 @@ const MUTABLE_FIELDS_ONCE_FULLY_FROZEN: ReadonlySet<string> = new Set(['agreemen
 // signatory has started signing (SIGNING), the terms they're signing
 // against must not move out from under them, even though the record as a
 // whole (more signatures arriving, parties, etc.) is still legitimately
-// changing. `data` therefore freezes from SIGNING onward, one status ahead
-// of every other field.
+// changing. `data` and the template binding therefore freeze from SIGNING
+// onward, ahead of the remaining record fields.
 const DATA_FROZEN_STATUS: string = 'SIGNING';
 
 // Every freeze above hinges on `agreementStatus` never moving backward --
@@ -120,9 +125,8 @@ function deepEqual(a: unknown, b: unknown): boolean {
  * - Once COMPLETED or SUPERSEDED, rejects a request that would change any
  *   recorded field — only `agreementStatus` and `state` may still be
  *   updated.
- * - While SIGNING, rejects a request that would change `data` alone; every
- *   other field (signatures arriving, parties, etc.) stays mutable, since
- *   that's the whole point of the SIGNING status.
+ * - While SIGNING, rejects changes to `data` or the effective template
+ *   binding; signatures and other signing-stage fields remain mutable.
  * - An agreement with a cached template (`templateHash` set) cannot change its
  *   decoded template identifier through PUT in any lifecycle status, including
  *   DRAFT.
@@ -171,6 +175,17 @@ export function assertAgreementRecordMutable(existing: AgreementRow, updates: Re
         !deepEqual(existing.data, updates.data)
     ) {
         throw new AgreementRecordImmutableError(existing.id, status, 'data');
+    }
+
+    // Uncached agreements resolve their template by URI at rendering time.
+    // A different binding would change terms even when `data` is unchanged.
+    if (
+        status === DATA_FROZEN_STATUS &&
+        existing.templateHash == null &&
+        updates.template !== undefined &&
+        templateUriFromReference(existing.template) !== templateUriFromReference(updates.template as string | null)
+    ) {
+        throw new AgreementRecordImmutableError(existing.id, status, 'template');
     }
 
     // Runtime resolves cached agreements by hash. PUT cannot rebind that hash.
@@ -299,6 +314,35 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
 }
 
 /**
+ * Resolves an agreement identifier (integer ID or resource URI) to its numeric row ID
+ * without reading the full row or requiring `agreements:read` authorization.
+ */
+export async function resolveAgreementId(
+    context: PolicyContext,
+    rawId: string,
+    action: 'agreements:convert' | 'agreements:trigger',
+): Promise<number> {
+    const id = parseIntegerId(rawId);
+    if (id !== undefined) {
+        return id;
+    }
+    if (!isUriIdentifier(rawId)) {
+        throw new InvalidIdentifierError('Agreement', rawId);
+    }
+    // Authorize before revealing whether the URI exists. The operation also checks the resolved ID.
+    await authorize(context, action, { type: 'agreement', id: rawId });
+    const rows = await context.db
+        .select({ id: Agreement.id })
+        .from(Agreement)
+        .where(eq(Agreement.uri, rawId))
+        .limit(1);
+    if (rows.length === 0) {
+        throw new AgreementNotFoundError(rawId);
+    }
+    return rows[0].id;
+}
+
+/**
  * Resolves an agreement's `template` field to the template URI it names. The
  * field is either a plain URI or a Concerto relationship,
  * `resource:{ns}.Template#{identifier}`, whose identifier may be
@@ -321,6 +365,13 @@ export async function getAgreementByUri(context: PolicyContext, uri: string): Pr
 // unencoded fragment from the bytes they sent. See `./templateUri.ts` for the
 // shared URI normalization and candidate helpers.
 
+// Same format Concerto requires for DateTime fields. It does not check `$timestamp` itself.
+const QUALIFIED_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+function isQualifiedDateTime(value: unknown): boolean {
+    return typeof value === 'string' && QUALIFIED_DATE_TIME.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 /**
  * Validates an Agreement create/update body.
  * Intentionally mutates the caller's body: POST inserts that object and relies on
@@ -338,7 +389,21 @@ export async function validateAgreementBody(body: any): Promise<ValidationResult
     if (body && typeof body === 'object' && !Array.isArray(body) && typeof body.template === 'string') {
         body.template = normalizeAgreementTemplateReference(body.template);
     }
-    return concertoValidation('Agreement', body);
+    const result = await concertoValidation('Agreement', body);
+    // Concerto stamps transactions with the current time and ignores the `$timestamp` sent.
+    // A history entry must keep its own time, so put back exactly what the caller sent.
+    for (const [index, entry] of (result.data?.historyEntries ?? []).entries()) {
+        const { $timestamp } = body.historyEntries[index];
+        if ($timestamp === undefined) {
+            delete entry.$timestamp;
+        } else if ($timestamp === null || isQualifiedDateTime($timestamp)) {
+            entry.$timestamp = $timestamp;
+        } else {
+            const message = `Expected historyEntries[${index}].$timestamp to be a date-time with a time zone but found ${JSON.stringify($timestamp)}`;
+            return { success: false, error: { errors: [{ message }] } };
+        }
+    }
+    return result;
 }
 
 // Private helper. Both convertAgreement and triggerAgreement need the same
@@ -565,6 +630,15 @@ export async function convertAgreement(
     return draftWithProcessor(new TemplateArchiveProcessor(apTemplate), agreement, format, currentTime);
 }
 
+/** Statuses where an agreement has been replaced and can no longer be triggered. */
+const NON_TRIGGERABLE_STATUSES: ReadonlySet<string> = new Set(['SUPERSEDED']);
+
+function assertAgreementTriggerable(agreementId: number, status: string | undefined): void {
+    if (status && NON_TRIGGERABLE_STATUSES.has(status)) {
+        throw new AgreementNotTriggerableError(agreementId, status);
+    }
+}
+
 /** Replaces: makeApiRequest(`${API_BASE_URL}/agreements/${id}/trigger`, POST) */
 export async function triggerAgreement(
     context: PolicyContext,
@@ -574,6 +648,7 @@ export async function triggerAgreement(
     await authorize(context, 'agreements:trigger', { type: 'agreement', id: agreementId });
     const { db } = context;
     const { agreement, apTemplate: initialApTemplate } = await resolveAgreementRuntime(context, agreementId);
+    assertAgreementTriggerable(agreementId, agreement.agreementStatus);
     const initialRequest = await validateTriggerRequest(initialApTemplate, agreementId, requestBody);
 
     // Wrap init + trigger + state-write in a transaction with a row-level lock.
@@ -595,6 +670,7 @@ export async function triggerAgreement(
             throw new AgreementNotFoundError(String(agreementId));
         }
         const lockedAgreement = lockedRows[0];
+        assertAgreementTriggerable(agreementId, lockedAgreement.agreementStatus);
         let apTemplate = initialApTemplate;
         let triggerRequest = initialRequest;
 

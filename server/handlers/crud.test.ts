@@ -723,6 +723,18 @@ describe('URI addressing for single-resource routes', () => {
         expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
         expect(dbMock.select).not.toHaveBeenCalled();
     });
+
+    // Postgres text cannot hold NUL (U+0000), so such a URI used to reach the
+    // lookup and fail it with a 500 that echoed the SQL.
+    it.each(['get', 'put', 'delete'] as const)('%s rejects a URI segment containing NUL before the database', async (method) => {
+        const res = await request(app)[method](`/templates/${encodeURIComponent('apap://t/1\u0000')}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
+        for (const call of ['select', 'update', 'delete', 'transaction']) {
+            expect(dbMock[call]).not.toHaveBeenCalled();
+        }
+    });
 });
 
 describe('pathIdentifierCondition', () => {
@@ -747,6 +759,20 @@ describe('pathIdentifierCondition', () => {
     it('returns undefined for a segment that is neither', () => {
         expect(pathIdentifierCondition(realTemplate, 'not-a-uri')).toBeUndefined();
         expect(pathIdentifierCondition(realTemplate, '1abc')).toBeUndefined();
+    });
+
+    it('returns undefined for a URI segment containing NUL (U+0000)', () => {
+        expect(pathIdentifierCondition(realTemplate, 'apap://t/1\u0000')).toBeUndefined();
+        expect(pathIdentifierCondition(realTemplate, 'apap:\u0000')).toBeUndefined();
+    });
+
+    it('still matches a URI segment with other control characters, which Postgres text can hold', () => {
+        const compiled = new PgDialect().sqlToQuery(
+            pathIdentifierCondition(realTemplate, 'apap://t/\u0001'),
+        );
+
+        expect(compiled.sql).toContain('"uri" = $1');
+        expect(compiled.params).toEqual(['apap://t/\u0001']);
     });
 });
 
@@ -1041,6 +1067,19 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             ['/agreements', 'id=%3C1.5'],
             ['/agreements', 'id='],
             ['/agreements', 'id=%20'],
+            // #616: reject non-decimal literals that Number() coerces to integers
+            ['/templates', 'id=0x10'],
+            ['/sharedmodels', 'id=0x10'],
+            ['/agreements', 'id=0x10'],
+            ['/agreements', 'id=1e2'],
+            ['/agreements', 'id=1.0'],
+            ['/agreements', 'id=0b10'],
+            ['/agreements', 'id=0o10'],
+            ['/agreements', 'id=%2B1'],
+            ['/agreements', 'id=%3E%3D0x10'],
+            ['/agreements', 'id=%3C%3D1e2'],
+            ['/agreements', 'id=%3E1.0'],
+            ['/agreements', 'id=!=0b10'],
         ])('GET %s?%s returns a typed 400 before building SQL', async (path, query) => {
             const res = await request(app).get(`${path}?${query}`);
 
@@ -1057,8 +1096,13 @@ describe('SQL injection prevention in defaultWhereClause', () => {
 
         it.each([
             ['id=5', '"id" = $1', [5]],
+            ['id=0', '"id" = $1', [0]],
+            ['id=-0', '"id" = $1', [0]],
+            ['id=-5', '"id" = $1', [-5]],
+            ['id=-2147483648', '"id" = $1', [-2147483648]],
             ['id=%3E%3D2', '"id" >= $1', [2]],
             ['id=%3C2147483647', '"id" < $1', [2147483647]],
+            ['id=%3E-10', '"id" > $1', [-10]],
             ['id=null', '"id" IS NULL', []],
         ])('still filters on a valid integer: ?%s', async (query, expectedSql, expectedParams) => {
             const { PgDialect } = require('drizzle-orm/pg-core');
@@ -1074,6 +1118,50 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             const res = await request(app).get('/templates?author=abc');
 
             expect(res.status).toBe(200);
+        });
+    });
+
+    // Postgres text cannot hold NUL (U+0000). A filter value with one made
+    // Postgres fail the query (SQLSTATE 22021, `invalid byte sequence for
+    // encoding "UTF8": 0x00`), which surfaced as a 500 that echoed the SQL.
+    describe('filter values containing NUL', () => {
+        it.each([
+            ['/templates', 'author=a%00b', 'author'],
+            ['/templates', 'author=~a%00b', 'author'],
+            ['/templates', 'author=%3E%3Da%00b', 'author'],
+            ['/templates', 'displayName=%00', 'displayName'],
+            ['/templates', 'author=abc&uri=a%00b', 'uri'],
+            ['/agreements', 'uri=a%00b', 'uri'],
+            ['/agreements', 'agreementStatus=%00', 'agreementStatus'],
+            ['/agreements', 'id=1%00', 'id'],
+            ['/sharedmodels', 'uri=a%00b', 'uri'],
+        ])('GET %s?%s returns a typed 400 before building SQL', async (path, query, parameter) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({
+                error: {
+                    code: 'INVALID_QUERY_PARAMETER',
+                    message: `Invalid value for query parameter "${parameter}": expected a value without NUL (U+0000) characters`,
+                    details: { parameter },
+                },
+            });
+            expect(capturedWhereClauses).toHaveLength(0);
+        });
+
+        it('still ignores a NUL value on a key that is not a column', async () => {
+            const res = await request(app).get('/templates?notAColumn=a%00b');
+
+            expect(res.status).toBe(200);
+        });
+
+        it('still filters on other control characters, which Postgres text can hold', async () => {
+            const res = await request(app).get('/templates?author=a%01b');
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe('"author" = $1');
+            expect(compiled.params).toEqual(['a\u0001b']);
         });
     });
 
@@ -1135,6 +1223,27 @@ describe('SQL injection prevention in defaultWhereClause', () => {
             ['/agreements', 'data=null', '"data" IS NULL'],
             ['/templates', 'keywords=null', '"keywords" IS NULL'],
         ])('preserves IS NULL for GET %s?%s on JSON/array column', async (path, query, expectedSql) => {
+            const res = await request(app).get(`${path}?${query}`);
+
+            expect(res.status).toBe(200);
+            const compiled = new PgDialect().sqlToQuery(capturedWhereClauses[0]);
+            expect(compiled.sql).toBe(expectedSql);
+            expect(compiled.params).toEqual([]);
+        });
+
+        it.each([
+            ['/templates', 'author=!=null', '"author" IS NOT NULL'],
+            ['/templates', 'author=%3C%3Enull', '"author" IS NOT NULL'],
+            ['/templates', 'author=!=%20null', '"author" IS NOT NULL'],
+            ['/agreements', 'id=!=null', '"id" IS NOT NULL'],
+            ['/agreements', 'id=%3C%3Enull', '"id" IS NOT NULL'],
+            ['/agreements', 'agreementStatus=!=null', '"agreement_status" IS NOT NULL'],
+            ['/agreements', 'agreementStatus=%3C%3Enull', '"agreement_status" IS NOT NULL'],
+            ['/agreements', 'data=!=null', '"data" IS NOT NULL'],
+            ['/agreements', 'data=%3C%3Enull', '"data" IS NOT NULL'],
+            ['/templates', 'keywords=!=null', '"keywords" IS NOT NULL'],
+            ['/templates', 'keywords=%3C%3Enull', '"keywords" IS NOT NULL'],
+        ])('emits IS NOT NULL with no bound params for GET %s?%s', async (path, query, expectedSql) => {
             const res = await request(app).get(`${path}?${query}`);
 
             expect(res.status).toBe(200);
@@ -1415,25 +1524,39 @@ describe('POST / happy path', () => {
     });
 
     it('inserts a valid body and returns 200 with the created row', async () => {
-        (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
-            success: true,
-            data: validTemplateBody,
-        });
-        const valModule = require('./concertovalidation');
-        valModule.concertoValidation.mockResolvedValueOnce({
-            success: true,
-            data: validTemplateBody,
-        });
-        jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({} as any);
+    const validPostTemplateBody = {
+        ...validTemplateBody,
+        templateModel: {
+            typeName: 'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel'
+        }
+    };
 
-        const res = await request(app)
-            .post('/templates')
-            .send(validTemplateBody);
-
-        expect(res.status).toBe(200);
-        expect(dbMock.insert).toHaveBeenCalled();
-        expect(dbMock.values).toHaveBeenCalled();
+    (mockedSchema.safeParse as any) = jest.fn().mockReturnValue({
+        success: true,
+        data: validPostTemplateBody,
     });
+
+    const valModule = require('./concertovalidation');
+    valModule.concertoValidation.mockResolvedValueOnce({
+        success: true,
+        data: validPostTemplateBody,
+    });
+
+    jest.spyOn(db, 'templateFromDatabase').mockResolvedValueOnce({
+        getTemplateModel: () => ({
+            getFullyQualifiedName: () =>
+                'io.clause.latedeliveryandpenalty@0.1.0.TemplateModel'
+        })
+    } as any);
+
+    const res = await request(app)
+        .post('/templates')
+        .send(validPostTemplateBody);
+
+    expect(res.status).toBe(200);
+    expect(dbMock.insert).toHaveBeenCalled();
+    expect(dbMock.values).toHaveBeenCalled();
+});
 });
 
 describe('table-column validation against non-column Drizzle properties', () => {

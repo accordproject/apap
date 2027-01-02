@@ -45,9 +45,13 @@ Generated client code for various platforms is available in the [client](./clien
 
 A reference implementation of the protocol is available in the [server](./server) directory.
 
+It is meant for development, demos and evaluation, and is not hardened for production. Read its [limitations and threat model](./server/docs/threat-model.md) before you deploy it.
+
 ## Quick Start
 
 ### Run locally with Docker
+
+Install Docker with Compose and Node.js 22.12 or newer with npm.
 
 ```bash
 git clone https://github.com/accordproject/apap.git
@@ -56,10 +60,13 @@ cp .env_example .env
 docker compose up
 ```
 
-The server starts at `http://localhost:9000`. On first run, bootstrap the database schema in a separate terminal:
+The server starts at `http://localhost:9000`. Once PostgreSQL is ready, open a
+second terminal in `apap/server`. Drizzle Kit runs on your host, so install
+the server dependencies there before initializing the database schema.
 
 ```bash
-cd apap/server && npx drizzle-kit push
+npm ci
+npx drizzle-kit push
 ```
 
 ### Deploy on Railway
@@ -68,7 +75,28 @@ Click the button below to provision the server and a managed Postgres instance i
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/apap-sample?referralCode=Gx6QTA&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
-Once deployed, your server is available at the Railway-assigned URL (e.g. `https://my-apap.up.railway.app`). No database setup required — Postgres is provisioned and linked automatically. Important note: this deployment is a sample implementation and not hardened for a production implementation. 
+Once deployed, your server is available at the Railway-assigned URL (e.g. `https://my-apap.up.railway.app`). Important note: this deployment is a sample implementation and not hardened for production. Unless you put authentication in front of it, anyone who has the URL can read and change its data and run code on the server through templates. The `AUTH_ADAPTER` setting below protects only `/a2a`. See the [limitations and threat model](./server/docs/threat-model.md).
+
+If the Railway template does not pre-populate service commands or environment variables, set the following on the APAP service (leaving **Root Directory** empty):
+
+- **Build Command:** `cd server && npm ci --include=dev && npm run build`
+- **Pre-deploy Command:** `sh -c 'cd server && npx drizzle-kit push'`
+- **Start Command:** `cd server && npm start`
+- **Variables:**
+  ```text
+  NODE_ENV=production
+  HOST=0.0.0.0
+  TRUST_PROXY=1
+  POSTGRES_URL=${{Postgres.DATABASE_URL}}
+  AUTH_ADAPTER=hs256
+  A2A_JWT_SECRET=<at-least-32-random-characters>
+  A2A_JWT_ISSUER=https://<your-railway-domain>/
+  A2A_JWT_AUDIENCE=apap-a2a
+  PUBLIC_BASE_URL=https://<your-railway-domain>
+  APAP_PUBLIC_BASE_URL=https://<your-railway-domain>
+  ```
+
+`--include=dev` is required when `NODE_ENV=production` is set because `typescript` (used by `npm run build` and `postinstall`) and `drizzle-kit` (used by the pre-deploy `npx drizzle-kit push`) are in `server/package.json` `devDependencies`. `server/db/postgresClient.ts` reads `POSTGRES_URL` (Railway's Postgres service exposes `DATABASE_URL`). `AUTH_ADAPTER=hs256` is demo-grade; register an asymmetric OIDC/JWKS adapter for production deployments. See [server/docs/a2a.md](./server/docs/a2a.md) for auth and proxy settings.
 
 ### Verify
 
