@@ -25,7 +25,7 @@ import { createA2AComponents } from './handlers/a2a';
 import { loadA2AConfig, localHttpOrigin, parseHttpPort } from './config';
 import { createLegacyPolicyContext } from './services/policy';
 import { createAuthAdapter } from './auth/registry';
-import { restJsonBodyParser } from './middleware/jsonBodyParser';
+import { jsonRpcParseErrorHandler, restJsonBodyParser } from './middleware/jsonBodyParser';
 
 const app = Express();
 app.use(morgan('combined'));
@@ -56,6 +56,7 @@ app.use('/.well-known/agent-card.json', a2a.agentCardHandler);
 app.use('/a2a', a2a.router);
 
 app.use(restJsonBodyParser);
+app.use('/mcp', jsonRpcParseErrorHandler);
 
 app.use((req, res, next) => {
   res.locals.db = db;

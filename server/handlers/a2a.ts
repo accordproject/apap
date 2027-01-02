@@ -13,6 +13,7 @@ import type { AuthAdapter, Principal } from '../auth/types';
 import { composeAgentCardSafely } from '../a2a/agentCard';
 import { ApapAgentExecutor } from '../a2a/executor';
 import { ApapA2AService } from '../services/a2aService';
+import { jsonRpcParseErrorHandler } from '../middleware/jsonBodyParser';
 
 export interface A2AComponents {
     router: Router;
@@ -78,7 +79,7 @@ export function createA2AComponents(
         },
     }));
     router.use(createA2AAuthMiddleware(adapter, { rejectUnauthenticated: config.isProduction }));
-    router.use(express.json({ limit: '1mb' }));
+    router.use(express.json({ limit: '1mb' }), jsonRpcParseErrorHandler);
     router.post('/', jsonRpcHandler({ requestHandler, userBuilder: authenticatedUserBuilder }));
 
     return {
