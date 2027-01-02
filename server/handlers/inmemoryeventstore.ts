@@ -20,6 +20,7 @@ interface StoredEvent {
   streamId: string;
   message: JSONRPCMessage;
   createdAt: number;
+  sequence: number;
 }
 
 /**
@@ -54,8 +55,8 @@ export class InMemoryEventStore implements EventStore {
   /**
    * Generates a unique event ID for a given stream ID.
    */
-  private generateEventId(streamId: string, timestamp: number): string {
-    return `${streamId}_${timestamp}_${this.nextSequence++}_${Math.random().toString(36).substring(2, 10)}`;
+  private generateEventId(streamId: string, timestamp: number, sequence: number): string {
+    return `${streamId}_${timestamp}_${sequence}_${Math.random().toString(36).substring(2, 10)}`;
   }
 
   /**
@@ -86,8 +87,9 @@ export class InMemoryEventStore implements EventStore {
       this.events.delete(oldestKey);
     }
 
-    const eventId = this.generateEventId(streamId, currentTime);
-    this.events.set(eventId, { streamId, message, createdAt: currentTime });
+    const sequence = this.nextSequence++;
+    const eventId = this.generateEventId(streamId, currentTime, sequence);
+    this.events.set(eventId, { streamId, message, createdAt: currentTime, sequence });
     return eventId;
   }
 
@@ -122,21 +124,21 @@ export class InMemoryEventStore implements EventStore {
     }
 
     const streamId = anchor.streamId;
-    let foundLastEvent = false;
-
-    for (const [eventId, { streamId: eventStreamId, message }] of this.events.entries()) {
-      // Only include events from the same stream
-      if (eventStreamId !== streamId) {
-        continue;
+    let firstSequence = anchor.sequence + 1;
+    while (firstSequence < this.nextSequence) {
+      // Snapshot before yielding to send: concurrent writes can evict even the
+      // next entry in a live Map iterator.
+      const batch: Array<[string, JSONRPCMessage]> = [];
+      for (const [eventId, event] of this.events) {
+        if (event.streamId === streamId && event.sequence >= firstSequence) {
+          batch.push([eventId, event.message]);
+        }
       }
 
-      // Start sending events after we find the lastEventId
-      if (eventId === lastEventId) {
-        foundLastEvent = true;
-        continue;
-      }
-
-      if (foundLastEvent) {
+      // The SDK attaches the live stream after replay returns. Catch up with
+      // retained arrivals without relying on the anchor still being present.
+      firstSequence = this.nextSequence;
+      for (const [eventId, message] of batch) {
         await send(eventId, message);
       }
     }
