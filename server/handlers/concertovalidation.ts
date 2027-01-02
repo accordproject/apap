@@ -2,6 +2,7 @@ import './retrievers/allowlist';
 import { MODEL } from '../db/schema';
 import { ValidationResult } from './crud';
 import { toJsonScalar } from './concertoSerialization';
+import { isUriIdentifier } from '../services/identifiers';
 import { Factory, ModelManager, Serializer } from '@accordproject/concerto-core';
 
 /**
@@ -103,6 +104,10 @@ export async function concertoValidation(typeName: string, body: any, modelManag
     const activeModelManager = modelManager ?? (await getDefaultModelManager());
 
     try {
+        if (['Agreement', 'Template', 'SharedModel'].includes(typeName) && typeof body?.uri === 'string' && !isUriIdentifier(body.uri)) {
+            return { success: false, error: { errors: [{ message: 'uri must be an absolute URI identifier' }] } };
+        }
+
         // The APAP Agreement model declares data and state as JSON scalars.
         // Template-defined request fields with these names may have other types.
         if (typeName === 'Agreement' && body && typeof body === 'object') {

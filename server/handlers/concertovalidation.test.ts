@@ -268,3 +268,27 @@ describe('Template sampleRequest JSON scalar normalization', () => {
     });
 });
 
+
+
+describe('Resource URI identifiers', () => {
+    const manager = new ModelManager({ addMetamodel: true });
+    manager.addCTOModel(`namespace org.accordproject.protocol@1.0.0
+        scalar URI extends String
+        concept SharedModel { o URI uri }
+        concept Template { o URI uri }
+        concept Agreement { o URI uri }`, 'resources.cto');
+
+    describe.each(['SharedModel', 'Template', 'Agreement'])('%s', (typeName) => {
+        it.each(['example-model', '123', '/relative/path', '', 'apap://x\u0000'])('rejects unusable URI %j', async (uri) => {
+            const result = await concertoValidation(typeName, { uri }, manager);
+            expect(result.success).toBe(false);
+            expect(result.error.errors).toEqual([{ message: 'uri must be an absolute URI identifier' }]);
+        });
+
+        it.each(['apap://resources/example', 'ap://template@1.0.0#hash', 'urn:example:resource'])('preserves usable URI %s', async (uri) => {
+            const result = await concertoValidation(typeName, { uri }, manager);
+            expect(result.success).toBe(true);
+            expect(result.data.uri).toBe(uri);
+        });
+    });
+});
