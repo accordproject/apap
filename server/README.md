@@ -457,7 +457,7 @@ curl --request POST \
 	"logo": null,
 	"templateModel": {
 		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-		"typeName": "foo",
+		"typeName": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
 		"model": {
 			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
 			"ctoFiles": [
@@ -507,7 +507,7 @@ Response:
 	},
 	"templateModel": {
 		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-		"typeName": "foo",
+		"typeName": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
 		"model": {
 			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
 			"ctoFiles": [
@@ -566,7 +566,7 @@ curl --request PUT \
 	"logo": null,
 	"templateModel": {
 		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-		"typeName": "foo",
+		"typeName": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
 		"model": {
 			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
 			"ctoFiles": [
@@ -638,7 +638,7 @@ Response:
 	},
 	"templateModel": {
 		"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-		"typeName": "foo",
+		"typeName": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
 		"model": {
 			"$class": "org.accordproject.protocol@1.0.0.CtoModel",
 			"ctoFiles": [
@@ -693,7 +693,7 @@ Response:
 			},
 					"templateModel": {
 				"$class": "org.accordproject.protocol@1.0.0.TemplateModel",
-				"typeName": "foo",
+				"typeName": "io.clause.latedeliveryandpenalty@0.1.0.TemplateModel",
 				"model": {
 					"$class": "org.accordproject.protocol@1.0.0.CtoModel",
 					"ctoFiles": [
