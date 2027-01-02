@@ -5,7 +5,7 @@ import { Template as ApTemplate } from '@accordproject/cicero-core';
 import { Agreement, SharedModel, Template } from '../db/schema';
 import type { DbExecutor } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
-import { extractTemplateForDatabase } from '../handlers/templatebuilder';
+import { assertTemplateTextMatchesModel, extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
 import {
     TemplateNotFoundError,
@@ -300,8 +300,9 @@ export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApT
 
     await assertArchiveUncompressedSize(entries);
 
+    let apTemplate: ApTemplate;
     try {
-        return await ApTemplate.fromArchive(archive);
+        apTemplate = await ApTemplate.fromArchive(archive);
     } catch (err: any) {
         const message: string = err?.message ?? 'Unknown error';
         if (CICERO_VERSION_ERROR_RX.test(message)) {
@@ -312,6 +313,8 @@ export async function loadValidatedTemplateArchive(archive: Buffer): Promise<ApT
             reason: message,
         });
     }
+    assertTemplateTextMatchesModel(apTemplate);
+    return apTemplate;
 }
 
 /**

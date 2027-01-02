@@ -85,3 +85,77 @@ test('throws when the JSON response is missing', () => {
         /Missing application\/json response for GET \/agreements/
     );
 });
+
+test('all collection GET operations include optional page and limit query parameters', () => {
+    const openapi = createOpenApiFixture();
+
+    applyCollectionSchemas(openapi);
+
+    for (const path of Object.keys(collections)) {
+        const parameters = openapi.paths[path].get.parameters;
+        assert.deepEqual(
+            parameters.map((param) => ({
+                name: param.name,
+                in: param.in,
+                required: param.required,
+                schema: param.schema
+            })),
+            [
+                {
+                    name: 'page',
+                    in: 'query',
+                    required: false,
+                    schema: { type: 'integer', format: 'int64', minimum: 1, default: 1 }
+                },
+                {
+                    name: 'limit',
+                    in: 'query',
+                    required: false,
+                    schema: { type: 'integer', format: 'int32', minimum: 1, maximum: 100, default: 100 }
+                }
+            ]
+        );
+    }
+});
+
+test('preserves unrelated parameters and avoids duplicate pagination query parameters', () => {
+    const openapi = createOpenApiFixture();
+    const customPageParam = {
+        name: 'page',
+        in: 'query',
+        required: false,
+        schema: { type: 'integer', minimum: 1, default: 1 }
+    };
+    const sortByParam = {
+        name: 'sortBy',
+        in: 'query',
+        required: false,
+        schema: { type: 'string' }
+    };
+    const headerParam = {
+        name: 'limit',
+        in: 'header',
+        required: false,
+        schema: { type: 'string' }
+    };
+
+    openapi.paths['/templates'].get.parameters = [customPageParam, sortByParam, headerParam];
+
+    applyCollectionSchemas(openapi);
+    applyCollectionSchemas(openapi);
+
+    const templateParams = openapi.paths['/templates'].get.parameters;
+    assert.deepEqual(
+        templateParams.map((p) => `${p.in}:${p.name}`),
+        ['query:page', 'query:sortBy', 'header:limit', 'query:limit']
+    );
+    assert.equal(templateParams[0], customPageParam);
+    assert.equal(templateParams[1], sortByParam);
+    assert.equal(templateParams[2], headerParam);
+
+    const agreementParams = openapi.paths['/agreements'].get.parameters;
+    assert.deepEqual(
+        agreementParams.map((p) => `${p.in}:${p.name}`),
+        ['query:page', 'query:limit']
+    );
+});

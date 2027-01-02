@@ -194,6 +194,15 @@ const CONVERSION_CONTENT_TYPES: Readonly<Record<ConversionFormat, string>> = {
 };
 
 /**
+ * Policy for converted drafts. The HTML contains agreement values that
+ * markdown-html doesn't escape, so a browser must not run scripts from it.
+ * `sandbox` also gives the page its own origin, separate from the API's.
+ * Images and inline styles from the template still work.
+ */
+const CONVERSION_CONTENT_SECURITY_POLICY =
+    "sandbox; default-src 'none'; img-src https: data:; style-src 'unsafe-inline'";
+
+/**
  * @param req The Express request containing the agreement id and output format.
  * @param res The Express response used to return the converted agreement draft.
  * @return Resolves after the converted agreement text or an error response has been written.
@@ -207,6 +216,8 @@ crudRouter.get('/:id/convert/:format', asyncHandler(async function (req, res) {
     const context = res.locals.policyContext ?? createLegacyPolicyContext(res.locals.db);
     const draftResult = await convertAgreement(context, id, format);
     res.setHeader('Content-Type', CONVERSION_CONTENT_TYPES[format]);
+    res.setHeader('Content-Security-Policy', CONVERSION_CONTENT_SECURITY_POLICY);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(draftResult);
 }));
 
@@ -328,14 +339,15 @@ crudRouter.get('/:id/legal-context', asyncHandler(async function (req, res) {
 // server under a subpath. The leading `./` keeps a `:` in an agreement uri from
 // being read as a URL scheme.
 router.use((req, res, next) => {
-    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+$/.test(req.path)) {
-        const id = req.path.slice(1);
+    if ((req.method === 'GET' || req.method === 'HEAD') && /^\/[^/]+\/?$/.test(req.path)) {
+        // With a trailing slash, the relative URL already resolves under the agreement ID.
+        const base = req.path.endsWith('/') ? '.' : `.${req.path}`;
         const originalJson = res.json.bind(res);
         res.json = ((body: unknown) => {
             if (res.statusCode === 200) {
                 res.setHeader('Link', [
-                    `<./${id}/legal-context>; rel="legal-context"`,
-                    `<./${id}/terms>; rel="terms-of-service"`,
+                    `<${base}/legal-context>; rel="legal-context"`,
+                    `<${base}/terms>; rel="terms-of-service"`,
                 ].join(', '));
             }
             return originalJson(body);

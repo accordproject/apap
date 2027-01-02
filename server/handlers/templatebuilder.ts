@@ -1,6 +1,7 @@
 import { Template as ApTemplate, TemplateLibrary } from '@accordproject/cicero-core';
 import { ModelManager } from '@accordproject/concerto-core';
 import { CommonMarkTransformer } from '@accordproject/markdown-common';
+import { TemplateMarkTransformer } from '@accordproject/template-engine';
 import AdmZip from "adm-zip";
 import path from 'path';
 import type { DbExecutor } from '../db/client';
@@ -45,6 +46,19 @@ interface ApTemplateInstance {
 }
 
 /**
+ * Removes leading and trailing dashes. A loop rather than `/^-+|-+$/g`, which
+ * takes quadratic time on a long run of dashes in the middle of the value and
+ * would block the event loop for every other request.
+ */
+function trimDashes(value: string): string {
+    let start = 0;
+    let end = value.length;
+    while (start < end && value[start] === '-') start++;
+    while (end > start && value[end - 1] === '-') end--;
+    return value.slice(start, end);
+}
+
+/**
  * Derives a Cicero-legal template package name from a stored template URI.
  *
  * cicero-core only accepts `[a-z0-9_-]` in `package.json.name`, so the raw last
@@ -68,7 +82,7 @@ export function templateNameFromUri(uri: string): string {
     }
 
     const sanitize = (value: string) =>
-        value.toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^-+|-+$/g, '');
+        trimDashes(value.toLowerCase().replace(/[^a-z0-9_-]/g, '-'));
 
     // An `ap://` URI's fragment is the archive's content hash, not its name, so
     // it is the one shape where the fragment must be ignored. Let cicero parse
@@ -279,17 +293,18 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
             });
         }
         domainModel.ctoFiles.forEach((data: any, index: number) => {
-            if (typeof data === 'string') {
-                zip.addFile(`/model/model${index}.cto`, Buffer.from(data, 'utf8'));
-            } else {
-                const filename = data.filename || `model${index}.cto`;
-                const entryPath = `/model/${filename}`;
-                assertInsideArchiveFolder('model', entryPath, filename);
-                if (isBuiltInConcertoFile(filename, data.contents)) {
-                    return;
-                }
-                zip.addFile(entryPath, Buffer.from(data.contents || '', 'utf8'));
+            const file = typeof data === 'string' ? { contents: data } : data;
+            const filename = file.filename || `model${index}.cto`;
+            const entryPath = `/model/${filename}`;
+            assertInsideArchiveFolder('model', entryPath, filename);
+            if (isBuiltInConcertoFile(filename, file.contents)) {
+                return;
             }
+            const normalizedPath = path.posix.normalize(entryPath).slice(1);
+            if (zip.getEntry(normalizedPath)) {
+                throw new InvalidPayloadError(`Duplicate model file name "${filename}"`, { filename });
+            }
+            zip.addFile(normalizedPath, Buffer.from(file.contents || '', 'utf8'));
         });
     } else {
         throw new ValidationError('Model type is not supported', {
@@ -314,6 +329,33 @@ export async function templateFromDatabase(db: typeof Template | any, dbExecutor
 
     const buffer = zip.toBuffer();
     return loadRebuiltTemplate(buffer);
+}
+
+/**
+ * Checks that the template text parses against the template's own model, so a
+ * field the model does not have is rejected when the template is created
+ * rather than on every later conversion. Formula code inside `{{% %}}` is not
+ * compiled here.
+ *
+ * Kept out of `templateFromDatabase` because convert and trigger also call it,
+ * and stored templates must keep loading.
+ *
+ * @throws InvalidPayloadError if the text cannot be parsed against the model
+ */
+export function assertTemplateTextMatchesModel(apTemplate: ApTemplate): void {
+    // Same kind mapping as template-engine's TemplateArchiveProcessor.draft().
+    const templateKind = apTemplate.getMetadata().getTemplateType() !== 0 ? 'clause' : 'contract';
+    try {
+        new TemplateMarkTransformer().fromMarkdownTemplate(
+            { content: apTemplate.getTemplate() },
+            apTemplate.getModelManager(),
+            templateKind,
+        );
+    } catch (err: any) {
+        throw new InvalidPayloadError('Template text could not be parsed against the template model', {
+            reason: err?.message ?? String(err),
+        });
+    }
 }
 
 /**

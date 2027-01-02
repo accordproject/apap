@@ -1781,7 +1781,12 @@ export type $defs = Record<string, never>;
 export interface operations {
     listSharedmodels: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number (1-indexed). */
+                page?: number;
+                /** @description Maximum number of items per page. */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1900,7 +1905,12 @@ export interface operations {
     };
     listTemplates: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number (1-indexed). */
+                page?: number;
+                /** @description Maximum number of items per page. */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1968,6 +1978,24 @@ export interface operations {
                     "application/json": components["schemas"]["org.accordproject.protocol@1.0.0.Template"];
                 };
             };
+            /** @description Template not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @enum {string} */
+                            code: "TEMPLATE_NOT_FOUND";
+                            message: string;
+                            details?: {
+                                identifier?: string;
+                            };
+                        };
+                    };
+                };
+            };
         };
     };
     replaceTemplate: {
@@ -2019,7 +2047,12 @@ export interface operations {
     };
     listAgreements: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number (1-indexed). */
+                page?: number;
+                /** @description Maximum number of items per page. */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;

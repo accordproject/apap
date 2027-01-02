@@ -4,7 +4,7 @@ import type { DbExecutor } from '../db/client';
 import { Template, TemplateInsertSchema, } from '../db/schema';
 import { buildCrudRouter, ValidationResult } from './crud';
 import { concertoValidation } from './concertovalidation';
-import { templateFromDatabase } from './templatebuilder';
+import { assertTemplateTextMatchesModel, templateFromDatabase } from './templatebuilder';
 import {
     assertTemplateContentImmutable,
     assertTemplateNotInUse,
@@ -23,6 +23,8 @@ const router = express.Router();
  * Validates a template body against the Concerto schema and Cicero template compiler.
  * 
  * @param body - The request body containing template data to validate
+ * @param db - Database handle, used to resolve a shared model reference
+ * @param method - HTTP method; the template text is only checked on POST
  * @returns A ValidationResult indicating success or failure with error details
  * 
  * @example
@@ -47,6 +49,11 @@ async function templateValidation(
         const template = templateNeedsSharedModel(candidate) && db
             ? await templateFromDatabase(candidate, db)
             : await templateFromDatabase(candidate);
+        // Template content cannot change on PUT, so only check it on creation.
+        // Otherwise a template stored before this check could not be resent.
+        if (method === 'POST') {
+            assertTemplateTextMatchesModel(template);
+        }
 
         // Validate the declared model type only when creating a template.
         // PUT requests retain their existing validation behaviour.
