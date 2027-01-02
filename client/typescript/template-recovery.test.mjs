@@ -51,8 +51,10 @@ test('a client can refresh its template list after a stale URI returns 404', asy
     const client = request(app);
     const lookup = uri => client.get('/templates/' + encodeURIComponent(uri));
 
-    const missing = await lookup('https://example.test/templates/retired@1.0.0').expect(404);
+    const retiredUri = 'https://example.test/templates/retired@1.0.0';
+    const missing = await lookup(retiredUri).expect(404);
     assert.equal(missing.body.error.code, 'TEMPLATE_NOT_FOUND');
+    assert.equal(missing.body.error.details.identifier, retiredUri);
 
     const refreshed = await client.get('/templates').expect(200);
     assert.equal(refreshed.body.items.length, 1);
