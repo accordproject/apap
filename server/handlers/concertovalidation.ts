@@ -106,10 +106,10 @@ export async function concertoValidation(typeName: string, body: any, modelManag
         // The APAP Agreement model declares data and state as JSON scalars.
         // Template-defined request fields with these names may have other types.
         if (typeName === 'Agreement' && body && typeof body === 'object') {
-            if (body.data) {
+            if (body.data !== undefined) {
                 body.data = normalizeAgreementJsonField(body.data, 'data');
             }
-            if (body.state) {
+            if (body.state !== undefined && body.state !== null) {
                 body.state = normalizeAgreementJsonField(body.state, 'state');
             }
         }

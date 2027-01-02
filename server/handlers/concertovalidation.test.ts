@@ -163,6 +163,39 @@ describe('Agreement JSON scalar normalization', () => {
         const nullBodyResult = await concertoValidation('Agreement', null, modelManager);
         expect(nullBodyResult.success).toBe(false);
     });
+
+    it('rejects empty strings and falsy primitives for Agreement.data and Agreement.state while allowing state: null', async () => {
+        const modelManager = createAgreementModelManager();
+
+        const emptyData = await concertoValidation('Agreement', { data: '' }, modelManager);
+        expect(emptyData.success).toBe(false);
+        expect(emptyData.error).toEqual({
+            errors: [{ message: 'Invalid JSON string for Agreement.data' }]
+        });
+
+        const emptyState = await concertoValidation('Agreement', { data: '{}', state: '' }, modelManager);
+        expect(emptyState.success).toBe(false);
+        expect(emptyState.error).toEqual({
+            errors: [{ message: 'Invalid JSON string for Agreement.state' }]
+        });
+
+        for (const invalidValue of [0, false]) {
+            const badData = await concertoValidation('Agreement', { data: invalidValue }, modelManager);
+            expect(badData.success).toBe(false);
+            expect(badData.error).toEqual({
+                errors: [{ message: 'Agreement.data must be a JSON object' }]
+            });
+        }
+
+        const badState = await concertoValidation('Agreement', { data: '{}', state: false }, modelManager);
+        expect(badState.success).toBe(false);
+        expect(badState.error).toEqual({
+            errors: [{ message: 'Agreement.state must be a JSON object' }]
+        });
+
+        const nullState = await concertoValidation('Agreement', { data: '{}', state: null }, modelManager);
+        expect(nullState.success).toBe(true);
+    });
 });
 
 describe('Template sampleRequest JSON scalar normalization', () => {
