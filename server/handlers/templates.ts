@@ -34,9 +34,11 @@ async function templateValidation(
     db?: DbExecutor,
     method?: string
 ): Promise<ValidationResult> {
-    try {
-        const result = await concertoValidation('Template', body);
+    // Outside the try: a failure to load the default models is a server error, not an
+    // invalid body. Validation errors come back in the result.
+    const result = await concertoValidation('Template', body);
 
+    try {
         // Return validation errors before attempting deserialization,
         // otherwise templateFromDatabase can throw and mask the real failure.
         if(!result.success) {
