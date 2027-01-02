@@ -137,7 +137,7 @@ describe('Template Builder - extractTemplateForDatabase', () => {
         ]);
     });
 
-    it('extracts a template without logic that does not import the runtime model', async () => {
+    function textOnlyArchive() {
         const zip = new AdmZip();
         zip.addFile('package.json', Buffer.from(JSON.stringify({
             name: 'text-only',
@@ -148,13 +148,42 @@ describe('Template Builder - extractTemplateForDatabase', () => {
             'namespace org.test.textonly@1.0.0\n@template\nconcept TemplateModel { o String name }',
         ));
         zip.addFile('text/grammar.tem.md', Buffer.from('Hello {{name}}.'));
-        const apTemplate = await ApTemplate.fromArchive(zip.toBuffer());
+        return zip;
+    }
+
+    it('extracts a template without logic that does not import the runtime model', async () => {
+        const apTemplate = await ApTemplate.fromArchive(textOnlyArchive().toBuffer());
 
         const result = extractTemplateForDatabase(apTemplate as any, 'ap://text-only@1.0.0#abc', 'abc');
 
         expect(result.logic).toEqual({ codes: [] });
         expect(result.templateModel.typeName).toBe('org.test.textonly@1.0.0.TemplateModel');
         expect(result.text.templateText).toBe('Hello {{name}}.');
+    });
+
+    it('rebuilds an archive containing only generated types without executable logic', async () => {
+        const zip = textOnlyArchive();
+        zip.addFile('logic/generated/types.ts', Buffer.from('export interface ITemplateModel { name: string }'));
+        const template = await ApTemplate.fromArchive(zip.toBuffer());
+        const row = extractTemplateForDatabase(template, 'ap://text-only@1.0.0#abc', 'abc');
+
+        expect(row.logic.codes).toEqual([]);
+        expect((await templateFromDatabase(row)).hasLogic()).toBe(false);
+    });
+
+    it('keeps generatedRules.ts alongside the generated directory when rebuilding', async () => {
+        const zip = textOnlyArchive();
+        const source = 'export const gracePeriod = 3;';
+        zip.addFile('logic/generated/nested/types.ts', Buffer.from('export interface IRule {}'));
+        zip.addFile('logic/generatedRules.ts', Buffer.from(source));
+        const template = await ApTemplate.fromArchive(zip.toBuffer());
+        const row = extractTemplateForDatabase(template, 'ap://text-only@1.0.0#abc', 'abc');
+
+        expect(row.logic.codes).toEqual([
+            { id: 'logic/generatedRules.ts', type: 'TYPESCRIPT', encoding: 'PLAIN_TEXT', value: source },
+        ]);
+        const rebuilt = await templateFromDatabase(row);
+        expect(rebuilt.getScriptManager().getScript('logic/generatedRules.ts').getContents()).toBe(source);
     });
 
     it('extracts the archive logo bytes as a Blob when package.json has no logo', () => {

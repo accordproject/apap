@@ -337,11 +337,12 @@ export function assertTemplateTextMatchesModel(apTemplate: ApTemplate): void {
 }
 
 /**
- * Maps a template script identifier to the protocol model's `CodeType`, or
- * returns `undefined` for non-script files (such as `logic/README.md`) that
- * cicero-core loads because its `logic/` glob matches every file in the folder.
+ * Maps a template script identifier to the protocol model's `CodeType`.
+ * Like the export CLI, skip generated files and non-scripts that cicero-core
+ * loads from `logic/`. Keep sibling sources such as `logic/generatedRules.ts`.
  */
 function codeTypeForScript(identifier: string): 'TYPESCRIPT' | 'ES2015' | 'WASM_BYTES' | undefined {
+    if (identifier.startsWith('logic/generated/')) return undefined;
     const lower = identifier.toLowerCase();
     if (lower.endsWith('.ts')) return 'TYPESCRIPT';
     if (lower.endsWith('.wasm')) return 'WASM_BYTES';
