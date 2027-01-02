@@ -9,7 +9,7 @@ export default defineRailway(() => {
     build: { buildCommand: "cd server && npm ci --include=dev && npm run build", buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["/server/**"] },
     start: "cd server && npm start",
     healthcheck: "/health",
-    preDeploy: "sh -c 'cd server && npm run db:migrateprod'",
+    preDeploy: "sh -c 'cd server && npx drizzle-kit push'",
     replicas: { "sfo": 1 },
     // Carried over from railway.json, which stops applying at cutover.
     deploy: { restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 10 },

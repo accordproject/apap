@@ -42,6 +42,14 @@ The Accord Project security team will follow up to coordinate investigation and 
 
 
 
+## What isn't a vulnerability
+
+
+
+The APAP server is a reference implementation that trusts its templates and its REST and MCP callers. Issues that need an untrusted template author or caller, or that come from exposing the server directly to the internet, are known limitations rather than vulnerabilities. See [Won't fix](server/docs/threat-model.md#wont-fix) in the threat model. If you're unsure whether a report is covered, send it anyway.
+
+
+
 ## Supported Versions
 
 

@@ -74,14 +74,66 @@ describe('Agreement JSON scalar normalization', () => {
         const modelManager = createAgreementModelManager();
         const body: Record<string, unknown> = {
             data: { price: 10 },
-            state: ['pending']
+            state: { status: 'pending' }
         };
 
         const result = await concertoValidation('Agreement', body, modelManager);
 
         expect(result.success).toBe(true);
         expect(body.data).toBe('{"price":10}');
-        expect(body.state).toBe('["pending"]');
+        expect(body.state).toBe('{"status":"pending"}');
+    });
+
+    it.each([
+        ['array', [1, 2]],
+        ['number', 123],
+        ['boolean', true],
+    ])('rejects non-object %s values for Agreement.data and Agreement.state', async (_label, invalidValue) => {
+        const modelManager = createAgreementModelManager();
+
+        const badData = await concertoValidation('Agreement', { data: invalidValue }, modelManager);
+        expect(badData.success).toBe(false);
+        expect(badData.error).toEqual({
+            errors: [{ message: 'Agreement.data must be a JSON object' }]
+        });
+
+        const badState = await concertoValidation(
+            'Agreement',
+            { data: { ok: true }, state: invalidValue },
+            modelManager,
+        );
+        expect(badState.success).toBe(false);
+        expect(badState.error).toEqual({
+            errors: [{ message: 'Agreement.state must be a JSON object' }]
+        });
+    });
+
+    it.each([
+        ['array string', '["pending"]'],
+        ['empty array string', '[]'],
+        ['null string', 'null'],
+        ['number string', '123'],
+        ['boolean string', 'true'],
+        ['quoted string', '"hello"'],
+        ['double-encoded object string', JSON.stringify(JSON.stringify({ ok: true }))],
+    ])('rejects JSON-encoded non-object %s for Agreement.data and Agreement.state', async (_label, rawValue) => {
+        const modelManager = createAgreementModelManager();
+
+        const badData = await concertoValidation('Agreement', { data: rawValue }, modelManager);
+        expect(badData.success).toBe(false);
+        expect(badData.error).toEqual({
+            errors: [{ message: 'Agreement.data must deserialize to a JSON object' }]
+        });
+
+        const badState = await concertoValidation(
+            'Agreement',
+            { data: { ok: true }, state: rawValue },
+            modelManager,
+        );
+        expect(badState.success).toBe(false);
+        expect(badState.error).toEqual({
+            errors: [{ message: 'Agreement.state must deserialize to a JSON object' }]
+        });
     });
 
     it('rejects malformed JSON strings for Agreement.data and Agreement.state', async () => {
@@ -100,17 +152,24 @@ describe('Agreement JSON scalar normalization', () => {
         });
     });
 
-    it.each([0, false])('stringifies falsy JSON scalar %p for data and state', async (value) => {
+    it.each([0, false])('rejects falsy non-object JSON scalar %p for data and state', async (value) => {
         const modelManager = createAgreementModelManager();
-        const body: Record<string, unknown> = { data: value, state: value };
-        const expected = JSON.stringify(value);
 
-        const result = await concertoValidation('Agreement', body, modelManager);
+        const badData = await concertoValidation('Agreement', { data: value }, modelManager);
+        expect(badData.success).toBe(false);
+        expect(badData.error).toEqual({
+            errors: [{ message: 'Agreement.data must be a JSON object' }]
+        });
 
-        expect(result.success).toBe(true);
-        expect(body.data).toBe(expected);
-        expect(body.state).toBe(expected);
-        expect(result.data).toMatchObject({ data: expected, state: expected });
+        const badState = await concertoValidation(
+            'Agreement',
+            { data: { ok: true }, state: value },
+            modelManager,
+        );
+        expect(badState.success).toBe(false);
+        expect(badState.error).toEqual({
+            errors: [{ message: 'Agreement.state must be a JSON object' }]
+        });
     });
 
     it.each(['data', 'state'])('rejects an empty-string JSON scalar for Agreement.%s', async (field) => {
