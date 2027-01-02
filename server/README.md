@@ -234,6 +234,11 @@ identifier before it is validated and saved. Sending that relationship yourself
 is stored unchanged. Lookup and the HTTP retriever unwrap it back to the
 original URL or `ap://` URI.
 
+> **Note:** `latedeliveryandpenalty@1.0.0` still declares Cicero `^1.0.0` and is
+> rejected with `422` ([cicero-template-library#536](https://github.com/accordproject/cicero-template-library/issues/536)).
+> Until that is fixed, use the bundled fixture as shown in
+> [Trigger an Agreement](#trigger-an-agreement).
+
 ```bash
 curl --request POST \
   --url http://localhost:9000/agreements \
