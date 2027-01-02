@@ -7,7 +7,7 @@ export const MAX_TEMPLATE_FILE_SIZE = 10 * 1024 * 1024; // 10MB limit (matches P
 async function readTemplateBody(response: Response): Promise<Buffer> {
     const contentLength = response.headers?.get ? response.headers.get('content-length') : null;
     if (contentLength && Number(contentLength) > MAX_TEMPLATE_FILE_SIZE) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch((): void => undefined);
         throw templateTooLarge();
     }
 
@@ -16,7 +16,7 @@ async function readTemplateBody(response: Response): Promise<Buffer> {
     }
 
     const reader = response.body.getReader();
-    const chunks: Buffer[] = [];
+    const chunks: Uint8Array[] = [];
     let byteCount = 0;
 
     try {
@@ -31,10 +31,10 @@ async function readTemplateBody(response: Response): Promise<Buffer> {
 
             byteCount += value.byteLength;
             if (byteCount > MAX_TEMPLATE_FILE_SIZE) {
-                await reader.cancel();
+                await reader.cancel().catch((): void => undefined);
                 throw templateTooLarge();
             }
-            chunks.push(Buffer.from(value));
+            chunks.push(value);
         }
     } finally {
         reader.releaseLock();
