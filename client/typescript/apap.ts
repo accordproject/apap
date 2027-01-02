@@ -1781,7 +1781,12 @@ export type $defs = Record<string, never>;
 export interface operations {
     listSharedmodels: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number (1-indexed). */
+                page?: number;
+                /** @description Maximum number of items per page. */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1900,7 +1905,12 @@ export interface operations {
     };
     listTemplates: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number (1-indexed). */
+                page?: number;
+                /** @description Maximum number of items per page. */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2019,7 +2029,12 @@ export interface operations {
     };
     listAgreements: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number (1-indexed). */
+                page?: number;
+                /** @description Maximum number of items per page. */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
