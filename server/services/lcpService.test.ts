@@ -116,6 +116,18 @@ describe('lcpService', () => {
             expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(/LCP_TERMS_URL/);
         });
 
+        it.each([
+            ['LCP_TERMS_URL', 'https://user:pass@terms.example/terms.md'],
+            ['LCP_TERMS_URL', 'https://user@terms.example/terms.md'],
+            ['LCP_TERMS_URL', 'https://:secret@terms.example/terms.md'],
+            ['LCP_API_URL', 'https://user:pass@api.example/context'],
+            ['LCP_API_URL', 'https://user@api.example/context'],
+            ['LCP_API_URL', 'https://:secret@api.example/context'],
+        ])('rejects embedded credentials in %s: %s', (label, url) => {
+            expect(() => assertAbsoluteHttpsUrl(url, label)).toThrow(InvalidConfigurationError);
+            expect(() => assertAbsoluteHttpsUrl(url, label)).toThrow(/embedded credentials/);
+        });
+
         it('throws InvalidConfigurationError for invalid or non-https URLs', () => {
             expect(() => assertAbsoluteHttpsUrl('not a url', 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
             expect(() => assertAbsoluteHttpsUrl('http://apap.example', 'LCP_TERMS_URL')).toThrow(InvalidConfigurationError);
